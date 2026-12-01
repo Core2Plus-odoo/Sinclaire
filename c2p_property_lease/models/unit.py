@@ -159,6 +159,64 @@ class C2pUnit(models.Model):
         for rec in self:
             rec.display_name = f"{rec.name} – {rec.building_id.name}" if rec.building_id else rec.name
 
+    # ------------------------------------------------------------------- guard
+    # Set by _set_state. A convention, not a boundary (CLAUDE.md): it keeps
+    # moves going through the transition methods for users who already hold
+    # write access. The one privileged move - out of Draft, BR-018's release -
+    # is checked in write() whether or not the key is set.
+    STATE_CONTEXT_KEY = "c2p_unit_state_recorded"
+
+    def write(self, vals):
+        """Refuse a state change that does not come through a transition.
+
+        status_matrix.md §1 says unit state is "not a writable field", and it
+        was: a leasing user holds write access to units, so `write({"state":
+        "available"})` released a Draft unit without the manager approval or
+        the mandatory-data check BR-018 requires, and any other state could be
+        set the same way - including the ones the double-let guard reads.
+
+        Leaving Draft is the release, a Leasing Manager's approval, so that
+        check ignores the context key: a caller asserting it has recorded the
+        move does not make them a manager. `env.su` covers the loader, as in
+        `action_release`.
+        """
+        if "state" in vals:
+            for rec in self:
+                if rec.state == vals["state"]:
+                    continue
+                # Blocking a Draft unit is not releasing it, and unblocking
+                # returns it to Draft, so neither needs the release check.
+                if rec.state == "draft" and vals["state"] != "blocked":
+                    rec._check_release()
+                elif not self.env.context.get(self.STATE_CONTEXT_KEY):
+                    raise UserError(
+                        self.env._(
+                            "The status of %(unit)s cannot be set directly. Use the unit's "
+                            "buttons, or the lease's - each one checks the move is allowed.",
+                            unit=rec.display_name,
+                        )
+                    )
+        return super().write(vals)
+
+    def _set_state(self, target, **extra):
+        self.with_context(**{self.STATE_CONTEXT_KEY: True}).write({"state": target, **extra})
+
+    def _check_release(self):
+        """BR-018: who may release a unit, and what it needs first."""
+        # env.su covers the loader and any automated path: those create units
+        # with complete data and have no interactive approver to be.
+        if not self.env.su and not self.env.user.has_group("c2p_property_lease.group_property_manager"):
+            raise UserError(self.env._("Releasing a unit for letting is a Leasing Manager action."))
+        for rec in self:
+            if rec.state == "draft" and rec.release_blockers:
+                raise UserError(
+                    self.env._(
+                        "%(unit)s cannot be released for letting. Still missing: %(missing)s.",
+                        unit=rec.display_name,
+                        missing=rec.release_blockers,
+                    )
+                )
+
     # ------------------------------------------------------------------ actions
     # One method per transition rather than a writable state field: each is a
     # place to hang the guard and the approval the BRD asks for, and a
@@ -176,7 +234,7 @@ class C2pUnit(models.Model):
                         target=dict(self._fields["state"].selection)[target],
                     )
                 )
-        self.state = target
+        self._set_state(target)
 
     def action_release(self):
         """Draft → Available: the unit enters the lettable portfolio.
@@ -189,19 +247,7 @@ class C2pUnit(models.Model):
         Releasing is a Leasing Manager action: it is the approval the BRD asks
         for, and the point after which the unit can be marketed and let.
         """
-        # env.su covers the loader and any automated path: those create units
-        # with complete data and have no interactive approver to be.
-        if not self.env.su and not self.env.user.has_group("c2p_property_lease.group_property_manager"):
-            raise UserError(self.env._("Releasing a unit for letting is a Leasing Manager action."))
-        for rec in self:
-            if rec.state == "draft" and rec.release_blockers:
-                raise UserError(
-                    self.env._(
-                        "%(unit)s cannot be released for letting. Still missing: %(missing)s.",
-                        unit=rec.display_name,
-                        missing=rec.release_blockers,
-                    )
-                )
+        self._check_release()
         self._move_to("available", ("draft",))
 
     def action_market(self):
@@ -235,5 +281,4 @@ class C2pUnit(models.Model):
         for rec in self:
             if rec.state != "blocked":
                 raise UserError(self.env._("%(unit)s is not blocked.", unit=rec.display_name))
-            rec.state = rec.state_before_block or "available"
-            rec.state_before_block = False
+            rec._set_state(rec.state_before_block or "available", state_before_block=False)

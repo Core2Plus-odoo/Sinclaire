@@ -8,6 +8,7 @@ from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
+from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
 
@@ -175,7 +176,7 @@ class TestLease(TransactionCase):
         """Contracted means signed but not yet moved in. The unit is spoken
         for, so a second activation must still be refused."""
         self._activate(self._lease())
-        self.unit.state = "contracted"
+        self.unit._set_state("contracted")
         other = self._lease(tenant_id=self.landlord.id)
         with self.assertRaises(UserError) as caught:
             self._activate(other)
@@ -607,9 +608,10 @@ class TestUnitStates(TransactionCase):
     def _unit(self, name, state=None, market_rent=100000.0):
         """A unit carrying the data BR-018 requires, so it can be released.
 
-        `state` is written directly: these tests are about the state machine,
-        and most of them need a unit parked in a state the transitions would
-        not reach from Draft.
+        `state` is set through `_set_state`, the door the transition methods
+        use: these tests are about the state machine, and most of them need a
+        unit parked in a state the transitions would not reach from Draft. A
+        plain write is refused now - see TestStatesAreNotWritable.
         """
         unit = self.env["c2p.unit"].create(
             {
@@ -623,7 +625,7 @@ class TestUnitStates(TransactionCase):
             }
         )
         if state:
-            unit.state = state
+            unit._set_state(state)
         return unit
 
     def test_all_ten_brd_states_exist(self):
@@ -903,10 +905,83 @@ class TestLeaseStates(TransactionCase):
     def test_a_closed_lease_cannot_be_reactivated(self):
         lease = self._activate(self._lease("P6"))
         lease.action_give_notice()
-        lease.state = "expired"
+        lease._set_state("expired")
         with self.assertRaises(UserError) as caught:
             lease.action_activate()
         self.assertIn("cannot be activated", str(caught.exception))
+
+    # --- the state is not a writable field (status_matrix.md §1 and §2) ------
+    # Every test from here to the end of the class failed against main at
+    # 4d85aa5, where c2p.lease.write guarded only a move into Active and
+    # c2p.unit.write did not exist.
+
+    def _agent(self):
+        return new_test_user(
+            self.env,
+            login="c2p_ls_agent",
+            groups="c2p_property_lease.group_property_user",
+            name="States Agent",
+        )
+
+    def test_a_signed_lease_cannot_be_written_back_to_draft(self):
+        """§5.1.2: Signed has no way back. action_mark_signed was the only
+        thing saying so, and a write went round it."""
+        lease = self._lease("LS-W1")
+        lease.action_approve()
+        lease.action_send_for_signature()
+        lease.action_mark_signed()
+        with self.assertRaises(UserError):
+            lease.write({"state": "draft"})
+        self.assertEqual(lease.state, "signed")
+
+    def test_terminating_by_write_cannot_strand_the_unit(self):
+        """A bare write moved the lease and not the unit, leaving it Occupied
+        by a tenancy the system called finished."""
+        lease = self._activate(self._lease("LS-W2"))
+        with self.assertRaises(UserError):
+            lease.write({"state": "terminated"})
+        self.assertEqual(lease.state, "active")
+        self.assertEqual(lease.unit_id.state, "occupied")
+        self.assertEqual(lease.unit_id.current_lease_id, lease)
+
+    def test_a_leasing_user_cannot_release_a_unit_by_writing_its_state(self):
+        """BR-018's release is a manager's approval. The context key the
+        transition methods set does not make the caller a manager."""
+        unit = self.env["c2p.unit"].create({"name": "LS-W3", "building_id": self.building.id})
+        agent = self._agent()
+        with self.assertRaises(UserError):
+            unit.with_user(agent).write({"state": "available"})
+        with self.assertRaises(UserError):
+            unit.with_user(agent).with_context(c2p_unit_state_recorded=True).write({"state": "available"})
+        self.assertEqual(unit.state, "draft")
+
+    def test_a_unit_state_cannot_be_written_directly(self):
+        lease = self._activate(self._lease("LS-W4"))
+        unit = lease.unit_id
+        with self.assertRaises(UserError):
+            unit.write({"state": "available"})
+        self.assertEqual(unit.state, "occupied")
+
+    def test_a_blocked_unit_with_a_tenant_cannot_be_let_again(self):
+        """BR-001. Blocking records where the unit was; it does not end the
+        tenancy. The double-let guard read only the earning states, so a
+        second lease activated over the sitting tenant and took the unit."""
+        first = self._activate(self._lease("LS-W5"))
+        unit = first.unit_id
+        unit.action_block()
+        second = self.env["c2p.lease"].create(
+            {
+                "unit_id": unit.id,
+                "tenant_id": self.landlord.id,
+                "date_start": "2026-01-01",
+                "date_end": "2026-12-31",
+                "annual_rent": 100000.0,
+            }
+        )
+        with self.assertRaises(UserError) as caught:
+            self._activate(second)
+        self.assertIn("already taken", str(caught.exception))
+        self.assertEqual(unit.current_lease_id, first)
 
 
 @tagged("post_install", "-at_install")
@@ -964,8 +1039,7 @@ class TestOperatingModels(TransactionCase):
                 "cheque_count": "1",
             }
         )
-        unit.current_lease_id = lease
-        unit.state = "occupied"
+        unit._set_state("occupied", current_lease_id=lease.id)
         building.invalidate_recordset()
         return unit
 

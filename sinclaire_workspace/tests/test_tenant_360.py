@@ -16,6 +16,7 @@ from odoo.addons.c2p_property_lease.models.account_payment import PDC_STATES
 from odoo.addons.c2p_property_lease.models.lease import RENEWAL_ALERT_DAYS
 from odoo.addons.c2p_property_lease.models.tenancy_event import EVENT_CATEGORIES
 from odoo.addons.sinclaire_workspace.models.res_partner import EXPIRING_SOON_DAYS
+from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 
 
@@ -291,13 +292,30 @@ class TestTheBounceRate(Tenant360Case):
         self.assertEqual(self.tenant.tenant_bounce_rate, 0.0)
 
     def test_the_bounce_date_records_the_first_failure_only(self):
+        """An instrument loaded with its history already carries the date it
+        first failed. Bouncing it again on re-presentation must not move that
+        date to today.
+
+        This used to bounce the same cheque twice in a row. §3 allows Bounced
+        only from Deposited, so that second bounce is now refused - see the
+        test below - and the property is exercised the way it can actually
+        arise: on an imported instrument.
+        """
         lease = self._lease("TEE", "TEE-101")
-        cheque = self._cheque(lease, "300040")
-        cheque.action_pdc_deposit()
-        cheque.action_pdc_bounce()
-        first = cheque.bounced_date
+        first = fields.Date.today() - timedelta(days=40)
+        cheque = self._cheque(lease, "300040", pdc_state="deposited", has_bounced=True, bounced_date=first)
         cheque.action_pdc_bounce()
         self.assertEqual(cheque.bounced_date, first)
+
+    def test_a_bounced_cheque_cannot_bounce_again(self):
+        """A second return of the same instrument is not a new state change:
+        once Bounced, the only way on is Replaced."""
+        lease = self._lease("TEF", "TEF-101")
+        cheque = self._cheque(lease, "300041")
+        cheque.action_pdc_deposit()
+        cheque.action_pdc_bounce()
+        with self.assertRaises(UserError):
+            cheque.action_pdc_bounce()
 
     def test_the_tone_follows_the_current_state_not_the_history(self):
         """A tenant who bounced two years ago and has paid since is not a

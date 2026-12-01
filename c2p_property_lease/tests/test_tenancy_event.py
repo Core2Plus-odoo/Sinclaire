@@ -30,6 +30,7 @@ from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
+from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
 
@@ -303,6 +304,30 @@ class TestTheTransitionTable(TenancyEventCase):
         before = len(event.message_ids)
         event.action_start()
         self.assertGreater(len(event.message_ids), before)
+
+
+class TestALeasingUserCanMoveAnEvent(TenancyEventCase):
+    def test_a_leasing_user_can_close_an_event_through_the_dialog(self):
+        """Refer, Resolve, Close-No-Action and Reopen all open the move
+        dialog, and its model had no access row - so for anyone but the
+        superuser every one of those buttons raised AccessError. The rest of
+        this suite runs as the superuser, which skips access rows entirely,
+        and so never saw it. tools/tests/test_access_rows.py now catches the
+        missing row without Odoo; this proves the right group gets it."""
+        agent = new_test_user(
+            self.env,
+            login="c2p_event_agent",
+            groups="c2p_property_lease.group_property_user",
+            name="Event Agent",
+        )
+        event = self._event(self._lease("EAG"))
+        wizard = (
+            self.env["c2p.tenancy.event.move"]
+            .with_user(agent)
+            .create({"event_id": event.id, "move": "closed", "reason": "Duplicate of an earlier complaint."})
+        )
+        wizard.action_confirm()
+        self.assertEqual(event.state, "closed")
 
 
 class TestTheResultRule(TenancyEventCase):

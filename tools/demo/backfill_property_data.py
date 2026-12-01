@@ -286,7 +286,16 @@ for t in tenants:
         {"state": "active"},
         context={**CTX, "c2p_lease_loaded": True},
     )
-    ex("c2p.unit", "write", [uid_], {"state": "occupied", "current_lease_id": lease_id})
+    # The unit's write guard wants the key its own transitions set. The unit
+    # was created Vacant above, not Draft, so this is not a release and the
+    # manager check does not apply.
+    ex(
+        "c2p.unit",
+        "write",
+        [uid_],
+        {"state": "occupied", "current_lease_id": lease_id},
+        context={**CTX, "c2p_unit_state_recorded": True},
+    )
 
 # ---------------------------------------------------------------- reconciliation
 # Control totals, not "looks right": every tenant is either converted into a

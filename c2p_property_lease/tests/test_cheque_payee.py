@@ -238,6 +238,7 @@ class TestChequeStates(ChequeCase):
         ever happened."""
         lease = self._lease(self._building("SRP", "head_lease"), "SRP-101")
         original = self._cheque(lease, cheque_no="800001")
+        original.action_pdc_deposit()
         original.action_pdc_bounce()
         self.assertEqual(original.pdc_state, "bounced")
         replacement = self._cheque(lease, cheque_no="800002")
@@ -249,6 +250,7 @@ class TestChequeStates(ChequeCase):
         """The replacement is a payment record of its own and is counted there."""
         lease = self._lease(self._building("SCV", "head_lease"), "SCV-101")
         original = self._cheque(lease, cheque_no="810001", amount=120000.0)
+        original.action_pdc_deposit()
         original.action_pdc_bounce()
         replacement = self._cheque(lease, cheque_no="810002", amount=120000.0)
         original.action_link_replacement(replacement)
@@ -270,6 +272,7 @@ class TestChequeStates(ChequeCase):
         lease_a = self._lease(head, "SSL-101")
         lease_b = self._lease(head, "SSL-102")
         bounced = self._cheque(lease_a, cheque_no="830001")
+        bounced.action_pdc_deposit()
         bounced.action_pdc_bounce()
         stranger = self._cheque(lease_b, cheque_no="830002")
         with self.assertRaises(ValidationError):
@@ -295,6 +298,7 @@ class TestChequeStates(ChequeCase):
         """The money moved. Undoing that is a refund, not a status change."""
         lease = self._lease(self._building("SCC", "head_lease"), "SCC-101")
         cheque = self._cheque(lease, cheque_no="850002")
+        cheque.action_pdc_deposit()
         cheque.action_pdc_clear()
         with self.assertRaises(UserError):
             cheque.action_pdc_cancel()
@@ -304,6 +308,7 @@ class TestChequeStates(ChequeCase):
         erase from the register."""
         lease = self._lease(self._building("SCB", "head_lease"), "SCB-101")
         cheque = self._cheque(lease, cheque_no="850003")
+        cheque.action_pdc_deposit()
         cheque.action_pdc_bounce()
         with self.assertRaises(UserError):
             cheque.action_pdc_cancel()
@@ -318,9 +323,13 @@ class TestOwnerFundsCustody(ChequeCase):
         lease = self._lease(self._building("CUS", "owner_management"), "CUS-101")
         cheque = self._cheque(lease, cheque_no="900001")
         self.assertTrue(cheque.is_owner_funds)
-        with self.assertRaises(UserError):
+        # Deposited first, so the refusal below is BR-116's and not the
+        # transition table's - a held cheque would be refused either way.
+        cheque.action_pdc_deposit()
+        with self.assertRaises(UserError) as caught:
             cheque.action_pdc_clear()
-        self.assertNotEqual(cheque.pdc_state, "cleared")
+        self.assertIn("bank account", str(caught.exception))
+        self.assertEqual(cheque.pdc_state, "deposited")
 
     def test_owner_funds_clear_once_the_deposit_account_is_recorded(self):
         lease = self._lease(self._building("CUD", "owner_management"), "CUD-101")
@@ -328,6 +337,7 @@ class TestOwnerFundsCustody(ChequeCase):
         cheque.owner_deposit_bank_id = self.env["res.partner.bank"].create(
             {"acc_number": "AE070331234567890123456", "partner_id": self.landlord.id}
         )
+        cheque.action_pdc_deposit()
         cheque.action_pdc_clear()
         self.assertEqual(cheque.pdc_state, "cleared")
 
@@ -352,5 +362,104 @@ class TestOwnerFundsCustody(ChequeCase):
         sake."""
         lease = self._lease(self._building("CUC", "head_lease"), "CUC-101")
         cheque = self._cheque(lease, cheque_no="900003")
+        cheque.action_pdc_deposit()
         cheque.action_pdc_clear()
         self.assertEqual(cheque.pdc_state, "cleared")
+
+
+class TestTheRegisterFollowsTheTable(ChequeCase):
+    """docs/status_matrix.md §3, enforced on the write and not only the buttons.
+
+    The transition table and the `write` refusal were added in bfcdcfd and lost
+    in the merge at 70a1948, while the spec and CLAUDE.md went on describing
+    them. Every test in this class failed against main at 4d85aa5 - which is
+    the check that they test the rule rather than the code that happened to be
+    there.
+    """
+
+    def test_the_status_cannot_be_written_directly(self):
+        lease = self._lease(self._building("TWD", "head_lease"), "TWD-101")
+        cheque = self._cheque(lease, cheque_no="910001")
+        cheque.action_pdc_deposit()
+        cheque.action_pdc_bounce()
+        with self.assertRaises(UserError):
+            cheque.write({"pdc_state": "held"})
+        self.assertEqual(cheque.pdc_state, "bounced")
+
+    def test_an_expected_cheque_cannot_be_written_into_the_drawer(self):
+        """The BR-075 bypass: schedule the cheques, write them In Hand, and
+        the lease reads as fully covered with nothing in the safe."""
+        lease = self._lease(self._building("TWE", "head_lease"), "TWE-101")
+        slot = self._cheque(lease, cheque_no=False, amount=120000.0, pdc_state="expected")
+        with self.assertRaises(UserError):
+            slot.write({"pdc_state": "held"})
+        lease.invalidate_recordset()
+        self.assertFalse(lease.cheques_complete)
+
+    def test_a_cleared_cheque_cannot_be_bounced(self):
+        """Cleared is terminal. A reversal after clearing is a new accounting
+        event, and the register used to offer Bounced on a cleared row."""
+        lease = self._lease(self._building("TCB", "head_lease"), "TCB-101")
+        cheque = self._cheque(lease, cheque_no="910002")
+        cheque.action_pdc_deposit()
+        cheque.action_pdc_clear()
+        with self.assertRaises(UserError):
+            cheque.action_pdc_bounce()
+        self.assertEqual(cheque.pdc_state, "cleared")
+        self.assertFalse(cheque.has_bounced)
+
+    def test_a_cheque_in_the_drawer_cannot_clear(self):
+        """BR-118: nothing is cleared before it has been presented."""
+        lease = self._lease(self._building("THC", "head_lease"), "THC-101")
+        cheque = self._cheque(lease, cheque_no="910003")
+        with self.assertRaises(UserError):
+            cheque.action_pdc_clear()
+        self.assertEqual(cheque.pdc_state, "held")
+
+    def test_a_cheque_in_the_drawer_cannot_bounce(self):
+        """It has not been presented, so it cannot have been returned."""
+        lease = self._lease(self._building("THB", "head_lease"), "THB-101")
+        cheque = self._cheque(lease, cheque_no="910004")
+        with self.assertRaises(UserError):
+            cheque.action_pdc_bounce()
+        self.assertEqual(cheque.pdc_state, "held")
+        self.assertFalse(cheque.has_bounced)
+
+    def test_a_banked_cheque_cannot_be_cancelled(self):
+        """Cancelling is for an instrument that was never banked."""
+        lease = self._lease(self._building("TDC", "head_lease"), "TDC-101")
+        cheque = self._cheque(lease, cheque_no="910005")
+        cheque.action_pdc_deposit()
+        with self.assertRaises(UserError):
+            cheque.action_pdc_cancel(reason="Changed our minds")
+        self.assertEqual(cheque.pdc_state, "deposited")
+
+    def test_one_bad_cheque_refuses_the_whole_selection(self):
+        """A list action over several rows either moves all of them or none.
+        Moving the good ones and refusing on the last leaves the user unsure
+        what happened."""
+        lease = self._lease(self._building("TMS", "head_lease"), "TMS-101")
+        good = self._cheque(lease, cheque_no="910006")
+        good.action_pdc_deposit()
+        bad = self._cheque(lease, cheque_no="910007")
+        with self.assertRaises(UserError):
+            (good | bad).action_pdc_clear()
+        self.assertEqual(good.pdc_state, "deposited")
+
+    def test_an_expected_cheque_is_received_with_its_number(self):
+        lease = self._lease(self._building("TRN", "head_lease"), "TRN-101")
+        slot = self._cheque(lease, cheque_no=False, pdc_state="expected")
+        with self.assertRaises(UserError):
+            slot.action_pdc_receive()
+        slot.cheque_no = "910008"
+        slot.action_pdc_receive()
+        self.assertEqual(slot.pdc_state, "held")
+
+    def test_an_expected_cheque_is_on_the_register(self):
+        """Generate Expected Schedule creates instruments with no number yet.
+        Keyed off the number alone, none of them was a PDC, so the register,
+        Collections and the dashboard's expected figures never saw them."""
+        lease = self._lease(self._building("TEX", "head_lease"), "TEX-101")
+        slot = self._cheque(lease, cheque_no=False, pdc_state="expected")
+        self.assertTrue(slot.is_pdc)
+        self.assertIn(slot, self.env["account.payment"].search([("is_pdc", "=", True)]))

@@ -39,9 +39,41 @@ PDC_STATES = [
 # of silently dropping those cheques out of the held figure.
 CUSTODY_STATES = ("held", "deposited")
 
+# Allowed moves, from docs/status_matrix.md §3, read as "to: from which".
+#
+# This table was on main once (bfcdcfd) and was lost in the merge at 70a1948,
+# which kept "only what main does not already have" and so dropped the guard
+# while status_matrix.md and CLAUDE.md went on describing it. For seven weeks
+# a cheque could be cleared without being presented, bounced after it had
+# cleared, and set to any state by a direct write. The test that walks this
+# table against the register's buttons (tools/tests/test_pdc_buttons.py) and
+# the refusal tests in test_cheque_payee.py exist so that cannot recur quietly.
+#
+# Cleared has nothing pointing out of it on purpose: a reversal after clearing
+# is a new accounting event, not a status change. Only Deposited reaches
+# Cleared or Bounced - a cheque cannot clear or be returned without having
+# been presented, and BR-118 wants bank confirmation before anything counts as
+# cleared.
+PDC_TRANSITIONS = {
+    "expected": ("held",),
+    "held": ("expected", "deposited"),
+    "deposited": ("held",),
+    "cleared": ("deposited",),
+    "bounced": ("deposited",),
+    "replaced": ("bounced",),
+    "cancelled": ("expected", "held"),
+}
+
 
 class AccountPayment(models.Model):
     _inherit = "account.payment"
+
+    # Set by _pdc_move. Named for what it asserts rather than for the check it
+    # passes: a caller setting this is saying it has recorded the move. That
+    # is a convention, not a boundary (CLAUDE.md) - acceptable here because
+    # the write permission is already granted and what the guard protects is
+    # the transition table and the history, not a privilege.
+    PDC_MOVE_CONTEXT_KEY = "c2p_pdc_move_recorded"
 
     lease_id = fields.Many2one("c2p.lease", string="Lease", index=True, copy=False)
     head_lease_id = fields.Many2one(
@@ -139,10 +171,24 @@ class AccountPayment(models.Model):
         for rec in self:
             rec.is_landlord_cheque = bool(rec.head_lease_id)
 
-    @api.depends("cheque_no")
+    @api.depends("cheque_no", "pdc_state", "lease_id", "head_lease_id")
     def _compute_is_pdc(self):
+        """A cheque number is the usual marker, but an Expected instrument does
+        not have one yet - it is a slot in the agreed schedule, and the number
+        arrives with the cheque.
+
+        `pdc_state` cannot carry this alone because it defaults to "held" on
+        every payment in the database, cheque or not. So Expected additionally
+        requires a lease or head lease behind it.
+
+        Keyed off the number alone, every instrument Generate Expected Schedule
+        created was invisible: never in the register, never in Collections,
+        and counted as zero by the dashboard's expected figures.
+        """
         for rec in self:
-            rec.is_pdc = bool(rec.cheque_no)
+            rec.is_pdc = bool(rec.cheque_no) or (
+                rec.pdc_state == "expected" and bool(rec.lease_id or rec.head_lease_id)
+            )
 
     @api.depends("drawer_partner_id", "lease_id.tenant_id")
     def _compute_third_party(self):
@@ -239,9 +285,82 @@ class AccountPayment(models.Model):
         concluded = ever_bounced + cleared
         return (ever_bounced / concluded * 100.0) if concluded else 0.0
 
+    # ------------------------------------------------------------------- guard
+    def write(self, vals):
+        """§3's standing rule: status may not be set directly.
+
+        Each move is its own action, which is where the transition check and
+        the chatter entry come from. A status field anyone can write makes
+        both optional - an RPC call or an import could set a bounced cheque
+        back to In Hand, or an Expected one to In Hand and so tick BR-075's
+        cover with no cheque in the drawer.
+
+        `create` is left open: an import or the sample loader builds
+        instruments whose outcome is already known, and the register creates
+        cheques that are already in hand.
+        """
+        if "pdc_state" in vals and not self.env.context.get(self.PDC_MOVE_CONTEXT_KEY):
+            for rec in self:
+                if rec.pdc_state != vals["pdc_state"]:
+                    raise UserError(
+                        self.env._(
+                            "The status of cheque %(cheque)s cannot be changed directly. "
+                            "Use the buttons on the cheque - each move is checked against "
+                            "the register's rules and recorded.",
+                            cheque=rec.cheque_no or rec.display_name,
+                        )
+                    )
+        return super().write(vals)
+
+    def _pdc_move(self, target, note=None, **extra):
+        """Apply one transition, after checking it is one §3 allows.
+
+        Checks every record before moving any, so a multi-record action either
+        moves the whole selection or refuses with nothing changed.
+        """
+        allowed_from = PDC_TRANSITIONS[target]
+        labels = dict(PDC_STATES)
+        for rec in self:
+            if rec.pdc_state not in allowed_from:
+                raise UserError(
+                    self.env._(
+                        "Cheque %(cheque)s is %(current)s and cannot move to %(target)s.",
+                        cheque=rec.cheque_no or rec.display_name,
+                        current=labels.get(rec.pdc_state, rec.pdc_state),
+                        target=labels[target],
+                    )
+                )
+        for rec in self:
+            previous = rec.pdc_state
+            rec.with_context(**{self.PDC_MOVE_CONTEXT_KEY: True}).write({"pdc_state": target, **extra})
+            body = note or self.env._(
+                "Instrument status: %(old)s → %(new)s.",
+                old=labels.get(previous, previous),
+                new=labels[target],
+            )
+            rec.message_post(body=body)
+
     # ------------------------------------------------------------------ actions
+    def action_pdc_receive(self):
+        """Expected → In Hand: the cheque has physically arrived.
+
+        Its number is required here, and not only because a cheque in hand
+        without one is not much of a record: an In Hand instrument with no
+        number is not a PDC as far as `is_pdc` is concerned, so it would drop
+        straight out of the register the moment it was received.
+        """
+        missing = self.filtered(lambda p: not (p.cheque_no or "").strip())
+        if missing:
+            raise UserError(
+                self.env._(
+                    "Enter the cheque number before recording it as received. %s instrument(s) have none.",
+                    len(missing),
+                )
+            )
+        self._pdc_move("held")
+
     def action_pdc_deposit(self):
-        self.filtered(lambda p: p.pdc_state == "held").write({"pdc_state": "deposited"})
+        self._pdc_move("deposited")
 
     def action_pdc_clear(self):
         """BR-116: owner funds clear into the landlord's account, not ours.
@@ -261,18 +380,20 @@ class AccountPayment(models.Model):
                         payee=rec.payee_partner_id.name or "the landlord",
                     )
                 )
-        self.filtered(lambda p: p.pdc_state in ("held", "deposited")).write({"pdc_state": "cleared"})
+        self._pdc_move("cleared")
 
     def action_pdc_bounce(self):
+        """Deposited → Bounced. Only a presented cheque can be returned unpaid.
+
+        The bounce date is written only when the instrument has none, so an
+        imported instrument that arrives already flagged keeps the date it
+        failed on.
+        """
+        today = fields.Date.context_today(self)
+        self._pdc_move("bounced", note=self.env._("Cheque returned unpaid. Follow up with the tenant."))
         for rec in self:
-            rec.pdc_state = "bounced"
-            # First bounce only: the date records when this instrument failed,
-            # and a second return of the same cheque is the same failure
-            # continuing rather than a new one.
             if not rec.has_bounced:
-                rec.has_bounced = True
-                rec.bounced_date = fields.Date.context_today(rec)
-            rec.message_post(body=self.env._("Cheque returned unpaid. Follow up with the tenant."))
+                rec.write({"has_bounced": True, "bounced_date": today})
 
     def action_pdc_cancel(self, reason=None):
         """Withdraw an instrument that was never banked (BR-114).
@@ -282,22 +403,11 @@ class AccountPayment(models.Model):
         register. A bounced one cannot either: it failed, which is a fact
         about what happened and not something to erase.
         """
-        for rec in self:
-            if rec.pdc_state in ("cleared", "bounced", "replaced"):
-                raise UserError(
-                    rec.env._(
-                        "%(ref)s is %(state)s and cannot be cancelled. Cancelling is for "
-                        "an instrument that was never banked.",
-                        ref=rec.cheque_no or rec.display_name,
-                        state=dict(rec._fields["pdc_state"].selection)[rec.pdc_state],
-                    )
-                )
-            rec.pdc_state = "cancelled"
-            if reason:
-                note = rec.env._("Cheque cancelled: %(reason)s", reason=reason)
-            else:
-                note = rec.env._("Cheque cancelled before presentation.")
-            rec.message_post(body=note)
+        if reason:
+            note = self.env._("Cheque cancelled: %(reason)s", reason=reason)
+        else:
+            note = self.env._("Cheque cancelled before presentation.")
+        self._pdc_move("cancelled", note=note)
 
     def action_link_replacement(self, replacement):
         """BR-117: a bounce is closed by the instrument that makes it good.
@@ -306,11 +416,8 @@ class AccountPayment(models.Model):
         the bounce register shows what is still outstanding instead of every
         bounce that ever happened.
         """
-        for rec in self:
-            if rec.pdc_state != "bounced":
-                raise UserError(rec.env._("Only a bounced instrument can be replaced."))
-            rec.replacement_payment_id = replacement
-            rec.pdc_state = "replaced"
-            rec.message_post(
-                body=rec.env._("Replaced by %(ref)s.", ref=replacement.cheque_no or replacement.display_name)
-            )
+        self._pdc_move(
+            "replaced",
+            note=self.env._("Replaced by %(ref)s.", ref=replacement.cheque_no or replacement.display_name),
+            replacement_payment_id=replacement.id,
+        )

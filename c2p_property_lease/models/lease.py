@@ -312,13 +312,26 @@ class C2pLease(models.Model):
     # that sets this is asserting the tenancy is being loaded, not transacted.
     LOADED_CONTEXT_KEY = "c2p_lease_loaded"
 
-    def write(self, vals):
-        """Refuse a move into Active that BR-075 would not allow.
+    # Set by _set_state, which every transition method goes through. Like the
+    # loaded key it is a convention rather than a boundary: what it protects is
+    # the transition table and the unit's consistency with its lease, for users
+    # who already hold write access - not a privilege. BR-075 is still checked
+    # below on a move into Active whoever sets it.
+    STATE_CONTEXT_KEY = "c2p_lease_state_recorded"
 
-        `action_activate` is where the gate belongs, but it is not the only way
-        to reach Active: `state` is a writable field, and the form's statusbar
-        lets a user click straight to it. Without this, the control would guard
-        the button and not the transition.
+    def write(self, vals):
+        """Refuse a state change that does not come through a transition.
+
+        The guard used to cover only a move *into Active*. Every other state
+        was an ordinary write, so a script, an import or an RPC call could put
+        a Signed lease back to Draft (§5.1.2 says Signed has no way back), or
+        mark a running lease Terminated and leave its unit Occupied with a
+        `current_lease_id` pointing at a tenancy that had ended. The transition
+        methods move the unit with the lease; a bare write moved only the
+        lease.
+
+        Then BR-075, which still applies to the key path: `action_activate` is
+        where the gate belongs, but it is not the only way to reach Active.
 
         Deliberately *not* extended to `create`. The migration plan loads
         running tenancies as records (object 14) before their cheques (object
@@ -335,6 +348,19 @@ class C2pLease(models.Model):
             and not self.env.user.has_group("c2p_property_lease.group_property_manager")
         ):
             raise UserError(self.env._("Approving a below-floor rent is a Leasing Manager action."))
+        if "state" in vals and not (
+            self.env.context.get(self.STATE_CONTEXT_KEY) or self.env.context.get(self.LOADED_CONTEXT_KEY)
+        ):
+            for rec in self:
+                if rec.state != vals["state"]:
+                    raise UserError(
+                        self.env._(
+                            "The status of %(lease)s cannot be set directly. Use the lease's "
+                            "buttons - each one checks the move is allowed and keeps the unit "
+                            "in step with it.",
+                            lease=rec.display_name,
+                        )
+                    )
         if vals.get("state") == "active":
             for rec in self:
                 if rec.state == "active" or self.env.context.get(self.LOADED_CONTEXT_KEY):
@@ -350,6 +376,11 @@ class C2pLease(models.Model):
                         )
                     )
         return super().write(vals)
+
+    def _set_state(self, target, **extra):
+        """The one door the transition methods use. Not a way round BR-075:
+        write() still checks a move into Active."""
+        self.with_context(**{self.STATE_CONTEXT_KEY: True}).write({"state": target, **extra})
 
     # ------------------------------------------------------------------ actions
     def action_activate(self):
@@ -367,7 +398,13 @@ class C2pLease(models.Model):
                         state=dict(self._fields["state"].selection)[rec.state],
                     )
                 )
-            if rec.unit_id.state in EARNING_STATES and rec.unit_id.current_lease_id != rec:
+            # A blocked unit can still have a tenant in it: blocking records
+            # where the unit was and does not end the tenancy. Without the
+            # second half, Occupied → Blocked let a second lease activate over
+            # the sitting tenant and take `current_lease_id` from it (BR-001).
+            unit = rec.unit_id
+            taken = unit.state in EARNING_STATES or (unit.state == "blocked" and unit.current_lease_id)
+            if taken and unit.current_lease_id != rec:
                 raise UserError(
                     self.env._(
                         "Unit %(unit)s is already taken (%(state)s) by %(tenant)s.",
@@ -402,8 +439,8 @@ class C2pLease(models.Model):
                         amount=f"{rec.cheque_shortfall:,.2f}",
                     )
                 )
-            rec.state = "active"
-            rec.unit_id.write({"state": "occupied", "current_lease_id": rec.id})
+            rec._set_state("active")
+            rec.unit_id._set_state("occupied", current_lease_id=rec.id)
             if exception and not rec.cheques_complete:
                 exception.activation_date = fields.Datetime.now()
                 rec.message_post(
@@ -437,7 +474,7 @@ class C2pLease(models.Model):
         """
         for rec in self:
             rec.with_context(**{self.LOADED_CONTEXT_KEY: True}).state = "active"
-            rec.unit_id.write({"state": "occupied", "current_lease_id": rec.id})
+            rec.unit_id._set_state("occupied", current_lease_id=rec.id)
 
     def action_request_cheque_exception(self):
         self.ensure_one()
@@ -483,8 +520,8 @@ class C2pLease(models.Model):
                         "Notice can only be served on a running tenancy, not one that is %(state)s.", state=rec.state
                     )
                 )
-            rec.state = "notice"
-            rec.unit_id.state = "notice"
+            rec._set_state("notice")
+            rec.unit_id._set_state("notice")
 
     # --- the pre-active path, BRD §3.2 -------------------------------------
     # Transitions are methods so each is a place to hang the gate the BRD asks
@@ -506,7 +543,7 @@ class C2pLease(models.Model):
                         target=dict(self._fields["state"].selection)[target],
                     )
                 )
-        self.state = target
+        self._set_state(target)
 
     def action_submit_for_approval(self):
         self._advance("pending_approval", ("draft",))
@@ -792,10 +829,10 @@ class C2pLease(models.Model):
     def _cron_expire_leases(self):
         today = fields.Date.context_today(self)
         expired = self.search([("state", "in", LIVE_STATES), ("date_end", "<", today)])
-        expired.write({"state": "expired"})
+        expired._set_state("expired")
         for lease in expired:
             if lease.unit_id.current_lease_id == lease:
-                lease.unit_id.write({"state": "vacant", "current_lease_id": False})
+                lease.unit_id._set_state("vacant", current_lease_id=False)
 
 
 class SaleOrder(models.Model):

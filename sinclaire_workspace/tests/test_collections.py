@@ -125,6 +125,7 @@ class TestBuckets(CollectionsCase):
         """Money that failed beats money that is merely late."""
         lease = self._lease(self._building("CBX"), "CBX-101")
         cheque = self._cheque(lease, "100007", days=-30)
+        cheque.action_pdc_deposit()
         cheque.action_pdc_bounce()
         self.assertEqual(cheque.collection_bucket, "bounced")
         self.assertEqual(cheque.collection_tone, "critical")
@@ -140,6 +141,7 @@ class TestBuckets(CollectionsCase):
     def test_a_cleared_cheque_settles_and_says_nothing(self):
         lease = self._lease(self._building("CBC"), "CBC-101")
         cheque = self._cheque(lease, "100009", days=-5)
+        cheque.action_pdc_deposit()
         cheque.action_pdc_clear()
         self.assertEqual(cheque.collection_bucket, "settled")
         self.assertFalse(cheque.collection_alert)
@@ -149,6 +151,7 @@ class TestBuckets(CollectionsCase):
         register in its own right. Showing both would double the work."""
         lease = self._lease(self._building("CBR"), "CBR-101")
         original = self._cheque(lease, "100010", days=-20)
+        original.action_pdc_deposit()
         original.action_pdc_bounce()
         replacement = self._cheque(lease, "100011", days=5)
         original.action_link_replacement(replacement)
@@ -248,6 +251,7 @@ class TestTheFilters(CollectionsCase):
         lease = self._lease(self._building("CFO"), "CFO-101")
         open_one = self._cheque(lease, "320001", days=3)
         cleared = self._cheque(lease, "320002", days=-3)
+        cleared.action_pdc_deposit()
         cleared.action_pdc_clear()
         found = self.env["account.payment"].search([("collection_bucket", "not in", ("settled", "closed"))])
         self.assertIn(open_one, found)
