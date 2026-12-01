@@ -12,7 +12,10 @@ of the register, and is tested here rather than left to the view.
 from ast import literal_eval
 from datetime import timedelta
 
+from lxml import etree
+
 from odoo import fields
+from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 
 
@@ -208,8 +211,15 @@ class TestWhatTheRowOffers(CollectionsCase):
         read as a tenant who paid badly rather than one who has not paid."""
         lease = self._lease(self._building("CRE"), "CRE-101")
         cheque = self._cheque(lease, "350001", days=5, pdc_state="expected")
-        arch = self.env.ref("sinclaire_workspace.view_collections_list").arch
-        self.assertIn("pdc_state not in ('held','deposited')", arch)
+        # Read the button's own condition rather than matching the arch as a
+        # string: the string match broke when the condition was tightened to
+        # Deposited only, which is a stricter version of the same property.
+        arch = etree.fromstring(self.env.ref("sinclaire_workspace.view_collections_list").arch)
+        (bounce,) = arch.xpath("//button[@name='action_pdc_bounce']")
+        self.assertIn("pdc_state not in", bounce.get("invisible"))
+        self.assertNotIn("expected", bounce.get("invisible"))
+        with self.assertRaises(UserError):
+            cheque.action_pdc_bounce()
         self.assertEqual(cheque.collection_bucket, "missing")
 
     def test_whose_money_reads_as_a_word(self):

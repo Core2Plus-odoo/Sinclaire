@@ -406,8 +406,18 @@ class TestChequeException(TransactionCase):
         """The form's statusbar writes `state` directly, so a gate that only
         guarded the button would guard nothing."""
         lease = self._lease("EXC-124b")
-        with self.assertRaises(UserError) as caught:
+        with self.assertRaises(UserError):
             lease.state = "active"
+        self.assertEqual(lease.state, "draft")
+
+    def test_br_075_still_holds_on_the_transition_path(self):
+        """Since 19.0.1.17.0 a bare write is refused before BR-075 is reached,
+        so the test above no longer proves the cheque gate on its own. This
+        does: the context key the transition methods set gets past the
+        state-write refusal, and BR-075 must still stop a short lease."""
+        lease = self._lease("EXC-124d")
+        with self.assertRaises(UserError) as caught:
+            lease.with_context(c2p_lease_state_recorded=True).state = "active"
         self.assertIn("cheque", str(caught.exception).lower())
         self.assertEqual(lease.state, "draft")
 

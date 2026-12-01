@@ -29,6 +29,7 @@ instead of becoming an argument later.
         "views/portfolio_views.xml",
         "views/building_360_views.xml",
         "views/collections_views.xml",
+        "views/lease_reports_views.xml",
         "views/tenant_360_views.xml",
     ],
     "installable": True,

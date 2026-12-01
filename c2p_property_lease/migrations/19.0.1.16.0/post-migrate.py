@@ -1,24 +1,41 @@
-"""Two backfills the hardening release needs on rows that already exist.
+"""Record what existing head leases have been authorising all along.
 
-1. `has_bounced` on **replaced** cheques. The 19.0.1.12.0 script set the flag
-   from `pdc_state = 'bounced'` only - but a Replaced instrument is one that
-   bounced and was made good, so every one of them bounced by definition, and
-   the Replaced state was already on main when 1.12.0 was written. Those rows
-   were left reading "never bounced", which under-counts exactly the bounce
-   rate that script existed to make honest. 1.12.0 is not edited instead: a
-   database that has recorded it as applied would never run it again.
+BR-022 adds three fields that were previously assumptions baked into the code:
+whether the landlord permits subleasing, who may sign tenancy contracts, and
+in whose name rent is collected. BR-027 then refuses to activate a head lease
+whose agreement terms are not on record.
 
-2. `is_pdc` on **expected** instruments. The flag is a stored compute, and it
-   used to read the cheque number alone, so every instrument Generate Expected
-   Schedule created - which has no number until the cheque arrives - was
-   stored as not a PDC. The compute is fixed in this release, but Odoo does
-   not recompute a stored field when only its code changes, so rows written
-   under the old rule keep the old answer until something touches them.
+Left to their defaults, both changes break existing data:
 
-post-migrate, not pre-: both columns already exist; this is data, not schema.
+- `sublease_permitted` defaults to False, and a new constraint refuses an
+  active head lease that does not permit subleasing. Every head lease already
+  in the database would fail that constraint on its next write - not at
+  migration time, but later, when somebody edits an unrelated field and
+  cannot save.
+- `collection_party` is NULL, and the payee rule now reads it. NULL is not
+  "unknown" to that rule, it simply does not match 'owner', so the behaviour
+  happens to stay correct - but it is correct by accident, and a later reader
+  cannot tell an unanswered question from an answered one.
 
-Each statement captures its rows with RETURNING and logs the statement that
-puts them back - docs/migration_plan.md §8.
+So this writes down what was true before rather than leaving a gap. Every
+existing head lease was operated as a head lease: units were sublet, this
+company signed the tenancies, and tenant cheques were made out to this company
+because that is what the payee computation produced. Those are the values
+below, and they change no behaviour at all.
+
+What they are NOT is verified against the signed agreements. These rows are
+marked in the log precisely so the delivery team can check them against the
+documents during migration, where BRD 4.1 expects the agreement terms to be
+entered from the document rather than assumed. A landlord agreement that
+actually requires collection in the owner's name will move those cheques to
+owner funds once corrected - which is the point of BR-022 and must not be
+discovered after go-live.
+
+This runs post-migrate: the columns are created by the ORM during module load,
+so a pre-migrate script querying them fails with "column does not exist".
+
+Reversal: the columns did not exist before this version, so undoing this is
+dropping them.
 """
 
 import logging
@@ -26,41 +43,43 @@ import logging
 _logger = logging.getLogger(__name__)
 
 
-def _log_reversal(what, column, ids):
-    if not ids:
-        _logger.info("c2p_property_lease: no %s to update", what)
-        return
-    _logger.info("c2p_property_lease: updated %s %s", len(ids), what)
-    _logger.info(
-        "c2p_property_lease: to reverse, run - UPDATE account_payment SET %s = false WHERE id IN (%s);",
-        column,
-        ", ".join(str(i) for i in ids),
-    )
-
-
 def migrate(cr, version):
     if not version:
         return
-
+    # One statement rather than a SELECT then an UPDATE: RETURNING captures
+    # exactly the rows this changed and leaves no window in which another
+    # session could alter one of them between the two queries.
     cr.execute(
         """
-        UPDATE account_payment
-           SET has_bounced = true
-         WHERE pdc_state = 'replaced'
-           AND has_bounced IS NOT TRUE
-        RETURNING id
+        UPDATE c2p_head_lease
+           SET sublease_permitted = TRUE,
+               contracting_party  = COALESCE(contracting_party, 'manager'),
+               collection_party   = COALESCE(collection_party, 'manager')
+         WHERE sublease_permitted IS NOT TRUE
+            OR contracting_party IS NULL
+            OR collection_party IS NULL
+        RETURNING id, state
         """
     )
-    _log_reversal("replaced cheque(s) flagged as ever bounced", "has_bounced", sorted(r[0] for r in cr.fetchall()))
+    rows = cr.fetchall()
+    if not rows:
+        _logger.info("BR-022: every head lease already records its agreement authority.")
+        return
 
-    cr.execute(
-        """
-        UPDATE account_payment
-           SET is_pdc = true
-         WHERE pdc_state = 'expected'
-           AND (lease_id IS NOT NULL OR head_lease_id IS NOT NULL)
-           AND is_pdc IS NOT TRUE
-        RETURNING id
-        """
+    ids = [r[0] for r in rows]
+    active = [r[0] for r in rows if r[1] == "active"]
+    _logger.info(
+        "BR-022: recorded the assumed agreement authority on %s head lease(s), ids %s "
+        "(%s of them active, ids %s). Values written: sublease_permitted=TRUE, "
+        "contracting_party='manager', collection_party='manager'. These preserve the "
+        "behaviour these rows already had and change no figure. They are ASSUMED, not "
+        "read from the signed agreements: check each against its document during "
+        "migration. A landlord agreement requiring collection in the owner's name "
+        "turns those tenant cheques into owner funds once corrected, which must not "
+        "be discovered after go-live. To reverse, clear the three columns on exactly "
+        "these ids.",
+        len(ids),
+        ids,
+        len(active),
+        active,
     )
-    _log_reversal("expected instrument(s) put on the cheque register", "is_pdc", sorted(r[0] for r in cr.fetchall()))

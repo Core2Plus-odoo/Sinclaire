@@ -55,7 +55,7 @@ Contracted → Occupied → Under Notice → Vacant → Under Maintenance/Blocke
 
 **Current implementation: all ten states built** (`19.0.1.3.0`). Transitions are
 guarded methods on `c2p.unit`, not a writable field, so a move not listed above
-raises rather than silently succeeding. Until `19.0.1.16.0` that sentence was
+raises rather than silently succeeding. Until `19.0.1.17.0` that sentence was
 only true of the buttons: a leasing user holds write access to units, so a
 direct write could set any state, including Draft → Available without the
 release approval. `c2p.unit.write` now refuses a state change that does not come
@@ -115,7 +115,7 @@ search.
 
 Signed has no transition out of it, per §5.1.2.
 
-**State is not writable** (`19.0.1.16.0`). `c2p.lease.write` refuses any state
+**State is not writable** (`19.0.1.17.0`). `c2p.lease.write` refuses any state
 change that does not come through a transition method, not only a move into
 Active as before. A bare write moved the lease and not its unit: writing
 Terminated left the unit Occupied with `current_lease_id` pointing at a finished
@@ -174,7 +174,7 @@ rules as the buttons.
 
 This paragraph described the code before the code did. The table and the guard
 were written in `bfcdcfd` and lost in the merge at `70a1948`; from then until
-`19.0.1.16.0` any cheque could be set to any state, cleared from In Hand, or
+`19.0.1.17.0` any cheque could be set to any state, cleared from In Hand, or
 bounced after clearing. They are restored, and `tools/tests/test_pdc_buttons.py`
 checks every register button against the table so the screen cannot offer a
 move the model refuses.
