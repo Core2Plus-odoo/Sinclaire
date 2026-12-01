@@ -85,7 +85,7 @@ class LeaseRenew(models.TransientModel):
         # would leave the unit occupied by a tenancy the system calls finished.
         if new.cheques_complete:
             new.action_activate()
-            old.state = "renewed"
+            old._set_state("renewed")
         else:
             new.message_post(
                 body=self.env._(

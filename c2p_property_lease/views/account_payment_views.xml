@@ -25,14 +25,16 @@
                 <field name="bounce_reason" optional="hide"/>
                 <field name="state"/>
                 <field name="currency_id" column_invisible="1"/>
+                <button name="action_pdc_receive" type="object" string="Received"
+                        icon="fa-inbox" invisible="pdc_state not in ('expected',)"/>
                 <button name="action_pdc_deposit" type="object" string="Deposit"
-                        icon="fa-university" invisible="pdc_state != 'held'"/>
+                        icon="fa-university" invisible="pdc_state not in ('held',)"/>
                 <button name="action_pdc_clear" type="object" string="Cleared"
-                        icon="fa-check" invisible="pdc_state not in ('held','deposited')"/>
+                        icon="fa-check" invisible="pdc_state not in ('deposited',)"/>
                 <button name="action_pdc_bounce" type="object" string="Bounced"
-                        icon="fa-times" invisible="pdc_state in ('bounced','replaced','cancelled')"/>
+                        icon="fa-times" invisible="pdc_state not in ('deposited',)"/>
                 <button name="action_pdc_cancel" type="object" string="Cancel"
-                        icon="fa-ban" invisible="pdc_state in ('cleared','bounced','replaced','cancelled')"/>
+                        icon="fa-ban" invisible="pdc_state not in ('expected','held')"/>
             </list>
         </field>
     </record>

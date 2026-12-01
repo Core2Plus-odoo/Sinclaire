@@ -49,6 +49,25 @@ DECISION_STATES = ("approved", "rejected")
 # while a hand-written state change still cannot.
 STATE_MOVE_CONTEXT_KEY = "c2p_exception_state_recorded"
 
+# The evidence: which lease, who asked, and what was missing when they did.
+# Fixed at creation. `readonly=True` on these fields binds the form only, and
+# group_property_user holds write access to this model, so without a refusal
+# in write() an approved exception could be re-pointed at a different short
+# lease (activating it on somebody else's approval), the requester changed to
+# a colleague so a manager could approve their own request, or the frozen
+# shortfall rewritten after the fact.
+FROZEN_FIELDS = (
+    "lease_id",
+    "requested_by_id",
+    "expected_cheque_count",
+    "received_cheque_count",
+    "missing_cheque_count",
+    "missing_amount",
+)
+
+# Who decided and when. Written by the decision itself and by nothing else.
+DECISION_FIELDS = ("approved_by_id", "approval_date")
+
 
 class C2pLeaseChequeException(models.Model):
     _name = "c2p.lease.cheque.exception"
@@ -162,8 +181,24 @@ class C2pLeaseChequeException(models.Model):
         The numbers are evidence, so they are taken from the lease rather than
         from the form: a request that could overstate what was missing would
         make the approval look better justified than it was.
+
+        A new exception is always a *request*, by the user creating it. Before
+        this, `create({..., "state": "approved"})` produced an approved
+        exception that no manager had seen - write() guarded the decision and
+        create() walked round it - and a manager could pass a colleague as
+        `requested_by_id` and then approve their own request.
         """
         for vals in vals_list:
+            if vals.get("state", "draft") != "draft":
+                raise UserError(
+                    self.env._(
+                        "A cheque exception is created as a request. It is approved or "
+                        "rejected afterwards, by a manager who did not request it."
+                    )
+                )
+            for field in (*DECISION_FIELDS, "activation_date"):
+                vals.pop(field, None)
+            vals["requested_by_id"] = self.env.uid
             lease = self.env["c2p.lease"].browse(vals.get("lease_id"))
             if not lease.exists():
                 continue
@@ -238,7 +273,29 @@ class C2pLeaseChequeException(models.Model):
         its way past it. The key covers only the audit-only outcomes the
         follow-up cron records.
         """
+        frozen = [f for f in FROZEN_FIELDS if f in vals]
+        if frozen:
+            for rec in self:
+                for field in frozen:
+                    current = rec[field]
+                    current = current.id if isinstance(current, models.BaseModel) else current
+                    if current != vals[field]:
+                        raise UserError(
+                            self.env._(
+                                "%(field)s on a cheque exception is part of the record of what "
+                                "was asked for and cannot be changed. Reject this request and "
+                                "raise a new one.",
+                                field=self._fields[field].string,
+                            )
+                        )
         target = vals.get("state")
+        if any(f in vals for f in DECISION_FIELDS) and target not in DECISION_STATES:
+            raise UserError(self.env._("Who decided a cheque exception is recorded by the decision itself."))
+        if target in DECISION_STATES:
+            # Whoever passes the approver check below is who decided, whatever
+            # the caller wrote - so a decision made through the status bar is
+            # recorded exactly as one made through the button.
+            vals = {**vals, "approved_by_id": self.env.uid, "approval_date": fields.Datetime.now()}
         if target:
             for rec in self:
                 if rec.state == target:

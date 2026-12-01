@@ -23,11 +23,11 @@ class LeaseTerminate(models.TransientModel):
     def action_terminate(self):
         self.ensure_one()
         lease = self.lease_id
-        lease.write({"state": "terminated", "date_end": self.date_termination})
+        lease._set_state("terminated", date_end=self.date_termination)
         # Soft dependency: the field only exists when Subscriptions is installed.
         if lease.subscription_id and "subscription_state" in lease.subscription_id._fields:
             lease.subscription_id.write({"subscription_state": "6_churn"})
-        lease.unit_id.write({"state": "vacant", "current_lease_id": False})
+        lease.unit_id._set_state("vacant", current_lease_id=False)
         lease.message_post(
             body=(
                 f"Lease terminated on {self.date_termination}. Deposit held "

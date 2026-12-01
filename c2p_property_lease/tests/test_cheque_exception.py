@@ -406,8 +406,18 @@ class TestChequeException(TransactionCase):
         """The form's statusbar writes `state` directly, so a gate that only
         guarded the button would guard nothing."""
         lease = self._lease("EXC-124b")
-        with self.assertRaises(UserError) as caught:
+        with self.assertRaises(UserError):
             lease.state = "active"
+        self.assertEqual(lease.state, "draft")
+
+    def test_br_075_still_holds_on_the_transition_path(self):
+        """Since 19.0.1.17.0 a bare write is refused before BR-075 is reached,
+        so the test above no longer proves the cheque gate on its own. This
+        does: the context key the transition methods set gets past the
+        state-write refusal, and BR-075 must still stop a short lease."""
+        lease = self._lease("EXC-124d")
+        with self.assertRaises(UserError) as caught:
+            lease.with_context(c2p_lease_state_recorded=True).state = "active"
         self.assertIn("cheque", str(caught.exception).lower())
         self.assertEqual(lease.state, "draft")
 
@@ -539,3 +549,90 @@ class TestExceptionStateCannotBeSetDirectly(TestChequeException):
         exception = self._request(lease, requested_by=self.agent)
         exception.with_user(self.agent).write({"conditions": "Two cheques by Friday."})
         self.assertEqual(exception.conditions, "Two cheques by Friday.")
+
+    # --- the other doors: create, and the fields that say what was approved.
+    # write() guarded the state; these were open beside it. Each test below
+    # failed against main at 4d85aa5.
+
+    def test_an_exception_cannot_be_created_already_approved(self):
+        """write() refused an agent's Approved; create() accepted it, and the
+        lease then activated on an approval no manager had seen."""
+        lease = self._lease("EXC-210")
+        with self.assertRaises(UserError):
+            self.env["c2p.lease.cheque.exception"].with_user(self.agent).create(
+                {
+                    "lease_id": lease.id,
+                    "reason": "r",
+                    "conditions": "c",
+                    "deadline": fields.Date.context_today(self.env.user) + timedelta(days=7),
+                    "responsible_user_id": self.agent.id,
+                    "state": "approved",
+                }
+            )
+        with self.assertRaises(UserError):
+            lease.with_user(self.agent).action_activate()
+
+    def test_the_requester_is_whoever_created_the_request(self):
+        """Otherwise a manager names a colleague as requester and approves
+        their own request - §8.4's self-approval rule, defeated by one field."""
+        lease = self._lease("EXC-211")
+        exception = (
+            self.env["c2p.lease.cheque.exception"]
+            .with_user(self.manager)
+            .create(
+                {
+                    "lease_id": lease.id,
+                    "reason": "r",
+                    "conditions": "c",
+                    "deadline": fields.Date.context_today(self.env.user) + timedelta(days=7),
+                    "responsible_user_id": self.agent.id,
+                    "requested_by_id": self.agent.id,
+                }
+            )
+        )
+        self.assertEqual(exception.requested_by_id, self.manager)
+        with self.assertRaises(UserError):
+            exception.with_user(self.manager).action_approve()
+
+    def test_the_requester_cannot_be_changed_afterwards(self):
+        lease = self._lease("EXC-212")
+        exception = self._request(lease, requested_by=self.manager)
+        with self.assertRaises(UserError):
+            exception.with_user(self.manager).write({"requested_by_id": self.agent.id})
+        self.assertEqual(exception.requested_by_id, self.manager)
+
+    def test_an_approval_cannot_be_moved_to_another_lease(self):
+        """Re-pointing an approved exception lets a second short lease
+        activate on the first one's approval."""
+        approved_for = self._lease("EXC-213")
+        exception = self._request(approved_for, requested_by=self.agent)
+        exception.with_user(self.manager).action_approve()
+        other = self._lease("EXC-214")
+        with self.assertRaises(UserError):
+            exception.with_user(self.agent).write({"lease_id": other.id})
+        self.assertEqual(exception.lease_id, approved_for)
+        with self.assertRaises(UserError):
+            other.with_user(self.agent).action_activate()
+
+    def test_the_frozen_shortfall_cannot_be_rewritten(self):
+        lease = self._lease("EXC-215")
+        exception = self._request(lease, requested_by=self.agent)
+        with self.assertRaises(UserError):
+            exception.with_user(self.agent).write({"missing_amount": 1.0})
+        self.assertAlmostEqual(exception.missing_amount, 120000.0, places=2)
+
+    def test_the_decider_cannot_be_written_by_hand(self):
+        lease = self._lease("EXC-216")
+        exception = self._request(lease, requested_by=self.agent)
+        with self.assertRaises(UserError):
+            exception.with_user(self.agent).write({"approved_by_id": self.manager.id})
+        self.assertFalse(exception.approved_by_id)
+
+    def test_a_decision_through_the_status_records_who_made_it(self):
+        """A manager clicking Approved in the status bar passes the approver
+        check, and used to leave Decided By empty."""
+        lease = self._lease("EXC-217")
+        exception = self._request(lease, requested_by=self.agent)
+        exception.with_user(self.manager).write({"state": "approved"})
+        self.assertEqual(exception.approved_by_id, self.manager)
+        self.assertTrue(exception.approval_date)

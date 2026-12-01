@@ -49,15 +49,19 @@
                 <field name="collection_tone" column_invisible="1"/>
                 <field name="collection_bucket" column_invisible="1"/>
                 <field name="currency_id" column_invisible="1"/>
+                <button name="action_pdc_receive" type="object" string="Received"
+                        icon="fa-inbox" invisible="pdc_state not in ('expected',)"/>
                 <button name="action_pdc_deposit" type="object" string="Deposit"
-                        icon="fa-university" invisible="pdc_state != 'held'"/>
+                        icon="fa-university" invisible="pdc_state not in ('held',)"/>
                 <button name="action_pdc_clear" type="object" string="Cleared"
-                        icon="fa-check" invisible="pdc_state not in ('held','deposited')"/>
-                <!-- Only a real instrument can bounce. An Expected cheque
-                     has not been handed over, so offering to bounce it invites
-                     recording a failure for something that never arrived. -->
+                        icon="fa-check" invisible="pdc_state not in ('deposited',)"/>
+                <!-- Clear and Bounce are offered only on a Deposited cheque:
+                     an instrument cannot clear or be returned without having
+                     been presented (status_matrix.md §3). Every button here is
+                     checked against PDC_TRANSITIONS by
+                     tools/tests/test_pdc_buttons.py. -->
                 <button name="action_pdc_bounce" type="object" string="Bounced"
-                        icon="fa-times" invisible="pdc_state not in ('held','deposited')"/>
+                        icon="fa-times" invisible="pdc_state not in ('deposited',)"/>
             </list>
         </field>
     </record>

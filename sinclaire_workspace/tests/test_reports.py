@@ -200,7 +200,7 @@ class TestTheReportsMeetWhatTheyClaim(ReportCase):
         running = self._lease("RR1")
         running._activate_as_loaded()
         closed = self._lease("RR2")
-        closed.sudo().write({"state": "expired"})
+        closed._set_state("expired")
 
         action = self.env.ref("sinclaire_workspace.action_rpt_rent_roll")
         rows = self.env["c2p.lease"].search(literal_eval(action.domain))
@@ -210,7 +210,7 @@ class TestTheReportsMeetWhatTheyClaim(ReportCase):
     def test_the_register_shows_every_tenancy_including_closed(self):
         """The register is the opposite of the rent roll and must not filter."""
         closed = self._lease("LR1")
-        closed.sudo().write({"state": "expired"})
+        closed._set_state("expired")
         action = self.env.ref("sinclaire_workspace.action_rpt_lease_register")
         # Unset reads as False or as an empty list depending on how Odoo stored
         # it; either means "no tenancy excluded".

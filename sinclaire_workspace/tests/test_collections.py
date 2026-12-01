@@ -12,7 +12,10 @@ of the register, and is tested here rather than left to the view.
 from ast import literal_eval
 from datetime import timedelta
 
+from lxml import etree
+
 from odoo import fields
+from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 
 
@@ -125,6 +128,7 @@ class TestBuckets(CollectionsCase):
         """Money that failed beats money that is merely late."""
         lease = self._lease(self._building("CBX"), "CBX-101")
         cheque = self._cheque(lease, "100007", days=-30)
+        cheque.action_pdc_deposit()
         cheque.action_pdc_bounce()
         self.assertEqual(cheque.collection_bucket, "bounced")
         self.assertEqual(cheque.collection_tone, "critical")
@@ -140,6 +144,7 @@ class TestBuckets(CollectionsCase):
     def test_a_cleared_cheque_settles_and_says_nothing(self):
         lease = self._lease(self._building("CBC"), "CBC-101")
         cheque = self._cheque(lease, "100009", days=-5)
+        cheque.action_pdc_deposit()
         cheque.action_pdc_clear()
         self.assertEqual(cheque.collection_bucket, "settled")
         self.assertFalse(cheque.collection_alert)
@@ -149,6 +154,7 @@ class TestBuckets(CollectionsCase):
         register in its own right. Showing both would double the work."""
         lease = self._lease(self._building("CBR"), "CBR-101")
         original = self._cheque(lease, "100010", days=-20)
+        original.action_pdc_deposit()
         original.action_pdc_bounce()
         replacement = self._cheque(lease, "100011", days=5)
         original.action_link_replacement(replacement)
@@ -205,8 +211,15 @@ class TestWhatTheRowOffers(CollectionsCase):
         read as a tenant who paid badly rather than one who has not paid."""
         lease = self._lease(self._building("CRE"), "CRE-101")
         cheque = self._cheque(lease, "350001", days=5, pdc_state="expected")
-        arch = self.env.ref("sinclaire_workspace.view_collections_list").arch
-        self.assertIn("pdc_state not in ('held','deposited')", arch)
+        # Read the button's own condition rather than matching the arch as a
+        # string: the string match broke when the condition was tightened to
+        # Deposited only, which is a stricter version of the same property.
+        arch = etree.fromstring(self.env.ref("sinclaire_workspace.view_collections_list").arch)
+        (bounce,) = arch.xpath("//button[@name='action_pdc_bounce']")
+        self.assertIn("pdc_state not in", bounce.get("invisible"))
+        self.assertNotIn("expected", bounce.get("invisible"))
+        with self.assertRaises(UserError):
+            cheque.action_pdc_bounce()
         self.assertEqual(cheque.collection_bucket, "missing")
 
     def test_whose_money_reads_as_a_word(self):
@@ -248,6 +261,7 @@ class TestTheFilters(CollectionsCase):
         lease = self._lease(self._building("CFO"), "CFO-101")
         open_one = self._cheque(lease, "320001", days=3)
         cleared = self._cheque(lease, "320002", days=-3)
+        cleared.action_pdc_deposit()
         cleared.action_pdc_clear()
         found = self.env["account.payment"].search([("collection_bucket", "not in", ("settled", "closed"))])
         self.assertIn(open_one, found)

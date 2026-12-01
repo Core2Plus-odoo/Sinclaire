@@ -167,8 +167,10 @@ learned the hard way:
 
 - Put the rule on the **transition, not the button**. `state` fields are
   writable and status-bar widgets write them directly, so a guard that only
-  sits in an action guards nothing. Both `c2p.lease.write` and
-  `account.payment.write` refuse state moves for this reason.
+  sits in an action guards nothing. `c2p.lease.write`, `c2p.unit.write` and
+  `account.payment.write` refuse state moves for this reason. The payment
+  guard was once lost in a merge while this file still described it; only a
+  negative test notices a control that has gone, so every guard needs one.
 - A **context key is a convention, not a boundary.** `c2p_lease_loaded` and
   `c2p_pdc_move_recorded` mark the data-load path; anyone can set them. That is
   acceptable where the underlying write permission is already granted and only
