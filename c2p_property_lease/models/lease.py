@@ -6,6 +6,7 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .cheque_undertaking import COVERING_STATES as COVERING_UNDERTAKING_STATES
 from .unit import COMMERCIAL_UNIT_TYPES
 from .unit import EARNING_STATES
 
@@ -155,6 +156,12 @@ class C2pLease(models.Model):
     # never written, and, since BR-075 reads this register, a renewal that walks
     # through the cheque gate on phantom cover.
     payment_ids = fields.One2many("account.payment", "lease_id", string="Cheques", copy=False)
+    # BR-045. copy=False for the same reason as payment_ids: an undertaking is
+    # evidence about one tenancy's payer, and carrying it onto a duplicate
+    # would hand the copy an entitlement nobody granted.
+    undertaking_ids = fields.One2many(
+        "c2p.cheque.undertaking", "lease_id", string="Third-Party Undertakings", copy=False
+    )
     # BR-108. copy=False: a renewal is a new tenancy and has not been moved out of.
     moveout_ids = fields.One2many("c2p.lease.moveout", "lease_id", string="Move-Outs", copy=False)
     moveout_count = fields.Integer(compute="_compute_moveout_count")
@@ -451,6 +458,19 @@ class C2pLease(models.Model):
                             count=max(rec.cheques_expected - rec.cheques_received, 0),
                         )
                     )
+                # BR-046. Here and not only in the button, for the same reason
+                # BR-075's check is here: `state` is writable and a status-bar
+                # widget writes it directly.
+                uncovered = rec._uncovered_third_party_cheques()
+                if uncovered:
+                    raise UserError(
+                        self.env._(
+                            "%(lease)s has %(count)s third-party cheque(s) with no approved "
+                            "undertaking. §4.2.3 requires one before the cheque is accepted.",
+                            lease=rec.display_name,
+                            count=len(uncovered),
+                        )
+                    )
         return super().write(vals)
 
     def _set_state(self, target, **extra):
@@ -541,6 +561,23 @@ class C2pLease(models.Model):
                         amount=f"{rec.cheque_shortfall:,.2f}",
                     )
                 )
+            # BR-046. The write guard refuses this too; this one names the
+            # instruments, because "which cheques" is the first thing the
+            # person at the screen needs and a count does not tell them.
+            uncovered = rec._uncovered_third_party_cheques()
+            if uncovered:
+                raise UserError(
+                    self.env._(
+                        "%(lease)s cannot be activated: %(cheques)s %(verb)s signed by somebody "
+                        "other than the tenant with no approved undertaking. §4.2.3 requires a "
+                        "signed undertaking and management approval before the cheque is "
+                        "accepted. Raise one for %(payers)s.",
+                        lease=rec.display_name,
+                        cheques=", ".join(c.cheque_no or c.display_name for c in uncovered),
+                        verb=self.env._("was") if len(uncovered) == 1 else self.env._("were"),
+                        payers=", ".join(sorted(set(uncovered.mapped("drawer_partner_id.name")))),
+                    )
+                )
             rec._set_state("active")
             rec.unit_id._set_state("occupied", current_lease_id=rec.id)
             # BRD §3.2 keeps Renewed distinct from Expired: the outgoing tenancy
@@ -564,6 +601,27 @@ class C2pLease(models.Model):
         """The approved exception standing behind a short activation, if any."""
         self.ensure_one()
         return self.cheque_exception_ids.filtered(lambda e: e.state == "approved")[:1]
+
+    def _uncovered_third_party_cheques(self):
+        """BR-046: third-party cheques on this tenancy with no entitlement.
+
+        A cheque is covered when an approved undertaking on the same tenancy
+        names the same drawer. Matching on the drawer rather than on the cheque
+        is the whole reason the undertaking is held per payer: one signature
+        covers every instrument that payer hands over.
+
+        Cancelled and replaced instruments are not held, so they are not the
+        activation gate's business - refusing on a cheque we gave back would
+        make a tenancy impossible to activate for an arrangement that ended.
+        """
+        self.ensure_one()
+        covered = self.undertaking_ids.filtered(lambda u: u.state in COVERING_UNDERTAKING_STATES)
+        payers = covered.mapped("drawer_partner_id")
+        return self.payment_ids.filtered(
+            lambda p: (
+                p.is_third_party and p.pdc_state not in ("cancelled", "replaced") and p.drawer_partner_id not in payers
+            )
+        )
 
     def _activate_as_loaded(self):
         """Mark an already-running tenancy active without the BR-075 gate.

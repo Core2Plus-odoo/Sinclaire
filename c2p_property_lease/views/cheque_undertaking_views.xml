@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- BR-045. The list leads with the payer and whether we actually hold
+         the two things §4.2.3 asks for, because that is the question someone
+         chasing an activation needs answered. -->
+    <record id="view_cheque_undertaking_list" model="ir.ui.view">
+        <field name="name">c2p.cheque.undertaking.list</field>
+        <field name="model">c2p.cheque.undertaking</field>
+        <field name="arch" type="xml">
+            <list string="Third-Party Undertakings" decoration-muted="state in ('rejected','withdrawn')"
+                  decoration-info="state == 'submitted'" decoration-success="state == 'approved'">
+                <field name="drawer_partner_id"/>
+                <field name="relationship"/>
+                <field name="lease_id"/>
+                <field name="tenant_id" optional="show"/>
+                <field name="undertaking_signed" string="Signed"/>
+                <field name="responsibility_accepted" string="Responsibility"/>
+                <field name="cheque_count" string="Cheques"/>
+                <field name="submit_date" optional="hide"/>
+                <field name="approved_by_id" optional="show"/>
+                <field name="state" widget="badge"/>
+                <button name="action_approve" type="object" string="Approve"
+                        icon="fa-check" invisible="state != 'submitted'"
+                        groups="c2p_property_lease.group_property_manager"/>
+                <button name="action_reject" type="object" string="Reject"
+                        icon="fa-times" invisible="state != 'submitted'"
+                        groups="c2p_property_lease.group_property_manager"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_cheque_undertaking_form" model="ir.ui.view">
+        <field name="name">c2p.cheque.undertaking.form</field>
+        <field name="model">c2p.cheque.undertaking</field>
+        <field name="arch" type="xml">
+            <form string="Third-Party Undertaking">
+                <header>
+                    <button name="action_submit" type="object" string="Submit" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <!-- Restricted here and refused again in `_check_approver`.
+                         The group attribute tidies the screen; the refusal is
+                         the control. -->
+                    <button name="action_approve" type="object" string="Approve" class="btn-primary"
+                            invisible="state != 'submitted'"
+                            groups="c2p_property_lease.group_property_manager"/>
+                    <button name="action_reject" type="object" string="Reject"
+                            invisible="state != 'submitted'"
+                            groups="c2p_property_lease.group_property_manager"/>
+                    <button name="action_withdraw" type="object" string="Withdraw"
+                            invisible="state in ('rejected','withdrawn')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,submitted,approved"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="The payer">
+                            <field name="drawer_partner_id"/>
+                            <field name="relationship"/>
+                            <field name="relationship_note" invisible="relationship != 'other'"
+                                   required="relationship == 'other'"/>
+                            <field name="drawer_bank"/>
+                        </group>
+                        <group string="The tenancy">
+                            <field name="lease_id"/>
+                            <field name="tenant_id"/>
+                            <field name="cheque_count"/>
+                            <field name="submit_date"/>
+                            <field name="company_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <!-- BR-039 and BR-177 restrict these to managers. The
+                         `groups` attribute on the field strips the value from
+                         the arch a user without it is sent. -->
+                    <group string="Restricted" groups="c2p_property_lease.group_property_manager">
+                        <field name="identity_reference"/>
+                        <field name="drawer_account_reference"/>
+                    </group>
+                    <group string="What §4.2.3 requires before the cheque is accepted">
+                        <field name="undertaking_signed"/>
+                        <field name="signed_date" invisible="not undertaking_signed"/>
+                        <field name="responsibility_accepted"/>
+                        <field name="responsibility_note" placeholder="What the payer undertook, as written."/>
+                    </group>
+                    <group string="Decision" invisible="state in ('draft','submitted')">
+                        <field name="submitted_by_id"/>
+                        <field name="approved_by_id"/>
+                        <field name="decision_date"/>
+                        <field name="decision_note"/>
+                    </group>
+                    <field name="cheque_ids" readonly="1">
+                        <list string="Cheques covered">
+                            <field name="cheque_no"/>
+                            <field name="date"/>
+                            <field name="amount"/>
+                            <field name="pdc_state"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_cheque_undertaking_search" model="ir.ui.view">
+        <field name="name">c2p.cheque.undertaking.search</field>
+        <field name="model">c2p.cheque.undertaking</field>
+        <field name="arch" type="xml">
+            <search string="Third-Party Undertakings">
+                <field name="drawer_partner_id"/>
+                <field name="lease_id"/>
+                <field name="tenant_id"/>
+                <filter name="awaiting" string="Awaiting decision" domain="[('state','=','submitted')]"/>
+                <filter name="approved" string="Approved" domain="[('state','=','approved')]"/>
+                <separator/>
+                <filter name="unsigned" string="Signature not held" domain="[('undertaking_signed','=',False)]"/>
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_payer" string="Payer" context="{'group_by': 'drawer_partner_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_cheque_undertaking" model="ir.actions.act_window">
+        <field name="name">Third-Party Undertakings</field>
+        <field name="res_model">c2p.cheque.undertaking</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_awaiting': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No third-party undertakings</p>
+            <p>Where somebody other than the tenant signs the rent cheques, §4.2.3 wants a
+               signed undertaking and management approval before the cheque is accepted.
+               A tenancy cannot be activated while a third-party cheque has neither.</p>
+        </field>
+    </record>
+
+</odoo>
