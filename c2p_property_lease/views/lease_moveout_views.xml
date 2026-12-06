@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_lease_moveout_list" model="ir.ui.view">
+        <field name="name">c2p.lease.moveout.list</field>
+        <field name="model">c2p.lease.moveout</field>
+        <field name="arch" type="xml">
+            <list string="Move-Outs">
+                <field name="lease_id"/>
+                <field name="unit_id" optional="show"/>
+                <field name="tenant_id" optional="show"/>
+                <field name="move_out_date"/>
+                <field name="inspection_date" optional="show"/>
+                <field name="settlement_amount" sum="Net settlement"/>
+                <field name="completion_blockers" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state in ('settlement_proposed','settlement_approved')"
+                       decoration-muted="state == 'cancelled'"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_lease_moveout_form" model="ir.ui.view">
+        <field name="name">c2p.lease.moveout.form</field>
+        <field name="model">c2p.lease.moveout</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_calculate_dues" type="object" string="Calculate Dues"
+                            class="btn-primary" invisible="state != 'requested'"/>
+                    <button name="action_calculate_dues" type="object" string="Recalculate Dues"
+                            invisible="state != 'dues_calculated'"/>
+                    <button name="action_approve_inspection" type="object" string="Approve For Inspection"
+                            class="btn-primary" invisible="state != 'dues_calculated'"
+                            groups="c2p_property_lease.group_property_manager"/>
+                    <button name="action_record_inspection" type="object" string="Record Inspection"
+                            class="btn-primary" invisible="state != 'inspection_approved'"/>
+                    <button name="action_propose_settlement" type="object" string="Propose Settlement"
+                            class="btn-primary" invisible="state != 'inspected'"/>
+                    <button name="action_propose_settlement" type="object" string="Recalculate Settlement"
+                            invisible="state != 'settlement_proposed'"/>
+                    <button name="action_approve_settlement" type="object" string="Approve Settlement"
+                            class="btn-primary" invisible="state != 'settlement_proposed'"
+                            groups="c2p_property_lease.group_property_manager"/>
+                    <button name="action_complete" type="object" string="Close Move-Out"
+                            class="btn-primary" invisible="state != 'settlement_approved'"/>
+                    <button name="action_cancel" type="object" string="Tenant Withdrew"
+                            invisible="state in ('settlement_approved','done','cancelled')"/>
+                    <!-- Not clickable: each move is a checked step (write() refuses a bare one). -->
+                    <field name="state" widget="statusbar" options="{'clickable': False}"
+                           statusbar_visible="requested,dues_calculated,inspection_approved,inspected,settlement_proposed,settlement_approved,done"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="lease_id" options="{'no_create': True}" readonly="id"/></h1>
+                    </div>
+                    <div class="alert alert-info" role="status"
+                         invisible="state != 'settlement_approved' or not completion_blockers">
+                        Still open before this can close: <field name="completion_blockers" class="d-inline"/>
+                    </div>
+                    <group>
+                        <group string="Request">
+                            <field name="tenant_id"/>
+                            <field name="unit_id"/>
+                            <field name="request_date" readonly="state != 'requested'"/>
+                            <field name="request_channel" readonly="state != 'requested'"/>
+                            <field name="move_out_date" readonly="state not in ('requested','dues_calculated')"/>
+                            <field name="inspection_date" readonly="state in ('settlement_approved','done','cancelled')"/>
+                        </group>
+                        <group string="Settlement">
+                            <field name="deposit_held"/>
+                            <field name="outstanding_rent"/>
+                            <field name="penalty_amount" readonly="state not in ('requested','dues_calculated')"/>
+                            <field name="penalty_reason" readonly="state not in ('requested','dues_calculated')"
+                                   required="penalty_amount"/>
+                            <field name="maintenance_charges" readonly="state != 'inspection_approved'"/>
+                            <field name="settlement_amount" decoration-danger="settlement_amount &lt; 0"
+                                   decoration-bf="1"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Closing checks" invisible="state not in ('settlement_approved','done')">
+                        <group>
+                            <field name="keys_returned" readonly="state == 'done'"/>
+                            <field name="dewa_clearance" readonly="state == 'done'"/>
+                            <field name="tenant_acknowledged" readonly="state == 'done'"/>
+                        </group>
+                        <group>
+                            <field name="accounting_posted" readonly="state == 'done'"/>
+                            <field name="refund_settled" readonly="state == 'done'"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Inspection" name="inspection">
+                            <field name="inspection_notes" readonly="state != 'inspection_approved'"
+                                   placeholder="Condition found, and what each maintenance charge is for."/>
+                        </page>
+                        <page string="Who did what" name="audit">
+                            <group>
+                                <group>
+                                    <field name="dues_by_id"/>
+                                    <field name="inspection_approved_by_id"/>
+                                    <field name="inspection_approved_on"/>
+                                    <field name="inspected_by_id"/>
+                                </group>
+                                <group>
+                                    <field name="settlement_by_id"/>
+                                    <field name="settlement_approved_by_id"/>
+                                    <field name="settlement_approved_on"/>
+                                    <field name="completed_by_id"/>
+                                    <field name="completed_on"/>
+                                </group>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_lease_moveout_search" model="ir.ui.view">
+        <field name="name">c2p.lease.moveout.search</field>
+        <field name="model">c2p.lease.moveout</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="lease_id"/>
+                <field name="unit_id"/>
+                <field name="tenant_id"/>
+                <field name="building_id"/>
+                <filter name="open" string="In progress" domain="[('state','not in',('done','cancelled'))]"/>
+                <filter name="awaiting_approval" string="Awaiting approval"
+                        domain="[('state','in',('dues_calculated','settlement_proposed'))]"/>
+                <filter name="done" string="Closed" domain="[('state','=','done')]"/>
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_building" string="Building" context="{'group_by': 'building_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_lease_moveout" model="ir.actions.act_window">
+        <field name="name">Move-Outs</field>
+        <field name="res_model">c2p.lease.moveout</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No move-outs in progress</p>
+            <p>
+                A move-out is started from the tenant's lease with Request Move-Out. It runs from the
+                request through dues, inspection and settlement to the deposit refund, and the unit
+                can be re-let only once it is closed.
+            </p>
+        </field>
+    </record>
+</odoo>
