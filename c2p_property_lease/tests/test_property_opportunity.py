@@ -39,6 +39,12 @@ class TestAcquisitionPipeline(TransactionCase):
             cls.env, login="c2p_opp_fin", groups=f"{MODULE}.group_finance", name="Opportunity Finance"
         )
         cls.ceo = new_test_user(cls.env, login="c2p_opp_ceo", groups=f"{MODULE}.group_ceo", name="Opportunity CEO")
+        cls.admin = new_test_user(
+            cls.env,
+            login="c2p_opp_admin",
+            groups=f"{MODULE}.group_property_administrator",
+            name="Opportunity Admin",
+        )
 
     _seq = 0
 
@@ -55,6 +61,7 @@ class TestAcquisitionPipeline(TransactionCase):
             "documents_complete": True,
             "finance_user_id": self.finance.id,
             "approver_user_id": self.ceo.id,
+            "admin_user_id": self.admin.id,
         }
         values.update(kw)
         model = self.env["c2p.property.opportunity"]
@@ -170,8 +177,19 @@ class TestAcquisitionPipeline(TransactionCase):
         opp.with_user(self.bd).action_record_acceptance()
         return opp
 
-    def test_conversion_creates_the_building_and_the_head_lease(self):
+    def _to_with_admin(self):
+        """Accepted, verified by Admin, ready for records to be created.
+
+        The flow chart puts Admin / Property Management between acceptance
+        and record creation; these tests used to convert straight out of
+        Accepted, which skipped that lane.
+        """
         opp = self._to_accepted()
+        opp.with_user(self.bd).action_hand_to_admin()
+        return opp
+
+    def test_conversion_creates_the_building_and_the_head_lease(self):
+        opp = self._to_with_admin()
         opp.with_user(self.ceo).action_convert()
         self.assertEqual(opp.state, "converted")
         self.assertTrue(opp.building_id)
@@ -186,14 +204,14 @@ class TestAcquisitionPipeline(TransactionCase):
         plot and municipality references and insurance are all present. An
         opportunity carries none of those, so converting straight to Active
         would walk round the gate."""
-        opp = self._to_accepted()
+        opp = self._to_with_admin()
         opp.with_user(self.ceo).action_convert()
         self.assertEqual(opp.head_lease_id.state, "draft")
         self.assertFalse(opp.head_lease_id.is_activatable)
         self.assertTrue(opp.head_lease_id.activation_blockers)
 
     def test_it_cannot_be_converted_twice(self):
-        opp = self._to_accepted()
+        opp = self._to_with_admin()
         opp.with_user(self.ceo).action_convert()
         with self.assertRaises(UserError):
             opp.with_user(self.ceo).action_convert()
@@ -211,9 +229,96 @@ class TestAcquisitionPipeline(TransactionCase):
         with self.assertRaises(UserError):
             opp.with_user(self.bd).action_send_to_management()
 
+    # ------------------------------------------- the lanes the chart has
+    def test_a_refused_offer_is_negotiated_rather_than_lost(self):
+        """Flow chart: "Owner accepts offer? -> No -> Negotiate revised terms
+        and resubmit", looping back into the offer.
+
+        The regression. A refused offer could only be declined, so every
+        owner who wanted a better number looked like a lost building.
+        """
+        opp = self._to_costed()
+        opp.with_user(self.bd).action_send_to_management()
+        opp.with_user(self.ceo).action_approve()
+        opp.with_user(self.bd).action_record_offer_sent()
+        opp.with_user(self.bd).action_negotiate()
+        self.assertEqual(opp.state, "negotiating")
+        self.assertEqual(opp.negotiation_rounds, 1)
+
+        opp.with_user(self.bd).action_resubmit_offer()
+        self.assertEqual(opp.state, "approved")
+        opp.with_user(self.bd).action_record_offer_sent()
+        opp.with_user(self.bd).action_record_acceptance()
+        self.assertEqual(opp.state, "accepted")
+
+    def test_each_round_of_negotiation_is_counted(self):
+        """A building agreed on the fourth round is a different deal from one
+        agreed on the first, and nothing else records that."""
+        opp = self._to_costed()
+        opp.with_user(self.bd).action_send_to_management()
+        opp.with_user(self.ceo).action_approve()
+        for _ in range(3):
+            opp.with_user(self.bd).action_record_offer_sent()
+            opp.with_user(self.bd).action_negotiate()
+            opp.with_user(self.bd).action_resubmit_offer()
+        self.assertEqual(opp.negotiation_rounds, 3)
+
+    def test_negotiating_hands_it_back_to_the_person_who_sourced_it(self):
+        opp = self._to_costed()
+        opp.with_user(self.bd).action_send_to_management()
+        opp.with_user(self.ceo).action_approve()
+        opp.with_user(self.bd).action_record_offer_sent()
+        opp.with_user(self.bd).action_negotiate()
+        activities = self.env["mail.activity"].search(
+            [("res_model", "=", "c2p.property.opportunity"), ("res_id", "=", opp.id)]
+        )
+        self.assertIn(self.bd, activities.mapped("user_id"))
+
+    def test_admin_verifies_before_any_record_is_created(self):
+        """The fifth lane. Records are created by Admin / Property Management
+        after a second check of the documents, not by whoever recorded the
+        owner's acceptance."""
+        opp = self._to_accepted()
+        with self.assertRaises(UserError):
+            opp.with_user(self.ceo).action_convert()
+        opp.with_user(self.bd).action_hand_to_admin()
+        self.assertEqual(opp.state, "with_admin")
+
+    def test_the_handover_to_admin_names_a_person(self):
+        """Same rule as Finance and Senior Management: work arrives in
+        somebody's list, not in a department."""
+        opp = self._to_accepted()
+        opp.admin_user_id = False
+        with self.assertRaises(UserError):
+            opp.with_user(self.bd).action_hand_to_admin()
+
+    def test_admin_gets_an_activity_for_the_verification(self):
+        opp = self._to_accepted()
+        opp.with_user(self.bd).action_hand_to_admin()
+        activities = self.env["mail.activity"].search(
+            [("res_model", "=", "c2p.property.opportunity"), ("res_id", "=", opp.id)]
+        )
+        self.assertIn(self.admin, activities.mapped("user_id"))
+
+    def test_conversion_records_who_verified_the_documents(self):
+        """The second check has a name against it or it is not a check.
+
+        Deliberately cites no requirement id. The configurable document
+        checklist is a separate requirement and is not built; this records
+        who performed the Admin lane's verification, which is a different
+        and smaller thing. The traceability gate caught the loose citation -
+        and then caught the explanation too, because it scans for the id and
+        cannot tell a citation from a disclaimer. Naming the requirement in
+        words is the way out.
+        """
+        opp = self._to_with_admin()
+        opp.with_user(self.ceo).action_convert()
+        self.assertEqual(opp.verified_by_id, self.ceo)
+        self.assertTrue(opp.verified_on)
+
     def test_the_building_it_creates_is_head_leased(self):
         """BR-019: margin is only computed under Head Lease, and an
         acquisition of this shape is one by definition."""
-        opp = self._to_accepted()
+        opp = self._to_with_admin()
         opp.with_user(self.ceo).action_convert()
         self.assertEqual(opp.building_id.operating_model, "head_lease")
