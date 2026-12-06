@@ -134,7 +134,7 @@ Say so when you report, rather than implying you ran them.
 ## The recurring defect in this codebase
 
 **Two structures that must agree about a set of values, with nothing asserting
-that they do.** It has caused eight separate defects here: a cheque-schedule map
+that they do.** It has caused ten separate defects here: a cheque-schedule map
 that never gained the 3-cheque option; a summary dict built from a hand-written
 key tuple; a state group that drifted from the state selection; counts typed
 into a markdown table; a months-per-instalment map duplicated in a wizard; and
@@ -156,6 +156,25 @@ against the merge base rather than the head of `main`. Both are now gated:
 `check_version_bumps.py`. Neither gate existed before the defect it catches,
 and in both cases the first version of the gate was itself wrong in a way only
 a test against the old behaviour exposed.
+
+The ninth and tenth landed on 2026-12-07 and are the sharpest reading of it,
+because in both cases a gate was already watching and watching one way only.
+
+`check_requirement_traceability.py` asserted that every requirement claiming
+**Built** has a test naming it. Nothing asserted the reverse, and BR-045,
+BR-046, BR-072 and BR-115 were implemented, tested and merged while all four
+rows still read *Not started* — the Status column, which is the column the
+client reads, understating delivery with a green gate above it. The check now
+runs both directions off one parse of the matrix, in the same file, because two
+files reading those rows would be the same defect again.
+
+And NS-001 sorted 85 requirements into *extend a module we own* versus *new
+custom* by reading the requirement **text**, while the matrix carried a Model
+column already stating what each row attaches to. Ten of seventeen were wrong.
+Two were wrong the other way: the Model cell held prose (`renewal`,
+`termination workflow`) where a model name belongs, so even the derivation had
+nothing to match. A column that is sometimes a fact and sometimes a sentence
+cannot be derived from, and anything downstream of it gets classified by hand.
 
 The wizard's map is worth dwelling on, because it was fixed on a branch and the
 defect still reached `main` from a different direction. Two people removing the
