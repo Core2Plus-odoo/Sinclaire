@@ -102,18 +102,36 @@ class OperatingCostLine(models.Model):
     company_id = fields.Many2one("res.company", default=lambda self: self.env.company)
     currency_id = fields.Many2one(related="company_id.currency_id")
 
-    _one_line_per_category = models.Constraint(
-        "UNIQUE (category, building_id, opportunity_id)",
-        "That cost category is already on this building's base.",
+    # A SQL CHECK and not `@api.constrains`, because a Python constraint on
+    # these two columns does not fire when **neither** is in the create
+    # values - Odoo validates the fields it was handed - and "neither" is
+    # precisely the case to catch. CI caught that: the first version asserted
+    # a ValidationError that was never raised.
+    _exactly_one_parent = models.Constraint(
+        "CHECK ((building_id IS NULL) != (opportunity_id IS NULL))",
+        "An operating cost belongs to one building or one acquisition, not both and not neither.",
     )
 
-    @api.constrains("building_id", "opportunity_id")
-    def _check_it_hangs_off_exactly_one_record(self):
+    @api.constrains("category", "building_id", "opportunity_id")
+    def _check_the_category_appears_once(self):
+        """One DEWA line per building, or every figure derived from the base
+        double-counts DEWA.
+
+        Not a SQL UNIQUE, which is what this was. Postgres treats NULLs as
+        distinct, so `UNIQUE (category, building_id, opportunity_id)` happily
+        accepts two rows of (dewa, 5, NULL): the constraint existed, the index
+        existed, and it stopped nothing. CI caught that too.
+        """
         for rec in self:
-            if bool(rec.building_id) == bool(rec.opportunity_id):
+            parent = (
+                ("building_id", rec.building_id.id) if rec.building_id else ("opportunity_id", rec.opportunity_id.id)
+            )
+            if self.search_count([("id", "!=", rec.id), ("category", "=", rec.category), parent]):
                 raise ValidationError(
                     self.env._(
-                        "An operating cost belongs to one building or one acquisition, not both and not neither."
+                        "%s is already on this cost base. Change the amount on the existing "
+                        "line rather than adding a second - two lines would be counted twice.",
+                        dict(COST_CATEGORIES).get(rec.category, rec.category),
                     )
                 )
 

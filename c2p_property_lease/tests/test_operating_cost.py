@@ -93,6 +93,10 @@ class TestTheCostBase(TransactionCase):
             "code": f"OC{self._seq:02d}",
             "owner_id": self.landlord.id,
             "operating_model": "head_lease",
+            # BR-027 refuses activation without these, and the building-level
+            # figures only exist once a head lease is active.
+            "plot_no": f"OCP{self._seq:04d}",
+            "municipality_no": f"OCM{self._seq:04d}",
             "analytic_account_id": self.env["account.analytic.account"]
             .create({"name": f"OC Tower {self._seq}", "plan_id": self.plan.id})
             .id,
@@ -113,17 +117,48 @@ class TestTheCostBase(TransactionCase):
         self.assertAlmostEqual(building.annual_operating_cost, 100_000.0, places=2)
 
     def test_a_category_appears_once_per_building(self):
-        """Two DEWA lines would double-count DEWA in every figure below."""
+        """Two DEWA lines would double-count DEWA in every figure below.
+
+        A Python constraint, not a SQL UNIQUE: Postgres treats NULLs as
+        distinct, so a unique index over (category, building_id,
+        opportunity_id) accepts two (dewa, 5, NULL) rows and stops nothing.
+        That is what the first version of this did, and CI showed it passing
+        the duplicate straight through.
+        """
         building = self._building()
         Line = self.env["c2p.operating.cost.line"]
         Line.create({"category": "dewa", "annual_amount": 1.0, "building_id": building.id})
-        with self.assertRaises(IntegrityError), mute_logger("odoo.sql_db"):
+        with self.assertRaises(ValidationError):
             Line.create({"category": "dewa", "annual_amount": 2.0, "building_id": building.id})
-            self.env.flush_all()
+
+    def test_the_same_category_on_two_buildings_is_fine(self):
+        """The guard against over-correcting: every building has a DEWA line."""
+        Line = self.env["c2p.operating.cost.line"]
+        for _ in range(2):
+            Line.create({"category": "dewa", "annual_amount": 1.0, "building_id": self._building().id})
 
     def test_a_cost_line_belongs_to_one_record(self):
-        with self.assertRaises(ValidationError):
+        """Neither parent. A database CHECK, because `@api.constrains` does
+        not fire for fields absent from the create values - which is exactly
+        this case, and why the Python version of this test never raised."""
+        with self.assertRaises(IntegrityError), mute_logger("odoo.sql_db"):
             self.env["c2p.operating.cost.line"].create({"category": "dewa", "annual_amount": 1.0})
+            self.env.flush_all()
+
+    def test_a_cost_line_cannot_belong_to_both(self):
+        """The other half of the CHECK."""
+        building = self._building()
+        opp = self.env["c2p.property.opportunity"].create({"name": "Both Parents", "landlord_id": self.landlord.id})
+        with self.assertRaises(IntegrityError), mute_logger("odoo.sql_db"):
+            self.env["c2p.operating.cost.line"].create(
+                {
+                    "category": "dewa",
+                    "annual_amount": 1.0,
+                    "building_id": building.id,
+                    "opportunity_id": opp.id,
+                }
+            )
+            self.env.flush_all()
 
     def test_a_negative_cost_would_read_as_a_saving(self):
         building = self._building()
