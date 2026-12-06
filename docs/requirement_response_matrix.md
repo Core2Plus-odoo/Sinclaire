@@ -95,8 +95,8 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-042 | 4.2.2 | Amounts sourced from approved pricing/tax/fee/deposit/commission rules; **manual override needs reason and approval** | Must | Cus | `sale.order` | Override gate | S2 | — |
 | BR-043 | 4.2.2 | **Payee derived from the operating model**; under management-only, tenant cheques may be in the landlord's name and must not be presented as company funds | Must | Cus | `sale.order`, `account.payment` | `payee_partner_id` derived from the building's operating model, overridable; `is_owner_funds` marks the landlord's money | S2 | Built |
 | BR-044 | 4.2.2 | Quotation retains version, issue date, expiry, issuer, approver, delivery evidence, acceptance/rejection date, cancellation reason | Must | Cus | `sale.order` | Version + evidence | S2 | — |
-| BR-045 | 4.2.3 | **Third-party cheque undertaking**: signed undertaking and management approval before the cheque is accepted; full payer, relationship, identity, bank, cheque and responsibility detail | Must | Cus | `account.payment` | Undertaking model | S2 | — |
-| BR-046 | 4.2.3 | Validate payer against cheque details; **block activation** where undertaking or approval is missing | Must | Cus | `c2p.lease` | Activation gate | S2 | — |
+| BR-045 | 4.2.3 | **Third-party cheque undertaking**: signed undertaking and management approval before the cheque is accepted; full payer, relationship, identity, bank, cheque and responsibility detail | Must | Cus | `account.payment` | Undertaking model | S2 | Built |
+| BR-046 | 4.2.3 | Validate payer against cheque details; **block activation** where undertaking or approval is missing | Must | Cus | `c2p.lease` | Activation gate | S2 | Built |
 | BR-047 | 4.2.3 | Third-party cheque linked to the tenant receivable while identifying the legal payer and payee separately | Must | Cus | `account.payment` | `drawer_partner_id` records the signer, `partner_id` keeps the receivable on the tenant, `is_third_party` flags the split | S2 | Built |
 | BR-048 | 4.2.3 | Exception report: third-party cheques without valid documents, approval, identity verification or matching schedule line | Must | Rep | report | Exception list | S2 | — |
 | BR-049 | 4.2.4 | Brokerage workflow: leads, listings, requirements, mandates, authority documents, broker assignment, marketing approval, viewings, offers, reservation/memorandum, due diligence, milestones, external coordination, commission, referral/co-broker, closure | Must | Cus | brokerage models | New model set | S3 | — |
@@ -138,7 +138,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | **BR-002** | 11.1, 5 | **Require approval for every daily-rental exception** *(BRD's own ID)* — disabled by default for ordinary users, mandatory named approver with reason and evidence | Must | Cus | `c2p.lease` | Exception workflow (OD-03) | S2 | — |
 | BR-070 | 5 | Deposit 5% of annual rent **or** a fixed amount per approved tenancy terms or landlord agreement; basis and amount recorded on quotation and lease | Must | Cus | `c2p.lease` | Deposit basis field | S2 | Partial |
 | BR-071 | 5, 9.2 | **1, 2, 3, 4, 6 or 12 cheques permitted**; a non-standard schedule is blocked until approved by the Leasing Director **or** Leasing Manager | Must | Cus | `c2p.lease`, `c2p.head.lease` | Schedule values built; approval gate needs the Pending Approval state | S2 | Partial |
-| BR-072 | 5 | **Leasing approval rule**: Leasing Director or Leasing Manager approves any change from standard terms — payment count, rent, term, deposit, commission, free period, fees, notice terms, payment timing — before offer, reservation, contract or renewal is issued or activated | Must | Cus | `c2p.lease` | Approval gate (OD-06) | S2 | — |
+| BR-072 | 5 | **Leasing approval rule**: Leasing Director or Leasing Manager approves any change from standard terms — payment count, rent, term, deposit, commission, free period, fees, notice terms, payment timing — before offer, reservation, contract or renewal is issued or activated | Must | Cus | `c2p.lease` | Approval gate (OD-06) | S2 | Built |
 | BR-073 | 5.1 | Lease inherits building, meter, analytic and approved pricing from the unit | Must | Cus | `c2p.lease` | Related fields | S2 | Partial |
 | BR-074 | 5.1 | System calculates duration, rent, prorating, instalments, deposit, commission, taxes and other charges | Must | Cus | `c2p.lease` | Computes | S2 | Partial |
 | BR-075 | 5.1 | **Activation without all cheques received** permitted only by case-by-case exception approved by Leasing Manager or CEO, recording missing items, reason, approval, conditions, deadline, responsible user and follow-up | Must | Cus | `c2p.lease` | `c2p.lease.cheque.exception`; gate on activation and on writing `state`; approver role provisional pending OD-06 | S2 | Built |
@@ -168,11 +168,11 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-099 | 5.3 | Warnings, breach notices, non-renewals and terminations follow approved workflow with approved reason, evidence, correct notice method and legal review; **the system must not make legal decisions on its own** | Must | Cus | notice workflow | Human-gated | S3 | — |
 | BR-100 | 5.4 | Renewal cases created automatically at configurable intervals, normally 90/60/30 days before expiry | Must | Cus | `c2p.lease` | Cron exists for alerts | S2 | Partial |
 | BR-101 | 5.4 | Renewal calculates current and proposed rent, increase percentage, admin/renewal charges, registration fees, taxes, new period, payment count and any management-contract end-date restriction | Must | Cus | renewal wizard | Calculation | S3 | Partial |
-| BR-102 | 5.4 | Proposal validated against approved market/rent-index and management rules; exceptions routed for approval | Must | Cus | renewal | Index validation (OD-03) | S3 | — |
+| BR-102 | 5.4 | Proposal validated against approved market/rent-index and management rules; exceptions routed for approval | Must | Cus | `c2p.lease.renew` | Index validation (OD-03) | S3 | — |
 | BR-103 | 5.4 | Notice wording, periods, automatic-renewal statements, rent-increase and fee wording **configurable by emirate, property type, contract and effective date, legally approved before use** | Must | Cfg | clause library | Effective-dated templates (OD-08) | S3 | — |
 | BR-104 | 5.5 | Company-initiated non-renewal records the full fact set and approval; **final permissible occupancy date calculated but requiring human/legal confirmation before issue** | Must | Cus | notice workflow | Calculated, not issued | S3 | — |
 | BR-105 | 5.5 | Non-renewal template uses neutral factual wording, **no unverified allegations, no automatic threat of legal action** | Must | Cfg | template | Approved wording (OD-08) | S3 | — |
-| BR-106 | 5.6 | Early termination as a **separate workflow** distinguishing immediate notice, notice subject to cure, mutually agreed surrender, tenant-requested exit and termination at next renewal | Must | Cus | termination workflow | Separate model | S3 | — |
+| BR-106 | 5.6 | Early termination as a **separate workflow** distinguishing immediate notice, notice subject to cure, mutually agreed surrender, tenant-requested exit and termination at next renewal | Must | Cus | `c2p.lease.terminate` | Separate model | S3 | — |
 | BR-107 | 5.6 | Balances in a notice calculated from **posted and reconciled records as of a stated date**, authorised adjustment only | Must | Cus | `c2p.lease.moveout` | Move-out dues read from posted invoices dated on or before the move-out date, never typed (`19.0.1.20.0`). Still to come: the same source for notices and terminations (BR-099, BR-106) | S3 | Partial |
 | BR-108 | 5.7 | Move-out checklist covering inspection, utility clearance, keys, dues, cheque handling, damage, deposit, final invoice, acknowledgement, filing, condition, cleaning block and next available date; **unit returns to Available only when all checks are complete** | Must | Cus | `c2p.lease.moveout` | Move-out case: request, dues, inspection approval, inspection, settlement, settlement approval, close. Closing needs keys, DEWA clearance, posted accounting, refund and acknowledgement, and no cheque still held for after the move-out date; the unit cannot be turned round while a case is open (`19.0.1.20.0`). Still to come: automatic credit notes and refund payment (OD-05), cleaning block and filing | S3 | Partial |
 
@@ -188,7 +188,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-112 | 6.1 | **Duplicate invoice generation prevented**; schedule line linked to invoice and payment | Must | Cus | `account.move` | Idempotency | S2 | — |
 | BR-113 | 6.2 | Cheque schedules from lease or head lease with controlled manual change before confirmation | Must | Cus | `account.payment` | Wizard | S2 | Built |
 | BR-114 | 6.2 | Daily views for instruments due, overdue, deposited, uncleared, bounced, replaced or missing | Must | Rep | `account.payment` | Expected and Replaced states added; register filters cover every state | S2 | Built |
-| BR-115 | 6.2 | Physical custody and handover recorded with user, date/time and acknowledgement | Must | Cus | `account.payment` | Custody history | S2 | — |
+| BR-115 | 6.2 | Physical custody and handover recorded with user, date/time and acknowledgement | Must | Cus | `account.payment` | Custody history | S2 | Built |
 | BR-116 | 6.2, 6.3.1 | **Landlord-name cheques**: collected and held by New Sinclair, deposited to the landlord's bank account on the rent due date, with payee, tenant obligation, due date, custody, deposit date, deposit evidence and cleared/bounced status — **never company rent revenue or company cash** | Must | Cus | `account.payment`, custody account | Custody control account (C1, OD-02) | S2 | — |
 | BR-117 | 6.2 | On bounce: reopen the receivable, record bank charges, create follow-up, notify, link the replacement instrument | Must | Cus | `account.payment` | Replacement link and `bounce_reason`/`bounce_charge` built; receivable reopen and follow-up activity still outstanding | S2 | Partial |
 | BR-118 | 6.2 | Bank-statement import and reconciliation for company accounts; for landlord accounts, deposit evidence and an approved clearance/bounce confirmation process. **No cheque treated as cleared before bank or landlord confirmation** | Must | Cfg | `account.bank.statement` | Import + manual confirmation path | S2 | — |
@@ -298,9 +298,9 @@ than an agreed deliverable.
 
 | Status | Count |
 | --- | --- |
-| Built | 16 |
+| Built | 20 |
 | Partial | 35 |
-| Not started | 135 |
+| Not started | 131 |
 
 186 requirements, BR-001 to BR-186 with no gaps or duplicates, of which **3
 carry the BRD's own IDs** (BR-001 to BR-003). Counts are generated from the

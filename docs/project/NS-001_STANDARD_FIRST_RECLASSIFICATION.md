@@ -12,6 +12,25 @@ commercially meaningful — custom versus configuration changes what the client 
 asked to pay for and what C2P maintains under OPL-1 — so under directive §12 that
 is escalated, not decided here. The matrix is unchanged by this task.
 
+> **Corrected 7 December 2026.** The first version of this document put 17 rows
+> in the `Ext` bucket — *extend a module we already own* — and ten of them named
+> no model this codebase has. They were classified from the requirement **text**
+> while the matrix's own Model column already stated what each row attaches to.
+> The headline said 67 of 85; it is **57**. The `Std/Cfg` and `Auto/Studio`
+> buckets, which carry the commercial argument, are unaffected: the error moved
+> rows between two buckets that are both C2P development.
+>
+> Two of the seventeen survive because the matrix was wrong rather than this
+> document: BR-102's Model cell read `renewal` and BR-106's `termination
+> workflow`, prose where a model name belongs, and both do extend wizards we own
+> (`c2p.lease.renew`, `c2p.lease.terminate`). Those two cells are corrected in
+> the matrix in the same commit, so the classification can be re-derived from it
+> instead of read.
+>
+> Four of the 85 have since been built and merged — BR-045, BR-046, BR-115 and
+> BR-072 — so the live pool is **81**. That those four rows still read *Not
+> started* on the morning of 7 December is the second finding below.
+
 ---
 
 ## 1. Headline
@@ -20,10 +39,10 @@ is escalated, not decided here. The matrix is unchanged by this task.
 | --- | --- |
 | Std/Cfg — standard Odoo, configured | **41** |
 | Auto/Studio — native automation or Studio | **9** |
-| Ext — extend a module we already own | **17** |
-| Cus — genuinely new custom | **18** |
+| Ext — extend a module we already own | **7** |
+| Cus — genuinely new custom | **28** |
 
-**67 of 85 move off new custom development.** Only 18 survive as new custom, and
+**57 of 85 move off new custom development.** 28 survive as new custom, and
 four of those are the IFRS 16 set, which is an accounting-policy build rather
 than a property one.
 
@@ -164,32 +183,30 @@ install-tested in CI; CE means it can.
 | BR-079 | Must | Preparer, reviewer and approver separate where configured | Studio approval chain for preparer / reviewer / approver | **E** |
 | BR-157 | Must | Costs may not shift between buildings without CEO approval, reason and audit history | Studio approval on analytic reallocation between buildings | **E** |
 
-### Ext — extend an existing module of ours — 17
+### Ext — extend an existing module of ours — 7
+
+Three of these were built and merged on 6 and 7 December — BR-045, BR-046
+(PR #39) and BR-115 (PR #40) — which leaves four live. They are marked
+**Built** below rather than removed, so the bucket still reconciles to 85.
 
 | ID | Pri | Requirement | Proposed mechanism | CI |
 | --- | --- | --- | --- | --- |
-| BR-023 | Must | Responsibility matrix per landlord agreement; major → landlord, minor/routine → New Sinc… | Responsibility matrix on c2p.building | CE |
-| BR-024 | Must | Effective-dated monthly maintenance limit per building: amount, currency, warning thresh… | Effective-dated maintenance limit on c2p.building | CE |
-| BR-045 | Must | Third-party cheque undertaking: signed undertaking and management approval before the ch… | Extends the third-party cheque work already built for BR-047 | CE |
-| BR-046 | Must | Validate payer against cheque details; block activation where undertaking or approval is… | Same model; payer validation and activation refusal | CE |
-| BR-077 | Must | Stage-gated tenant file checklist across five stages — Sales and application, Accounts a… | Stage-gated checklist on c2p.lease | CE |
-| BR-078 | Must | Checklist amounts reconcile to the approved quotation and lease schedule; no item comple… | Reconciliation of checklist amounts to the lease schedule | CE |
-| BR-099 | Must | Warnings, breach notices, non-renewals and terminations follow approved workflow with ap… | Notice workflow on c2p.lease | CE |
+| BR-045 | Must (**Built**) | Third-party cheque undertaking: signed undertaking and management approval before the ch… | Extends the third-party cheque work already built for BR-047 | CE |
+| BR-046 | Must (**Built**) | Validate payer against cheque details; block activation where undertaking or approval is… | Same model; payer validation and activation refusal | CE |
 | BR-102 | Must | Proposal validated against approved market/rent-index and management rules; exceptions r… | Validation in the existing renewal wizard | CE |
-| BR-104 | Must | Company-initiated non-renewal records the full fact set and approval; final permissible … | Non-renewal on the notice workflow | CE |
 | BR-106 | Must | Early termination as a separate workflow distinguishing immediate notice, notice subject… | Early-termination variants on the existing terminate wizard | CE |
 | BR-112 | Must | Duplicate invoice generation prevented; schedule line linked to invoice and payment | Constraint on the existing invoice/schedule link | CE |
-| BR-115 | Must | Physical custody and handover recorded with user, date/time and acknowledgement | Custody fields on the existing cheque register | CE |
+| BR-115 | Must (**Built**) | Physical custody and handover recorded with user, date/time and acknowledgement | Custody fields on the existing cheque register | CE |
 | BR-116 | Must | Landlord-name cheques: collected and held by New Sinclair, deposited to the landlord's b… | Landlord-name cheques on the existing register (policy OD-02) | CE |
-| BR-129 | Must | Cancellations, failed completions, price changes, waivers, partial collections, refunds,… | Adjustment/reversal workflow over the commission records | **E** |
-| BR-130 | Must | Transaction closed only when documents and due diligence are complete, client funds sett… | Closure gate, in the shape of the move-out gate already built | CE |
-| BR-170 | Must | Imports reject invalid dates, duplicate document or cheque numbers, unknown building/uni… | Row validation in the existing import path | CE |
-| BR-171 | Must | Source file, upload batch, row number, import user, upload time, validation result, post… | Batch and row audit on the existing loader | CE |
 
-### Cus — genuinely new custom — 18
+### Cus — genuinely new custom — 28
 
 | ID | Pri | Requirement | Proposed mechanism | CI |
 | --- | --- | --- | --- | --- |
+| BR-023 | Must | Responsibility matrix per landlord agreement; major → landlord, minor/routine → New Sinc… | New responsibility-matrix model (OD-06) | CE |
+| BR-024 | Must | Effective-dated monthly maintenance limit per building: amount, currency, warning thresh… | New effective-dated limit model | CE |
+| BR-077 | Must | Stage-gated tenant file checklist across five stages — Sales and application, Accounts a… | New configurable checklist model, five stages | CE |
+| BR-078 | Must | Checklist amounts reconcile to the approved quotation and lease schedule; no item comple… | Reconciliation on the new checklist model | CE |
 | BR-081 | Must | Contract not generated from free-form retyped terms where approved structured values exi… | No standard notion of generating only from structured values | CE |
 | BR-083 | Must | Residential and commercial tenancies use distinct clause sets, approval rules and checkl… | Distinct residential/commercial clause sets and approval rules | CE |
 | BR-084 | Must | Clause library of legally approved, effective-dated clauses; addendum generated from str… | Effective-dated legal clause library | CE |
@@ -203,11 +220,17 @@ install-tested in CI; CE means it can.
 | BR-094 | Must | Condition scale New / Good / Fair / Damaged / Missing / Not Applicable; free-text Yes/No… | Six-point condition scale | CE |
 | BR-095 | Must | Move-out compares against the immutable signed move-in baseline; a changed baseline requ… | Immutable move-in baseline and the correction workflow | CE |
 | BR-097 | Must | Keys, cards, remotes, locks and devices tracked by type, identifier, quantity, issue/ret… | Key and access-device custody tracking | CE |
+| BR-099 | Must | Warnings, breach notices, non-renewals and terminations follow approved workflow with ap… | New notice workflow, human-gated | CE |
+| BR-104 | Must | Company-initiated non-renewal records the full fact set and approval; final permissible … | Non-renewal on the new notice workflow | CE |
+| BR-129 | Must | Cancellations, failed completions, price changes, waivers, partial collections, refunds,… | New brokerage adjustment/reversal records | **E** |
+| BR-130 | Must | Transaction closed only when documents and due diligence are complete, client funds sett… | Closure gate on the new brokerage records | CE |
 | BR-134 | Must | Input VAT apportionment for mixed portfolios | Input VAT apportionment for mixed portfolios (blocked T1) | CE |
 | BR-136 | Must | IFRS 16 lease assessment: population, contract, identified asset, commencement, enforcea… | IFRS 16 lease assessment | CE |
 | BR-137 | Must | Initial measurement: liability from in-scope payments at the approved rate; ROU asset wi… | IFRS 16 initial measurement | CE |
 | BR-138 | Must | Subsequent: interest, principal reduction, ROU depreciation, closing balances, current/n… | IFRS 16 subsequent measurement | CE |
 | BR-139 | Must | IFRS 16 posted through dedicated statutory journals or an adjustment ledger identifiable… | IFRS 16 statutory journal separation | CE |
+| BR-170 | Must | Imports reject invalid dates, duplicate document or cheque numbers, unknown building/uni… | Validation on a new import staging model | CE |
+| BR-171 | Must | Source file, upload batch, row number, import user, upload time, validation result, post… | Batch and row audit on the new staging model | CE |
 
 ---
 
@@ -218,14 +241,19 @@ install-tested in CI; CE means it can.
    it is the Managing Partner's to have, not mine to apply.
 2. **Approve licensed staging before any of the 32 Enterprise-dependent rows are
    started.** They have no test environment otherwise.
-3. **Start with the 17 `Ext` rows.** They extend modules we already own, they are
-   CI-testable (16 of 17), and they need no new environment. That is the first
-   executable work package under directive §16.
-4. **Hold the 18 `Cus` rows** until the source workbooks in §3 are available. The
+3. **Start with the `Ext` rows.** They extend modules we already own, all seven
+   are CI-testable, and they need no new environment. Three are done; the
+   remaining four are the first executable work package under directive §16.
+4. **Hold the 28 `Cus` rows** until the source workbooks in §3 are available. The
    handover-inspection set in particular (BR-089 to BR-097, seven rows) is
-   specified in documents this session has not seen.
+   specified in documents this session has not seen. Ten of the 28 arrived there
+   by the correction at the head of this document and are new models rather than
+   extensions, which is a larger build than the first version implied — the
+   responsibility matrix, the five-stage checklist, the notice workflow, the
+   brokerage adjustment records and the import staging model.
 
-**Proposed next work package — NS-002: the `Ext` rows that are not policy-blocked.**
-Fifteen of the seventeen, excluding BR-116 (OD-02) and BR-130, which depends on
-the commission records BR-126 to BR-129 create. CI-testable, no new environment,
-and each one extends a model with an existing test file.
+**Next work package — NS-002: the `Ext` rows that are not policy-blocked.**
+BR-045, BR-046 and BR-115 were delivered under that heading. BR-102, BR-106 and
+BR-112 remain; BR-116 waits on OD-02. After those the `Ext` bucket is empty and
+there is no further work that needs neither a client decision nor a licensed
+environment — which makes staging the gating item rather than a parallel one.
