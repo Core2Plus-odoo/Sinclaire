@@ -21,6 +21,9 @@
                 <field name="owner_deposit_bank_id" string="Deposited Into" optional="hide"
                        invisible="not is_owner_funds"/>
                 <field name="pdc_state" widget="badge"/>
+                <field name="is_on_hold" string="Held" optional="hide"/>
+                <field name="original_due_date" string="Originally Due" optional="hide"
+                       invisible="not is_on_hold"/>
                 <field name="replacement_payment_id" optional="hide"/>
                 <field name="bounce_reason" optional="hide"/>
                 <field name="state"/>

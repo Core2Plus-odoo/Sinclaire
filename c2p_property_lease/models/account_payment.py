@@ -54,6 +54,13 @@ CUSTODY_STATES = ("held", "deposited")
 # Cleared or Bounced - a cheque cannot clear or be returned without having
 # been presented, and BR-118 wants bank confirmation before anything counts as
 # cleared.
+# BR-187: the states from which a tenant's cheque can still be postponed. A
+# deposited cheque is already with the bank, and a cleared, bounced, replaced or
+# cancelled one is finished, so a hold on any of them would describe something
+# that did not happen. Derived from PDC_STATES rather than retyped beside it,
+# and `tools/tests/test_pdc_buttons.py` asserts it stays a subset.
+HOLDABLE_STATES = ("expected", "held")
+
 PDC_TRANSITIONS = {
     "expected": ("held",),
     "held": ("expected", "deposited"),
@@ -89,6 +96,35 @@ class AccountPayment(models.Model):
         help="Money out to a landlord, as opposed to rent in from a tenant.",
     )
     unit_id = fields.Many2one(related="lease_id.unit_id", store=True)
+
+    # ------------------------------------------------------------ BR-187, holds
+    # A hold is a dated record, not a status: see `cheque_hold_request.py` for
+    # why. `pdc_state` is untouched by one, so the register and §3 still agree.
+    hold_request_ids = fields.One2many("c2p.cheque.hold.request", "payment_id", string="Hold Requests")
+    is_on_hold = fields.Boolean(
+        compute="_compute_is_on_hold",
+        store=True,
+        help="An approved hold has moved this cheque's presentation date.",
+    )
+    original_due_date = fields.Date(
+        compute="_compute_is_on_hold",
+        store=True,
+        help="The date the cheque was due before the first approved hold. Blank when never held.",
+    )
+
+    @api.depends("hold_request_ids.state", "hold_request_ids.original_date")
+    def _compute_is_on_hold(self):
+        """BR-187 wants the original due date to stay visible after a hold.
+
+        Taken from the EARLIEST approved request, so a cheque postponed twice
+        still reports the date it was first due rather than the date it was
+        due before the most recent postponement.
+        """
+        for rec in self:
+            approved = rec.hold_request_ids.filtered(lambda h: h.state == "approved")
+            rec.is_on_hold = bool(approved)
+            rec.original_due_date = min(approved.mapped("original_date")) if approved else False
+
     building_id = fields.Many2one(related="lease_id.building_id", store=True)
     operating_model = fields.Selection(related="building_id.operating_model", store=True, string="Operating Model")
     cheque_no = fields.Char(string="Cheque No.", copy=False)

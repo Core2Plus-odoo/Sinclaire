@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- BR-187. A hold is a record against the cheque, so the list leads with
+         the cheque and both dates: the original due date is the thing the
+         requirement asks to keep visible. -->
+    <record id="view_cheque_hold_request_list" model="ir.ui.view">
+        <field name="name">c2p.cheque.hold.request.list</field>
+        <field name="model">c2p.cheque.hold.request</field>
+        <field name="arch" type="xml">
+            <list string="Cheque Hold Requests" decoration-muted="state in ('rejected','withdrawn')"
+                  decoration-info="state == 'requested'">
+                <field name="payment_id"/>
+                <field name="lease_id" optional="show"/>
+                <field name="request_date"/>
+                <field name="original_date"/>
+                <field name="new_date"/>
+                <field name="days_postponed" string="Days"/>
+                <field name="penalty_amount" optional="show"/>
+                <field name="requested_by_id" optional="hide"/>
+                <field name="decided_by_id" optional="show"/>
+                <field name="state" widget="badge"/>
+                <field name="currency_id" column_invisible="1"/>
+                <button name="action_approve" type="object" string="Approve"
+                        icon="fa-check" invisible="state != 'requested'"
+                        groups="c2p_property_lease.group_property_manager"/>
+                <button name="action_reject" type="object" string="Reject"
+                        icon="fa-times" invisible="state != 'requested'"
+                        groups="c2p_property_lease.group_property_manager"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_cheque_hold_request_form" model="ir.ui.view">
+        <field name="name">c2p.cheque.hold.request.form</field>
+        <field name="model">c2p.cheque.hold.request</field>
+        <field name="arch" type="xml">
+            <form string="Cheque Hold Request">
+                <header>
+                    <!-- The decision buttons are restricted to managers here and
+                         refused again in `_check_approver`. The group attribute
+                         tidies the screen; the refusal is the control. -->
+                    <button name="action_approve" type="object" string="Approve" class="btn-primary"
+                            invisible="state != 'requested'"
+                            groups="c2p_property_lease.group_property_manager"/>
+                    <button name="action_reject" type="object" string="Reject"
+                            invisible="state != 'requested'"
+                            groups="c2p_property_lease.group_property_manager"/>
+                    <button name="action_withdraw" type="object" string="Withdraw"
+                            invisible="state != 'requested'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="requested,approved"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="The cheque">
+                            <field name="payment_id"/>
+                            <field name="lease_id"/>
+                            <field name="original_date"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                        <group string="The request">
+                            <field name="request_date"/>
+                            <field name="new_date"/>
+                            <field name="days_postponed"/>
+                            <field name="penalty_amount"/>
+                        </group>
+                    </group>
+                    <group string="Reason given">
+                        <field name="reason" nolabel="1" placeholder="Why the tenant is asking for time."/>
+                    </group>
+                    <group string="Decision" invisible="state == 'requested'">
+                        <field name="requested_by_id"/>
+                        <field name="decided_by_id"/>
+                        <field name="decision_date"/>
+                        <field name="decision_note"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_cheque_hold_request_search" model="ir.ui.view">
+        <field name="name">c2p.cheque.hold.request.search</field>
+        <field name="model">c2p.cheque.hold.request</field>
+        <field name="arch" type="xml">
+            <search string="Cheque Hold Requests">
+                <field name="payment_id"/>
+                <field name="lease_id"/>
+                <filter name="open" string="Awaiting decision" domain="[('state','=','requested')]"/>
+                <filter name="approved" string="Approved" domain="[('state','=','approved')]"/>
+                <separator/>
+                <filter name="with_penalty" string="Penalty charged" domain="[('penalty_amount','&gt;',0)]"/>
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_lease" string="Tenancy" context="{'group_by': 'lease_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_cheque_hold_request" model="ir.actions.act_window">
+        <field name="name">Cheque Hold Requests</field>
+        <field name="res_model">c2p.cheque.hold.request</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No cheque hold requests</p>
+            <p>A hold records a tenant asking for a cheque to be presented later.
+               The cheque stays in the register and keeps its original due date.</p>
+        </field>
+    </record>
+
+</odoo>

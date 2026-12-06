@@ -275,18 +275,32 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-184 | 8.7 | Multi-company data isolation, encryption, strong authentication, access review and audit export | Must | Cfg | security | Record rules + review | S2 | Partial |
 | BR-185 | 8.7 | Configurable numbering, currencies, date/time zone, language, notifications, approval thresholds and retention | Must | Cfg | — | Configuration | S2 | Partial |
 | BR-186 | 8.7 | Performance targets, backup, recovery, retention, availability, monitoring, incident support and environment strategy documented | Must | — | — | Decision gate (OD-10) | S2 | — |
+| BR-187 | AW 7.7 | **Tenant cheque-hold request**: new presentation date, reason, approver and any penalty recorded against the instrument; the cheque stays in the register and its original due date remains readable | Must | Cus | `c2p.cheque.hold.request` | Dated record against the cheque, not a status move, so `PDC_TRANSITIONS` is untouched; decision guarded on write, no self-approval; approver role OD-14, penalty policy OD-15 | S2 | Built |
 
 ---
+
+## Requirements above BR-186
+
+BR-001 to BR-186 catalogue the BRD. **BR-187 onward do not**: they come from the
+client's own process documents of 6 December 2026 — the Accounts Department
+workflow (`AW`), the tenant onboarding swimlanes (`TO`) and the building
+finalization pack (`BF`) — and the § column names that source rather than a BRD
+section.
+
+They are catalogued here so there is one list, not two. That is not the same as
+their being in scope: Schedule 1A is blank, so nothing is yet formally
+classified Included, and a row here is a candidate for that schedule rather
+than an agreed deliverable.
 
 ## Coverage and what it means
 
 | Status | Count |
 | --- | --- |
-| Built | 16 |
+| Built | 17 |
 | Partial | 35 |
 | Not started | 135 |
 
-186 requirements, BR-001 to BR-186 with no gaps or duplicates, of which **3
+187 requirements, BR-001 to BR-187 with no gaps or duplicates, of which **3
 carry the BRD's own IDs** (BR-001 to BR-003). Counts are generated from the
 tables above, not estimated — `tools/check_requirement_matrix.py` re-derives
 them and fails if they drift.

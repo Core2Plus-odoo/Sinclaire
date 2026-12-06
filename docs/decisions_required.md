@@ -281,6 +281,37 @@ the volumes or the date.
 
 For the implementation and support agreement.
 
+### OD-11. Cheque holds: who approves one — Open, and blocking BR-187
+
+A hold defers money the business has already contracted for, so it is a credit
+decision rather than an administrative one. Neither the BRD nor the client's
+accounts workflow (§7.7) says who may grant it.
+
+`group_property_manager` holds the gate meanwhile, because it is the closest
+role this module defines and `decided_by_id` records the actual person, so
+re-pointing it at the real role later loses no history. The refusal that a
+request cannot be approved by whoever raised it does **not** wait on this
+decision: it is the half of the control a wrong role mapping would not weaken.
+
+Depends on OD-06, which owes the whole role-to-permission mapping.
+
+### OD-12. Cheque holds: what penalty applies — Open
+
+The client's workflow says a hold is recorded "including applicable penalties,
+where approved" without stating when one applies, how it is calculated, or
+whether it is waivable.
+
+BR-187 therefore records an amount and does not derive one. Raising it as a
+receivable is a charge under BR-110 and is deliberately not built until the
+policy exists: a default of zero is visible as a decision not yet made, whereas
+an invented formula would quietly become the policy.
+
+The same decision owes whether a cheque may be held **more than once**, and
+whether a repeat attracts a higher penalty. The mechanism allows it — an
+approved hold is finished, so a tenant who needs more time raises a new
+request — and no limit is enforced, because a limit invented here would become
+the policy by default.
+
 ---
 
 ## Commercial columns are not a developer's to fill
