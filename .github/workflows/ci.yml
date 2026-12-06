@@ -61,5 +61,8 @@ jobs:
       - name: Open-decision ids resolve to the register
         run: python tools/check_decision_ids.py
 
+      - name: Built requirements are named by a test
+        run: python tools/check_requirement_traceability.py
+
       - name: Data dictionary matches the source
         run: python tools/gen_data_dictionary.py --check

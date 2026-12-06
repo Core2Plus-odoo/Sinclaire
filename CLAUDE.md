@@ -93,11 +93,12 @@ python tools/check_contrast.py
 python tools/check_version_bumps.py
 python tools/check_requirement_matrix.py
 python tools/check_decision_ids.py
+python tools/check_requirement_traceability.py
 python tools/gen_data_dictionary.py --check
 python -m unittest discover -s tools/tests
 ```
 
-All ten run in CI (`.github/workflows/ci.yml`). The Odoo tests
+All eleven run in CI (`.github/workflows/ci.yml`). The Odoo tests
 (`.github/workflows/odoo-tests.yml`) install the addons into a real database
 and are the **only** gate that catches an install failure — there is no Odoo in
 the dev container, so CI is the first execution of any Odoo test you write.
