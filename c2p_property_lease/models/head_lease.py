@@ -6,6 +6,8 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .operating_cost import breakeven_occupancy
+
 # Cheques per year -> months between instalments.
 CHEQUE_PLAN = {1: 12, 2: 6, 3: 4, 4: 3, 6: 2, 12: 1}
 
@@ -220,16 +222,25 @@ class HeadLease(models.Model):
                 rec.payment_ids.filtered(lambda p: p.pdc_state in ("held", "deposited")).mapped("amount")
             )
 
-    @api.depends("annual_amount", "building_id.contracted_rent", "building_id.potential_rent")
+    @api.depends(
+        "annual_amount",
+        "building_id.contracted_rent",
+        "building_id.potential_rent",
+        "building_id.annual_operating_cost",
+    )
     def _compute_margin(self):
         for rec in self:
-            cost = rec.annual_amount or 0.0
+            # BR-122. Cost is the landlord's rent plus the building's operating
+            # cost base, not the rent alone. The client's costing workbook has
+            # always worked this way and the Accounts Department workflow §1.2
+            # says so; this module did not, in three separate places.
+            cost = (rec.annual_amount or 0.0) + (rec.building_id.annual_operating_cost or 0.0)
             income = rec.building_id.contracted_rent or 0.0
             potential = rec.building_id.potential_rent or 0.0
             rec.gross_margin = rec.currency_id.round(income - cost) if rec.currency_id else income - cost
             rec.margin_pct = (rec.gross_margin / income * 100.0) if income else 0.0
             rec.coverage_ratio = (income / cost) if cost else 0.0
-            rec.breakeven_occupancy = (cost / potential * 100.0) if potential else 0.0
+            rec.breakeven_occupancy = breakeven_occupancy(cost, potential)
 
     @api.constrains("date_start", "date_end")
     def _check_dates(self):

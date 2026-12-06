@@ -30,3 +30,6 @@ access_cheque_custody_user,cheque custody event user,model_c2p_cheque_custody_ev
 access_cheque_custody_manager,cheque custody event manager,model_c2p_cheque_custody_event,group_property_manager,1,1,0,0
 access_opportunity_user,property opportunity user,model_c2p_property_opportunity,group_property_user,1,1,1,0
 access_opportunity_manager,property opportunity manager,model_c2p_property_opportunity,group_property_manager,1,1,1,1
+access_operating_cost_user,operating cost user,model_c2p_operating_cost_line,group_property_user,1,0,0,0
+access_operating_cost_finance,operating cost finance,model_c2p_operating_cost_line,group_finance,1,1,1,1
+access_operating_cost_manager,operating cost manager,model_c2p_operating_cost_line,group_property_manager,1,1,1,1

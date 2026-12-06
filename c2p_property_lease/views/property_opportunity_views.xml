@@ -100,9 +100,27 @@
                             <field name="costed_on"/>
                         </group>
                         <group string="The underwriting question">
+                            <field name="annual_total_cost"/>
                             <field name="breakeven_occupancy" widget="float" digits="[6,1]"/>
                             <field name="indicative_margin"/>
+                            <field name="target_margin_pct"/>
+                            <field name="suggested_annual_rent"/>
                         </group>
+                    </group>
+                    <!-- BR-122. The half of the cost base break-even used to
+                         ignore. Finance fills this in at the costing stage;
+                         the figures above move as it does. -->
+                    <group string="What it costs to run (per year)">
+                        <field name="operating_cost_ids" nolabel="1"
+                               readonly="state not in ('sourced','with_finance','costed')">
+                            <list editable="bottom">
+                                <field name="category"/>
+                                <field name="note"/>
+                                <field name="annual_amount" sum="Total"/>
+                                <field name="currency_id" column_invisible="1"/>
+                            </list>
+                        </field>
+                        <field name="annual_operating_cost"/>
                     </group>
                     <group string="Finance's recommendation">
                         <field name="cost_note" nolabel="1"

@@ -8,6 +8,7 @@ from . import test_head_lease_onboarding
 from . import test_invoice_idempotency
 from . import test_lease
 from . import test_lease_moveout
+from . import test_operating_cost
 from . import test_property_opportunity
 from . import test_roles
 from . import test_sample_portfolio

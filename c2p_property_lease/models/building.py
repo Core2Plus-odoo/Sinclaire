@@ -2,6 +2,7 @@ from odoo import api
 from odoo import fields
 from odoo import models
 
+from .operating_cost import breakeven_occupancy
 from .unit import COMMERCIAL_UNIT_TYPES
 from .unit import EMPTY_STATES
 
@@ -29,7 +30,10 @@ OPERATING_MODELS = [
 class C2pBuilding(models.Model):
     _name = "c2p.building"
     _description = "Building"
-    _inherit = ["mail.thread", "image.mixin"]
+    _inherit = ["mail.thread", "image.mixin", "c2p.operating.cost.mixin"]
+
+    # BR-122. Which column on c2p.operating.cost.line points back here.
+    COST_LINE_FIELD = "building_id"
     _order = "name"
     _check_company_auto = True
 
@@ -158,6 +162,7 @@ class C2pBuilding(models.Model):
         "contracted_rent",
         "potential_rent",
         "operating_model",
+        "annual_operating_cost",
     )
     def _compute_head_lease(self):
         """Underwriting figures, and only where underwriting is what is happening.
@@ -188,9 +193,16 @@ class C2pBuilding(models.Model):
             )
             rec.head_lease_id = lease
             rec.head_lease_cost = lease.annual_amount
-            rec.gross_margin = rec.contracted_rent - lease.annual_amount
-            rec.coverage_ratio = rec.contracted_rent / lease.annual_amount if lease.annual_amount else 0.0
-            rec.breakeven_occupancy = lease.annual_amount / rec.potential_rent * 100.0 if rec.potential_rent else 0.0
+            # BR-122. Total cost is the landlord's rent *plus* what it costs to
+            # run the building - DEWA, cleaning, the watchman, insurance, the
+            # AMCs. Break-even on landlord rent alone understates the occupancy
+            # the building needs, which is the optimistic direction to be wrong
+            # in. The formula is in operating_cost.py because this was one of
+            # three copies of it.
+            total_cost = lease.annual_amount + rec.annual_operating_cost
+            rec.gross_margin = rec.contracted_rent - total_cost
+            rec.coverage_ratio = rec.contracted_rent / total_cost if total_cost else 0.0
+            rec.breakeven_occupancy = breakeven_occupancy(total_cost, rec.potential_rent)
 
     @api.depends("declared_residential_units", "declared_commercial_units")
     def _compute_declared(self):
