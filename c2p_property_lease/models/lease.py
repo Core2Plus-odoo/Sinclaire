@@ -6,6 +6,7 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .account_move import LIVE_INVOICE_STATES
 from .cheque_undertaking import COVERING_STATES as COVERING_UNDERTAKING_STATES
 from .unit import COMMERCIAL_UNIT_TYPES
 from .unit import EARNING_STATES
@@ -863,6 +864,76 @@ class C2pLease(models.Model):
         step = CHEQUE_PLAN[count]
         start = first_maturity or self.date_start
         return [(start + relativedelta(months=step * i), self.instalment_amount) for i in range(count)]
+
+    def _instalment_invoice(self, instrument):
+        """BR-112: the invoice for one instalment, created at most once.
+
+        Idempotent by lookup, not by a flag: it asks whether a live invoice is
+        already stamped for this tenancy and this instalment date, and returns
+        that one if so. A flag on the instrument would be a second place the
+        answer is written, and the first time the two disagreed the tenant
+        would get billed twice - which is the whole of what BR-112 forbids.
+
+        The `account.move` constraint is still the control. This is the
+        convenience that makes calling twice harmless; the constraint is what
+        makes a *different* caller's second invoice impossible.
+        """
+        self.ensure_one()
+        if instrument.lease_id and instrument.lease_id != self:
+            raise UserError(self.env._("That instrument belongs to another tenancy."))
+        # `maturity_date` is nullable - a cheque entered before anyone has read
+        # the date off it has none - but `account.payment.date` is NOT NULL, so
+        # the fallback always resolves and there is no "no instalment" case to
+        # guard. There was a guard here and a test for it; the test could only
+        # fail by provoking the database's own not-null error, which is not the
+        # same thing as exercising the branch. CI said so.
+        maturity = instrument.maturity_date or instrument.date
+
+        Move = self.env["account.move"]
+        existing = Move.search(
+            [
+                ("c2p_lease_id", "=", self.id),
+                ("c2p_instalment_date", "=", maturity),
+                ("move_type", "=", "out_invoice"),
+                ("state", "in", LIVE_INVOICE_STATES),
+            ],
+            limit=1,
+        )
+        if existing:
+            # Link it if it was raised by some other path without the link -
+            # the subscription's invoices arrive stamped by _stamp_instalment
+            # and nothing else, so this closes that gap rather than duplicating.
+            if not existing.c2p_instrument_id:
+                existing.c2p_instrument_id = instrument.id
+            return existing
+
+        product = self._rent_product()
+        analytic = self.building_id.analytic_account_id
+        return Move.create(
+            {
+                "move_type": "out_invoice",
+                "partner_id": self.tenant_id.id,
+                "company_id": self.company_id.id,
+                "invoice_date": maturity,
+                "c2p_lease_id": self.id,
+                "c2p_building_id": self.building_id.id,
+                "c2p_instalment_date": maturity,
+                "c2p_instrument_id": instrument.id,
+                "invoice_line_ids": [
+                    (
+                        0,
+                        0,
+                        {
+                            "product_id": product.id,
+                            "name": f"{product.name} – Unit {self.unit_id.name}, {self.building_id.name}",
+                            "quantity": 1,
+                            "price_unit": instrument.amount or self.instalment_amount,
+                            "analytic_distribution": {str(analytic.id): 100.0} if analytic else False,
+                        },
+                    )
+                ],
+            }
+        )
 
     def _cheque_journal(self):
         """The journal cheques are registered against: the dedicated PDC journal

@@ -185,7 +185,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-109 | 6.1 | Invoices generated automatically from the activated lease per the approved schedule | Must | Cus | `account.move` | Subscription or schedule | S2 | Partial |
 | BR-110 | 6.1 | Separate products and accounts for rent, deposit, commission, registration fees, service charges, utilities, maintenance recharge, penalties, discounts, refunds, credit notes and write-offs | Must | Cfg | `product` | Product set | S2 | Partial |
 | BR-111 | 6.1 | Company, building, unit, lease, tenant, analytic, tax treatment and source stamped on every entry | Must | Cus | `account.move.line` | Analytic distribution | S2 | Partial |
-| BR-112 | 6.1 | **Duplicate invoice generation prevented**; schedule line linked to invoice and payment | Must | Cus | `account.move` | Idempotency | S2 | — |
+| BR-112 | 6.1 | **Duplicate invoice generation prevented**; schedule line linked to invoice and payment | Must | Cus | `account.move` | Idempotency | S2 | Built |
 | BR-113 | 6.2 | Cheque schedules from lease or head lease with controlled manual change before confirmation | Must | Cus | `account.payment` | Wizard | S2 | Built |
 | BR-114 | 6.2 | Daily views for instruments due, overdue, deposited, uncleared, bounced, replaced or missing | Must | Rep | `account.payment` | Expected and Replaced states added; register filters cover every state | S2 | Built |
 | BR-115 | 6.2 | Physical custody and handover recorded with user, date/time and acknowledgement | Must | Cus | `account.payment` | Custody history | S2 | Built |
@@ -298,9 +298,9 @@ than an agreed deliverable.
 
 | Status | Count |
 | --- | --- |
-| Built | 20 |
+| Built | 21 |
 | Partial | 35 |
-| Not started | 131 |
+| Not started | 130 |
 
 186 requirements, BR-001 to BR-186 with no gaps or duplicates, of which **3
 carry the BRD's own IDs** (BR-001 to BR-003). Counts are generated from the
