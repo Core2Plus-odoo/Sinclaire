@@ -206,7 +206,7 @@ reconciliation, remaining decisions, next action.
 
 | ID | What is missing | What it blocks |
 | --- | --- | --- |
-| **D1** | **Scope.** The property vertical under the BRD, or the broader ERP a later directive describes? | The whole roadmap. Nothing else should be sequenced until this is answered |
+| **D1** | **Scope.** Which is undecided at the contractual level, not merely the planning one. The Phase Zero gap analysis in the Dropbox record (`04 Scope`) is the reason and has the recommendation; read it before sequencing anything | The whole roadmap. Nothing else should be sequenced until this is answered |
 | **OD-06** | Approval matrix, limits, role-to-permission mapping | BR-036, BR-072, every *(proposed)* role in `status_matrix.md`, sensitive-report visibility, and the real approver for BR-075 |
 | **OD-09** | Opening data volumes, cutover date, historical retention | The migration schedule |
 | **OD-02** | Custody control account for landlord-name cheques | BR-116 |
@@ -216,6 +216,11 @@ reconciliation, remaining decisions, next action.
 
 Where the BRD is silent on a policy, **do not guess it** — log it as an
 `OD-nn` and build the mechanism without inventing the value.
+
+**Fourteen requirements are contractually excluded** at the client's request —
+HR and payroll: BR-059, BR-062–BR-067, BR-119, BR-143–BR-148. All are not
+started, so nothing is lost by leaving them. Do not build them; confirm the
+list against the Dropbox `04 Scope` folder before touching that area.
 
 ### Next build pieces, unblocked
 
@@ -371,3 +376,25 @@ only. It is worth five minutes in *Property → Operations → Head Leases* and
   instead of a conditional branch.
 - **Where `CLAUDE.md` and the BRD disagree, the BRD wins and you flag the
   conflict** rather than resolving it silently.
+
+## 10. The record outside this repository
+
+This repository is public, so the governance record cannot live in it. The
+agreement, the scope schedules, **the BRD itself**, the delivery plan, the
+client's own process documents, UAT and go-live material all live in the C2P
+Dropbox under **`/Sinclair`**, whose `00 README.md` is the index and is
+maintained.
+
+`docs/project/NEW_SESSION_KICKOFF.md` carries the folder map and says which
+documents to read before planning work — above all the Phase Zero gap analysis
+in `04 Scope`, which is what D1 in §6 actually rests on.
+
+Two rules about that record:
+
+- **Nothing from it gets committed here**, including its contractual or
+  commercial status in summarised form. Cite a document by folder and filename.
+  Hard rule 1 and BRD §9.2.4 are the same rule from this side.
+- **The BRD may not be uploaded yet.** It is a `.docx` and that connector
+  writes plain text, so `01 Client documents` may hold only transcriptions. If
+  you need its exact wording, ask for it rather than paraphrasing the matrix
+  back — "the BRD wins" is worthless if what you are quoting is a paraphrase.
