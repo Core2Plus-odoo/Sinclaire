@@ -64,8 +64,11 @@ MODULE = "c2p_property_lease"
 class C2pPropertyOpportunity(models.Model):
     _name = "c2p.property.opportunity"
     _description = "Property Acquisition Opportunity"
-    _inherit = ["mail.thread", "mail.activity.mixin"]
+    _inherit = ["mail.thread", "mail.activity.mixin", "c2p.document.checklist.mixin"]
     _order = "create_date desc, id desc"
+
+    # BR-038. Which requirement set this record draws its checklist from.
+    CHECKLIST_APPLIES_TO = "opportunity"
 
     name = fields.Char(required=True, tracking=True, help="How the building is referred to while under offer.")
     state = fields.Selection(OPPORTUNITY_STATES, default="sourced", required=True, tracking=True)
@@ -85,12 +88,12 @@ class C2pPropertyOpportunity(models.Model):
         help="What the units are expected to let for in a year, before Finance costs it. "
         "The offer letter calls this indicative and so does this field.",
     )
-    documents_complete = fields.Boolean(
-        string="Owner's Documents Collected",
-        tracking=True,
-        help="The ownership, identification, approval and NOC pack is in hand. The "
-        "itemised checklist is its own requirement and is not modelled here.",
-    )
+    # `documents_complete` was a boolean somebody ticked, with a one-line help
+    # text saying the itemised checklist "is its own requirement and is not
+    # modelled here". It is modelled now, in `document_requirement.py`, and
+    # the field comes from the checklist through `c2p.document.checklist.mixin`
+    # - derived, not writable. A gate whose input is a free boolean has its
+    # bypass written next to it.
     source_note = fields.Text(string="How It Came To Us")
 
     # -------------------------------------------------------------- Finance
@@ -150,7 +153,13 @@ class C2pPropertyOpportunity(models.Model):
         for vals in vals_list:
             vals["state"] = "sourced"
             vals["sourced_by_id"] = self.env.uid
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        # BR-038. Build the checklist at the point the record exists, so an
+        # agent never has to remember to ask for it and the first hand-off is
+        # gated from the start. Adding requirements later and rebuilding is
+        # additive, so nothing already verified is disturbed.
+        records.action_build_checklist()
+        return records
 
     def write(self, vals):
         if "state" in vals and not self.env.context.get(STATE_MOVE_CONTEXT_KEY):
@@ -206,14 +215,11 @@ class C2pPropertyOpportunity(models.Model):
         """Business Development hands over for costing."""
         self._require("sourced", "with_management")
         for rec in self:
-            if not rec.documents_complete:
-                raise UserError(
-                    self.env._(
-                        "%(name)s has no owner's document pack recorded. Finance cannot cost "
-                        "a building whose ownership and approvals are unverified.",
-                        name=rec.name,
-                    )
-                )
+            # BR-038 / flow chart lane 1: "Collect initial property and
+            # ownership documents" precedes "Submit property details and
+            # documents for evaluation". Finance cannot cost a building whose
+            # ownership and approvals are unverified.
+            rec._refuse_if_documents_incomplete("sourcing", self.env._("sending it to Finance"))
             if not rec.finance_user_id:
                 raise UserError(self.env._("Name the Finance reviewer before sending %s over.", rec.name))
         self._set_state("with_finance")

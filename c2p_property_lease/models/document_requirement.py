@@ -57,8 +57,35 @@ VERIFIED_STATES = ("verified", "rejected", "expired")
 APPLIES_TO = [
     ("opportunity", "Property Acquisition"),
     ("lease", "Tenancy"),
-    ("owner", "Owner / Landlord"),
 ]
+
+# When a document is due, and therefore which hand-off it holds up.
+#
+# The client's building finalization flow chart puts collection and
+# verification in *different lanes*: Business Development collects the
+# ownership pack at sourcing, and Admin / Property Management verifies it
+# again after Senior Management has approved the offer. A checklist with one
+# stage and one verifier would have collapsed those into each other and lost
+# the second pair of eyes, which is the point of the second lane.
+STAGES = [
+    # Building acquisition - BUILDING FINALIZATION FLOW CHART, lanes 1 and 5
+    ("sourcing", "Sourcing — collected by Business Development"),
+    ("takeover", "Takeover — verified by Admin / Property Management"),
+    # Tenancy - BR-077's five stages, BRD §5.1.1
+    ("application", "Sales and Application"),
+    ("accounts", "Accounts and Payments"),
+    ("contract", "Contract and Registration"),
+    ("movein", "Move-In"),
+    ("review", "Review and Approval"),
+]
+
+# Which stages belong to which kind of record. Derived from here by both the
+# constraint and the gate, so a stage added to one and not the other is not
+# possible - the shape behind ten defects in this repository.
+STAGES_FOR = {
+    "opportunity": ("sourcing", "takeover"),
+    "lease": ("application", "accounts", "contract", "movein", "review"),
+}
 
 
 class DocumentRequirement(models.Model):
@@ -77,6 +104,12 @@ class DocumentRequirement(models.Model):
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
     applies_to = fields.Selection(APPLIES_TO, required=True, default="opportunity")
+    stage = fields.Selection(
+        STAGES,
+        required=True,
+        default="sourcing",
+        help="The hand-off this document holds up when it is mandatory and not satisfied.",
+    )
     category = fields.Char(
         help="BR-027's grouping — ownership, authority, insurance, readiness, meter, certification, signed contract.",
     )
@@ -92,6 +125,24 @@ class DocumentRequirement(models.Model):
         "UNIQUE (code, company_id)",
         "Two requirements cannot share a code within one company.",
     )
+
+    @api.constrains("applies_to", "stage")
+    def _check_the_stage_belongs_to_the_record_type(self):
+        """A tenancy stage on an acquisition requirement would never be
+        reached, so the document would sit Required for ever and the gate it
+        was meant to guard would never fire."""
+        for rec in self:
+            allowed = STAGES_FOR.get(rec.applies_to, ())
+            if rec.stage not in allowed:
+                labels = dict(STAGES)
+                raise ValidationError(
+                    self.env._(
+                        "%(stage)s is not a stage of %(kind)s. Choose one of: %(allowed)s.",
+                        stage=labels.get(rec.stage, rec.stage),
+                        kind=dict(APPLIES_TO).get(rec.applies_to, rec.applies_to),
+                        allowed=", ".join(labels[s] for s in allowed),
+                    )
+                )
 
 
 class DocumentCheck(models.Model):
@@ -268,10 +319,23 @@ class DocumentChecklistMixin(models.AbstractModel):
 
     @api.depends("document_check_ids.is_satisfied", "document_check_ids.mandatory")
     def _compute_documents_complete(self):
+        """Complete means every mandatory line, at every stage.
+
+        The per-stage question is `_outstanding_at`, which is what the gates
+        use. This field is the whole-record view for a list column, and it is
+        deliberately the stricter of the two.
+        """
         for rec in self:
             outstanding = rec.document_check_ids.filtered(lambda c: c.mandatory and not c.is_satisfied)
             rec.documents_complete = bool(rec.document_check_ids) and not outstanding
             rec.documents_outstanding = ", ".join(outstanding.mapped("requirement_id.name"))
+
+    def _outstanding_at(self, stage):
+        """Mandatory lines for one stage that nobody has satisfied."""
+        self.ensure_one()
+        return self.document_check_ids.filtered(
+            lambda c: c.mandatory and not c.is_satisfied and c.requirement_id.stage == stage
+        )
 
     def action_build_checklist(self):
         """Create the lines the active requirements imply, adding only what is
@@ -288,8 +352,15 @@ class DocumentChecklistMixin(models.AbstractModel):
                 Check.create({"requirement_id": requirement.id, field: rec.id})
         return True
 
-    def _refuse_if_documents_incomplete(self, what):
-        """The gate. Called from the transition, never from a button alone."""
+    def _refuse_if_documents_incomplete(self, stage, what):
+        """The gate. Called from the transition, never from a button alone.
+
+        Per stage, because the flow chart gates twice on different documents:
+        Business Development cannot send a building to Finance without the
+        ownership pack, and Admin cannot complete takeover without the
+        verification set. One all-or-nothing gate would have blocked the first
+        hand-off on documents that only exist after the last one.
+        """
         for rec in self:
             if not rec.document_check_ids:
                 raise UserError(
@@ -299,13 +370,14 @@ class DocumentChecklistMixin(models.AbstractModel):
                         what=what,
                     )
                 )
-            if not rec.documents_complete:
+            outstanding = rec._outstanding_at(stage)
+            if outstanding:
                 raise UserError(
                     self.env._(
                         "%(name)s cannot go forward for %(what)s: %(missing)s still "
                         "outstanding. Verify each one, or have a manager waive it with a reason.",
                         name=rec.display_name,
                         what=what,
-                        missing=rec.documents_outstanding,
+                        missing=", ".join(outstanding.mapped("requirement_id.name")),
                     )
                 )

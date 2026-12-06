@@ -5,6 +5,7 @@ from . import building
 from . import cheque_custody_event
 from . import cheque_hold_request
 from . import cheque_undertaking
+from . import document_requirement
 from . import head_lease
 from . import lease
 from . import lease_cheque_exception

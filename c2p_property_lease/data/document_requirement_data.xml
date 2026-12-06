@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  BR-038: the acquisition document checklist.
+
+  **This set is incomplete and knowingly so.** The client's own process note,
+  `Building Finalization 25.11.2026.pdf` §3, says "Collect the 17 documents
+  listed in the document checklist" — and that checklist was not attached to
+  the email. Asking for it is an open item.
+
+  Every requirement below is taken from a client document, never invented:
+
+    - §4 "Document verification & due diligence" names nine verification
+      items. Those are the `sourcing` and `takeover` entries here.
+    - Six of the attachments to the same email *are* documents on the list,
+      so they appear as requirements in their own right.
+
+  `noupdate="1"` on purpose. These are a starting set the client maintains
+  from the configuration menu; a module upgrade must not overwrite a list
+  somebody has corrected, and it must not resurrect one they have archived.
+-->
+<odoo noupdate="1">
+
+    <!-- ============ Sourcing: Business Development collects ============ -->
+    <!-- Flow chart lane 1: "Collect initial property and ownership documents"
+         precedes "Submit property details and documents for evaluation". -->
+
+    <record id="docreq_title_deed" model="c2p.document.requirement">
+        <field name="name">Title Deed</field>
+        <field name="code">TITLE_DEED</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">sourcing</field>
+        <field name="category">Ownership</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">10</field>
+        <field name="note">Verify the title deed and the ownership details on it.</field>
+    </record>
+
+    <record id="docreq_owner_identification" model="c2p.document.requirement">
+        <field name="name">Owner Identification Documents</field>
+        <field name="code">OWNER_ID</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">sourcing</field>
+        <field name="category">Identification</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">20</field>
+    </record>
+
+    <record id="docreq_unit_details" model="c2p.document.requirement">
+        <field name="name">Unit Details Schedule</field>
+        <field name="code">UNIT_DETAILS</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">sourcing</field>
+        <field name="category">Building</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">30</field>
+        <field name="note">The unit schedule Finance costs the building from.</field>
+    </record>
+
+    <record id="docreq_approved_drawings" model="c2p.document.requirement">
+        <field name="name">Approved Drawings</field>
+        <field name="code">DRAWINGS</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">sourcing</field>
+        <field name="category">Building</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">40</field>
+    </record>
+
+    <!-- ========= Takeover: Admin / Property Management verifies ========= -->
+    <!-- Flow chart lane 5: "Receive approved offer and property documentation"
+         then "Verify required documents and agreement". A second pair of eyes,
+         after Senior Management has approved — which is why these sit at their
+         own stage rather than with the pack Business Development collected. -->
+
+    <record id="docreq_building_completion" model="c2p.document.requirement">
+        <field name="name">Building Completion Certificate</field>
+        <field name="code">BLDG_COMPLETION</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Certification</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">50</field>
+    </record>
+
+    <record id="docreq_civil_defense" model="c2p.document.requirement">
+        <field name="name">Civil Defense Certificate</field>
+        <field name="code">CIVIL_DEFENSE</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Certification</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">60</field>
+    </record>
+
+    <record id="docreq_dewa_premise" model="c2p.document.requirement">
+        <field name="name">DEWA Premise Numbers</field>
+        <field name="code">DEWA_PREMISE</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Meter</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">70</field>
+    </record>
+
+    <record id="docreq_noc_advertisement" model="c2p.document.requirement">
+        <field name="name">Advertisement / Signage NOC</field>
+        <field name="code">NOC_SIGNAGE</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Authority</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">80</field>
+        <field name="note">Landlord's no-objection to a TO LET sign carrying the company logo.</field>
+    </record>
+
+    <record id="docreq_noc_ejari" model="c2p.document.requirement">
+        <field name="name">Ejari NOC</field>
+        <field name="code">NOC_EJARI</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Authority</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">90</field>
+        <field name="note">Authority to issue and renew Ejari for sub-tenants during the contract period.</field>
+    </record>
+
+    <!-- The agreement set. Prepared rather than collected, but they gate the
+         same hand-off and belong on the same list. -->
+
+    <record id="docreq_loi_management" model="c2p.document.requirement">
+        <field name="name">Letter of Intent (Management)</field>
+        <field name="code">LOI_MANAGEMENT</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Signed Contract</field>
+        <field name="mandatory" eval="False"/>
+        <field name="sequence">100</field>
+        <field name="note">Owner-management deals only. Head-leased buildings use the head lease agreement.</field>
+    </record>
+
+    <record id="docreq_head_lease_agreement" model="c2p.document.requirement">
+        <field name="name">Head Lease Agreement</field>
+        <field name="code">HEAD_LEASE_AGREEMENT</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Signed Contract</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">110</field>
+        <field name="note">Signed by both parties.</field>
+    </record>
+
+    <record id="docreq_management_contract_letter" model="c2p.document.requirement">
+        <field name="name">Management Contract Letter</field>
+        <field name="code">MGMT_CONTRACT_LETTER</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Signed Contract</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">120</field>
+    </record>
+
+    <record id="docreq_payment_schedule" model="c2p.document.requirement">
+        <field name="name">Payment Schedule (Appendix 2)</field>
+        <field name="code">PAYMENT_SCHEDULE</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Signed Contract</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">130</field>
+        <field name="note">Rent, deposit and other agreed payments, with cheque details and copies.</field>
+    </record>
+
+    <record id="docreq_insurance" model="c2p.document.requirement">
+        <field name="name">Comprehensive All-Risk Insurance with Rent-Loss Cover</field>
+        <field name="code">INSURANCE_ALL_RISK</field>
+        <field name="applies_to">opportunity</field>
+        <field name="stage">takeover</field>
+        <field name="category">Insurance</field>
+        <field name="mandatory" eval="True"/>
+        <field name="sequence">140</field>
+        <field name="note">Landlord's cover, including third-party liability (Draft Agreement, Articles Six and Eleven).</field>
+    </record>
+
+</odoo>
