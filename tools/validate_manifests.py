@@ -81,6 +81,7 @@ def check_xml(errors: list[str]) -> None:
             continue
         check_percentage_widget(xml_file, tree, errors)
         check_removed_v19_fields(xml_file, tree, errors)
+        check_search_view_groups(xml_file, tree, errors)
 
 
 # Fields that v19 removed or renamed on a core model, with what to do instead.
@@ -126,6 +127,30 @@ def check_removed_v19_fields(xml_file: Path, tree: ElementTree.ElementTree, erro
                     f'"{field.get("name")}", which Odoo 19 removed - this fails the '
                     f"install rather than being ignored. Instead: {remedy}."
                 )
+
+
+def check_search_view_groups(xml_file: Path, tree: ElementTree.ElementTree, errors: list[str]) -> None:
+    """Ban `string` and `expand` on a <group> inside a <search> view.
+
+    v19's RelaxNG schema for a search view does not allow either attribute, and
+    the failure is not a warning: the view is rejected at install, the registry
+    fails to load and the whole module install aborts with a ParseError. The
+    same half-upgraded database as the `groups_id` trap.
+
+    CLAUDE.md has warned about this since before this checker existed, and it
+    still reached CI on BR-187 - a note in a document is not a gate. Only the
+    search view is affected; `<group string="...">` in a form is correct and
+    used throughout.
+    """
+    for search in tree.iter("search"):
+        for group in search.iter("group"):
+            for attr in ("string", "expand"):
+                if group.get(attr) is not None:
+                    errors.append(
+                        f"{xml_file}: <group {attr}=...> inside a search view. v19 allows "
+                        f"neither attribute there and rejects the view at install, which "
+                        f"fails the whole module. Drop the attribute."
+                    )
 
 
 def check_percentage_widget(xml_file: Path, tree: ElementTree.ElementTree, errors: list[str]) -> None:

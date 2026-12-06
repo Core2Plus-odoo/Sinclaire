@@ -91,7 +91,7 @@
                 <filter name="approved" string="Approved" domain="[('state','=','approved')]"/>
                 <separator/>
                 <filter name="with_penalty" string="Penalty charged" domain="[('penalty_amount','&gt;',0)]"/>
-                <group string="Group By">
+                <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_lease" string="Tenancy" context="{'group_by': 'lease_id'}"/>
                 </group>
