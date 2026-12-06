@@ -222,12 +222,23 @@ class TestInstalmentInvoiceIdempotency(TransactionCase):
         with self.assertRaises(UserError):
             two._instalment_invoice(self._instrument(one))
 
-    def test_an_instrument_with_no_maturity_has_no_instalment_to_bill(self):
+    def test_an_instrument_with_no_maturity_bills_on_its_payment_date(self):
+        """`maturity_date` is nullable — a cheque entered before anyone has
+        read the date off it has none — while `account.payment.date` is NOT
+        NULL. So the fallback is the real behaviour and there is no "no
+        instalment date" case.
+
+        The first version of this test asserted a UserError for that case. It
+        failed in CI because the write it used to set up the case was refused
+        by the not-null constraint before the code under test ran: it proved
+        the column is required, which nobody doubted, and never reached the
+        branch. The branch has gone with it.
+        """
         lease = self._lease()
         instrument = self._instrument(lease)
-        instrument.write({"maturity_date": False, "date": False})
-        with self.assertRaises(UserError):
-            lease._instalment_invoice(instrument)
+        instrument.maturity_date = False
+        invoice = lease._instalment_invoice(instrument)
+        self.assertEqual(invoice.c2p_instalment_date, instrument.date)
 
     # ------------------------------------------------- the link cannot disagree
     def test_the_link_and_the_stamp_must_name_the_same_tenancy(self):

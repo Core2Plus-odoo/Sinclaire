@@ -881,9 +881,13 @@ class C2pLease(models.Model):
         self.ensure_one()
         if instrument.lease_id and instrument.lease_id != self:
             raise UserError(self.env._("That instrument belongs to another tenancy."))
+        # `maturity_date` is nullable - a cheque entered before anyone has read
+        # the date off it has none - but `account.payment.date` is NOT NULL, so
+        # the fallback always resolves and there is no "no instalment" case to
+        # guard. There was a guard here and a test for it; the test could only
+        # fail by provoking the database's own not-null error, which is not the
+        # same thing as exercising the branch. CI said so.
         maturity = instrument.maturity_date or instrument.date
-        if not maturity:
-            raise UserError(self.env._("The instrument has no maturity date, so there is no instalment to bill."))
 
         Move = self.env["account.move"]
         existing = Move.search(
