@@ -29,6 +29,12 @@
                 <field name="original_due_date" string="Originally Due" optional="hide"
                        invisible="not is_on_hold"/>
                 <field name="replacement_payment_id" optional="hide"/>
+                <!-- BR-112. The link from the schedule line to what was billed
+                     against it. Hidden by default because on a clean register
+                     it is one invoice per row and says nothing; it earns its
+                     place when a row has none, or has two. -->
+                <field name="instalment_invoice_ids" string="Instalment Invoice"
+                       widget="many2many_tags" optional="hide"/>
                 <field name="bounce_reason" optional="hide"/>
                 <field name="state"/>
                 <field name="currency_id" column_invisible="1"/>

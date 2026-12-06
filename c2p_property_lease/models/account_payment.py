@@ -125,6 +125,21 @@ class AccountPayment(models.Model):
             rec.is_on_hold = bool(approved)
             rec.original_due_date = min(approved.mapped("original_date")) if approved else False
 
+    # BR-112 asks for the schedule line, its invoice and its payment to be
+    # linked. The instrument IS the payment in this model, so the missing leg
+    # was the invoice. One2many rather than a second Many2one: the inverse of
+    # `account.move.c2p_instrument_id`, so there is one relation and not two
+    # fields that can disagree about it. More than one row here means a
+    # cancelled invoice and its re-issue, which is the case BR-112's rule
+    # deliberately allows.
+    instalment_invoice_ids = fields.One2many(
+        "account.move",
+        "c2p_instrument_id",
+        string="Instalment Invoices",
+        help="Invoices raised against this instalment. Normally one; a second "
+        "appears only where the first was cancelled and re-issued.",
+    )
+
     building_id = fields.Many2one(related="lease_id.building_id", store=True)
     operating_model = fields.Selection(related="building_id.operating_model", store=True, string="Operating Model")
     cheque_no = fields.Char(string="Cheque No.", copy=False)

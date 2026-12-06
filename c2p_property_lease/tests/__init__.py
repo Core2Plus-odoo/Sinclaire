@@ -5,6 +5,7 @@ from . import test_cheque_payee
 from . import test_cheque_undertaking
 from . import test_head_lease
 from . import test_head_lease_onboarding
+from . import test_invoice_idempotency
 from . import test_lease
 from . import test_lease_moveout
 from . import test_property_opportunity
