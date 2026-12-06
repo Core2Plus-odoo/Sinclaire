@@ -20,6 +20,8 @@
     <menuitem id="menu_property_finance" name="Finance" parent="menu_property_root" sequence="20"/>
     <menuitem id="menu_pdc" name="Tenant Cheques" parent="menu_property_finance"
               action="action_pdc_register" sequence="10"/>
+    <menuitem id="menu_cheque_hold" name="Cheque Holds" parent="menu_property_finance"
+              action="action_cheque_hold_request" sequence="15"/>
     <menuitem id="menu_landlord_cheques" name="Landlord Cheques" parent="menu_property_finance"
               action="action_landlord_cheques" sequence="20"
               groups="group_property_manager"/>

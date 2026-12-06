@@ -128,3 +128,34 @@ class TestButtonsFollowTheTable(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestHoldableStatesStayDerived(unittest.TestCase):
+    """BR-187's holdable set is a second structure that must agree with PDC_STATES.
+
+    `HOLDABLE_STATES` names the states a cheque can be postponed from. It sits
+    beside the transition table and is the kind of hand-written tuple this
+    repository keeps getting wrong: rename a state and the tuple still parses,
+    still looks right, and silently stops matching anything.
+    """
+
+    @staticmethod
+    def holdable():
+        tree = ast.parse(MODEL.read_text())
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "HOLDABLE_STATES" for t in node.targets
+            ):
+                return tuple(ast.literal_eval(node.value))
+        raise AssertionError(f"HOLDABLE_STATES not found in {MODEL}")
+
+    def test_every_holdable_state_is_a_real_state(self):
+        states = pdc_states()
+        for state in self.holdable():
+            self.assertIn(state, states, f"{state} is not a cheque state")
+
+    def test_a_banked_or_finished_cheque_cannot_be_held(self):
+        """Moving the presentation date on one of these would describe
+        something that did not happen."""
+        for state in ("deposited", "cleared", "bounced", "replaced", "cancelled"):
+            self.assertNotIn(state, self.holdable(), f"{state} must not be holdable")

@@ -1,4 +1,5 @@
 from . import test_cheque_exception
+from . import test_cheque_hold
 from . import test_cheque_payee
 from . import test_head_lease
 from . import test_head_lease_onboarding
