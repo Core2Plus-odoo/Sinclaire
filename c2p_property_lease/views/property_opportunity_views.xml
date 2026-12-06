@@ -93,7 +93,7 @@
                     <group>
                         <group string="Finance">
                             <field name="finance_user_id"
-                                   domain="[('groups_id','in',[%(c2p_property_lease.group_finance)d])]"/>
+                                   domain="[('group_ids','in',[%(c2p_property_lease.group_finance)d])]"/>
                             <field name="proposed_annual_cost"
                                    readonly="state not in ('with_finance','costed')"/>
                             <field name="costed_by_id"/>
@@ -111,7 +111,7 @@
                     <group>
                         <group string="Senior Management">
                             <field name="approver_user_id"
-                                   domain="[('groups_id','in',[%(c2p_property_lease.group_ceo)d])]"/>
+                                   domain="[('group_ids','in',[%(c2p_property_lease.group_ceo)d])]"/>
                             <field name="approved_by_id"/>
                             <field name="approved_on"/>
                         </group>
