@@ -334,12 +334,29 @@ class TestActivationNeedsAnUndertaking(TransactionCase):
         self.assertIn("undertaking", message)
         self.assertIn(self.payer.name, message)
 
-    def test_writing_the_state_directly_hits_the_same_refusal(self):
-        """The rule is on the transition, not the button. Without this the
-        guard is decorative."""
+    def test_a_direct_state_write_is_refused_before_br_046_is_reached(self):
+        """Not BR-046's doing, and worth pinning so the next reader knows.
+
+        `c2p.lease` refuses *any* direct write to `state` outside its own
+        transitions, so a status-bar widget cannot reach the activation checks
+        at all. The first version of this test asserted BR-046's message here
+        and failed against that older, broader guard - the message it got back
+        was "cannot be set directly".
+        """
         lease, _payment = self._lease_with_third_party_cheque()
         with self.assertRaises(UserError) as caught:
             lease.write({"state": "active"})
+        self.assertIn("cannot be set directly", str(caught.exception))
+
+    def test_the_refusal_is_on_the_transition_not_only_in_the_button(self):
+        """`_set_state` is the one door every transition uses, and it is not
+        `action_activate`. A guard that sat only in the action would let any
+        other path - a future button, a renewal, a loader that forgot its
+        context key - put a tenant in a unit on an uncovered cheque.
+        """
+        lease, _payment = self._lease_with_third_party_cheque()
+        with self.assertRaises(UserError) as caught:
+            lease._set_state("active")
         self.assertIn("undertaking", str(caught.exception))
 
     def test_an_approved_undertaking_clears_it(self):
