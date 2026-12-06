@@ -18,12 +18,20 @@ code is correct, the module installs cleanly into an empty database, and every
 test passes. It only breaks when upgrading a database that already holds the
 previous version - which is every real deployment.
 
+The version is compared against the **head of the base branch**, not the merge
+base, because the head is what the database will hold when the deploy runs.
+Comparing against the merge base left a hole that a collision went through on
+2026-12-06 - `deploy_floor` carries that history. Newly added migration
+directories are checked against the same floor, since a script outside the
+upgrade window never runs.
+
 Usage:
     python tools/check_version_bumps.py [--base <ref>]
 
 The base defaults to $GITHUB_BASE_REF (set on pull requests), then origin/main.
 Requires enough git history to read the base; in CI, checkout with
-fetch-depth: 0.
+fetch-depth: 0. A shallow clone makes the base unreadable and the check skips
+itself rather than passing silently on a comparison it could not make.
 """
 
 import argparse
@@ -104,6 +112,41 @@ def version_at(ref, addon):
     return parse_version(text) if text else None
 
 
+def deploy_floor(merge_base, base, addon):
+    """The version this branch has to beat, and the ref that sets it.
+
+    Comparing against the merge base alone is not enough, and the gap is not
+    theoretical - it let a collision through on 2026-12-06. Two branches each
+    added a model and each moved c2p_property_lease from 19.0.1.19.0 to
+    19.0.1.20.0, independently. The first merged. The second still had a merge
+    base from before that, so against the merge base its 19.0.1.20.0 was a
+    clean increase and this check passed - while the number it would land on
+    main with was the number main already carried. Odoo.sh compares the
+    manifest against the version in the database, finds no increase, skips the
+    upgrade, and the first read of the new table raises UndefinedColumn. That
+    is the 2026-09-16 outage reached from a second direction.
+
+    What the database will hold at deploy time is the head of the base branch,
+    so that is the floor. The merge base still matters for a different
+    question - whether the author bumped anything at all - so take whichever
+    is higher and report which one decided.
+    """
+    candidates = [
+        (version_tuple(version_at(ref, addon)), label, version_at(ref, addon))
+        for ref, label in ((merge_base, "the merge base"), (base, f"{base}"))
+    ]
+    known = [c for c in candidates if c[0] is not None]
+    if not known:
+        return None, None, None
+    return max(known, key=lambda c: c[0])
+
+
+def migration_versions(ref, addon):
+    """The migration directory names present at `ref` (empty if none)."""
+    listing = git("ls-tree", "--name-only", f"{ref}:{addon}/migrations", check=False)
+    return {line.strip("/") for line in listing.splitlines() if line.strip()}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", help="ref to compare against (default: $GITHUB_BASE_REF, then origin/main)")
@@ -117,6 +160,9 @@ def main(argv=None):
 
     merge_base = git("merge-base", "HEAD", base, check=False) or base
     changed = git("diff", "--name-only", f"{merge_base}...HEAD").splitlines()
+    # The merge base answers "which files did this branch touch", and that is
+    # all it is used for. It must NOT be the version we compare against: see
+    # `deploy_floor`.
 
     # Uncommitted addon changes are invisible to a commit-range diff, so a run
     # before `git commit` reports a clean pass on work that has not been
@@ -139,25 +185,53 @@ def main(argv=None):
             continue
 
         now = parse_version((REPO / addon / "__manifest__.py").read_text(encoding="utf-8"))
-        before = version_at(merge_base, addon)
-        if before is None:
+        floor_t, floor_ref, floor = deploy_floor(merge_base, base, addon)
+        if floor_t is None:
             checked.append(f"  {addon}: new module at {now}")
             continue
 
-        new_t, old_t = version_tuple(now), version_tuple(before)
+        at_merge_base = version_tuple(version_at(merge_base, addon))
+        new_t = version_tuple(now)
         if new_t is None:
             problems.append(f"{addon}: version {now!r} is not a dotted number")
-        elif new_t == old_t:
+        elif new_t > floor_t:
+            checked.append(f"  {addon}: {floor} -> {now}, {len(touched)} file(s) changed (floor: {floor_ref})")
+        elif new_t == at_merge_base:
             files = ", ".join(sorted(touched)[:3]) + (" ..." if len(touched) > 3 else "")
             problems.append(
-                f"{addon}: {len(touched)} file(s) changed but version is still {before} "
+                f"{addon}: {len(touched)} file(s) changed but version is still {now} "
                 f"- an Odoo.sh deploy will NOT upgrade it, so any schema change is "
                 f"left unapplied.\n      changed: {files}"
             )
-        elif new_t < old_t:
-            problems.append(f"{addon}: version went backwards, {before} -> {now}")
+        elif new_t == floor_t:
+            problems.append(
+                f"{addon}: version {now} is already what {floor_ref} carries, so an "
+                f"Odoo.sh deploy sees no increase and skips the upgrade. Another "
+                f"branch reached this number first - bump past it."
+            )
         else:
-            checked.append(f"  {addon}: {before} -> {now}, {len(touched)} file(s) changed")
+            problems.append(f"{addon}: version {now} is behind {floor_ref}, which is at {floor}")
+
+        # A migration only runs when the database's version is below the
+        # directory's and the new manifest version is at or above it. A
+        # directory outside that window is dead code that reads as applied: a
+        # script at 19.0.1.15.0 against a base already at 19.0.1.15.0 was
+        # written, reviewed and merged on #24 without ever running.
+        added_migrations = migration_versions("HEAD", addon) - migration_versions(merge_base, addon)
+        for name in sorted(added_migrations):
+            mig_t = version_tuple(name)
+            if mig_t is None:
+                problems.append(f"{addon}: migration directory {name!r} is not a dotted version")
+            elif mig_t <= floor_t:
+                problems.append(
+                    f"{addon}: migration {name} will never run - {floor_ref} is already "
+                    f"at {floor}, so no upgrade crosses it. Move it above {floor}."
+                )
+            elif new_t is not None and mig_t > new_t:
+                problems.append(
+                    f"{addon}: migration {name} is above the manifest version {now}, so "
+                    f"the upgrade stops before reaching it. Lower it, or raise the manifest."
+                )
 
     if checked:
         print(f"Version check against {base}:")
