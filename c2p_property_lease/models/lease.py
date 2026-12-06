@@ -714,7 +714,29 @@ class C2pLease(models.Model):
         self._advance("pending_approval", ("draft",))
 
     def action_approve(self):
-        """Leasing Director or Manager approves off-standard terms (BR-072)."""
+        """BR-072: the Leasing Director or the Leasing Manager, and nobody else.
+
+        This docstring described the control for seven weeks while the body
+        enforced nothing: anybody who could edit a lease could approve one and
+        send it out. A comment asserting an approval that does not happen is
+        worse than silence, because it is read as evidence that the rule
+        exists - the same way the payment guard stayed described in CLAUDE.md
+        after a merge had removed it.
+
+        BR-072 names the two roles itself, so this is the spec rather than a
+        guess, and both groups now exist. What the roles may approve *up to* is
+        OD-06's, still open; this is the floor, not the limit.
+        """
+        if not self.env.su and not (
+            self.env.user.has_group("c2p_property_lease.group_leasing_director")
+            or self.env.user.has_group("c2p_property_lease.group_property_manager")
+        ):
+            raise UserError(
+                self.env._(
+                    "Approving a departure from standard terms is a Leasing Director "
+                    "or Leasing Manager action (BR-072)."
+                )
+            )
         self._advance("offered", ("draft", "pending_approval"))
 
     def action_send_for_signature(self):
