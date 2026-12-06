@@ -186,6 +186,28 @@ class TestTheCostBase(TransactionCase):
         building.invalidate_recordset()
         return building
 
+    def _let(self, building, rent=500_000.0):
+        """A running tenancy, so the building reports contracted rent.
+
+        `_activate_as_loaded` is the data-load path, which is what
+        `test_head_lease.py` uses for the same reason: BR-075 refuses the
+        leasing path without cheques, and registering four here would test
+        nothing these tests are about.
+        """
+        unit = building.unit_ids[:1]
+        lease = self.env["c2p.lease"].create(
+            {
+                "tenant_id": self.landlord.id,
+                "unit_id": unit.id,
+                "date_start": fields.Date.context_today(self.env.user),
+                "date_end": fields.Date.context_today(self.env.user) + timedelta(days=364),
+                "annual_rent": rent,
+                "cheque_count": "4",
+            }
+        )
+        lease._activate_as_loaded()
+        return lease
+
     def _active_head_lease(self, building, amount=400_000.0):
         """An **activated** head lease.
 
@@ -234,12 +256,23 @@ class TestTheCostBase(TransactionCase):
         self.assertGreater(building.breakeven_occupancy, before)
 
     def test_operating_cost_lowers_the_coverage_ratio(self):
-        """Coverage is rent over cost, so a bigger cost must move it down.
-        Checked separately because a fix that touched break-even and left
-        coverage alone would pass the test above and still mislead."""
+        """Coverage is collected rent over cost, so a bigger cost must move it
+        down. Checked separately because a fix that touched break-even and
+        left coverage alone would pass the test above and still mislead.
+
+        It needs a **let** unit, not just a released one: coverage divides
+        `contracted_rent`, which only a running tenancy produces. The first
+        version of this asserted against 0.0 both sides and CI said so —
+        "0.0 not less than 0.0" — which is the right complaint, because a
+        test that cannot distinguish the fix from the bug is not a test.
+        """
         building = self._let_building()
         self._active_head_lease(building)
+        self._let(building)
+        building.invalidate_recordset()
         before = building.coverage_ratio
+        self.assertGreater(before, 0.0, "the fixture let no unit, so coverage cannot move")
+
         self._cost_base(building, "building_id")
         self.assertLess(building.coverage_ratio, before)
 
