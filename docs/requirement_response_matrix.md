@@ -108,7 +108,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 
 | ID | § | Requirement | Pri | Class | Module / model | Approach | Phase | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **BR-001** | 11.1, 4.3 | **Prevent overlapping active occupancy for a unit** *(BRD's own ID)* | Must | Cus | `c2p.unit`, `c2p.lease` | Activation now refused for any unit in an earning state, closing the notice and contracted holes; reservation and turnaround blocks still to come | S2 | Partial |
+| **BR-001** | 11.1, 4.3 | **Prevent overlapping active occupancy for a unit** *(BRD's own ID)* | Must | Cus | `c2p.unit`, `c2p.lease` | Activation refused for any unit in an earning state, under notice or contracted, handed back but not turned round (Vacant) or blocked; a renewal takes over from the tenancy it renews; no two signed or running tenancies on one unit for overlapping dates, on every path including the data load. Reservation overlap still to come with the reservation model (BR-051) | S2 | Partial |
 | BR-051 | 4.3 | Reservation holds a unit for a defined start and expiry date/time with a responsible agent | Must | Cus | new reservation model | Reserved state | S2 | — |
 | BR-052 | 4.3 | Reservation fee, refundability, expiry, cancellation reason and conversion to lease recorded | Must | Cus | reservation | Fields + conversion | S2 | — |
 | BR-053 | 4.3 | Expired unpaid reservations auto-release after a configurable grace period, with notification and audit | Must | Cus | reservation | Cron + activity | S2 | — |

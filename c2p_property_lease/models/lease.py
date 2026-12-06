@@ -67,6 +67,15 @@ PRE_ACTIVE_STATES = (
 )
 CLOSED_STATES = ("renewed", "expired", "terminated", "cancelled")
 
+# BR-001 / BRD §1.1: "a unit must never have overlapping active reservations or
+# leases". A tenancy holds its unit from signature, not from activation: Signed
+# has no way back (§5.1.2), so two signed tenancies for the same dates are a
+# double let even before either starts. Built from the groups above rather than
+# typed out, and a test asserts it is everything after signature that is not
+# closed - so a state added later cannot fall out of the overlap check unseen.
+SIGNED_STATES = ("signed", "registration_pending")
+COMMITTED_STATES = SIGNED_STATES + LIVE_STATES
+
 
 class C2pLease(models.Model):
     _name = "c2p.lease"
@@ -203,6 +212,49 @@ class C2pLease(models.Model):
         for rec in self:
             if rec.date_start and rec.date_end and rec.date_end <= rec.date_start:
                 raise ValidationError(self.env._("A lease must end after it starts."))
+
+    @api.constrains("state", "unit_id", "date_start", "date_end", "renewed_from_id")
+    def _check_no_overlapping_tenancy(self):
+        """BR-001: one unit, one committed tenancy for any given day.
+
+        The activation guard reads the unit's state, which answers "is someone
+        in it now?" and nothing about dates. So two tenancies could both be
+        signed for the same year, and the opening load - which activates
+        without that guard - could put two running tenancies on one unit.
+        This compares the dates themselves, on every path into a committed
+        state.
+
+        A renewal is excepted against the tenancy it renews, as BR-014 does
+        for head leases: the successor may be agreed before the outgoing term
+        ends, and takes over from it on activation rather than doubling it.
+        """
+        for rec in self.filtered(lambda r: r.state in COMMITTED_STATES and r.date_start and r.date_end):
+            # sudo: a tenancy the user cannot see is still a double let.
+            clash = self.sudo().search(
+                [
+                    ("id", "!=", rec.id),
+                    ("unit_id", "=", rec.unit_id.id),
+                    ("state", "in", COMMITTED_STATES),
+                    ("date_start", "<=", rec.date_end),
+                    ("date_end", ">=", rec.date_start),
+                    ("id", "not in", rec.renewed_from_id.ids),
+                    ("renewed_from_id", "!=", rec.id),
+                ],
+                limit=1,
+            )
+            if clash:
+                raise ValidationError(
+                    self.env._(
+                        "Unit %(unit)s is already let from %(start)s to %(end)s under %(other)s "
+                        "(%(state)s). A unit cannot hold two signed or running tenancies for the "
+                        "same dates.",
+                        unit=rec.unit_id.display_name,
+                        start=clash.date_start,
+                        end=clash.date_end,
+                        other=clash.display_name,
+                        state=dict(self._fields["state"].selection)[clash.state],
+                    )
+                )
 
     @api.constrains("annual_rent", "unit_id", "below_floor_approved")
     def _check_floor_rent(self):
@@ -419,13 +471,39 @@ class C2pLease(models.Model):
             # the sitting tenant and take `current_lease_id` from it (BR-001).
             unit = rec.unit_id
             taken = unit.state in EARNING_STATES or (unit.state == "blocked" and unit.current_lease_id)
-            if taken and unit.current_lease_id != rec:
+            # A renewal takes the unit over from the tenancy it renews: same
+            # tenant, same unit, the arrangement continuing. Without this the
+            # guard read the outgoing tenancy as somebody else, so a renewal
+            # drafted for want of cheques could never be activated at all - the
+            # unit was always "taken", by the tenant's own lease (BR-001).
+            succeeds = bool(rec.renewed_from_id) and unit.current_lease_id == rec.renewed_from_id
+            if taken and unit.current_lease_id != rec and not succeeds:
                 raise UserError(
                     self.env._(
                         "Unit %(unit)s is already taken (%(state)s) by %(tenant)s.",
                         unit=rec.unit_id.display_name,
                         state=dict(rec.unit_id._fields["state"].selection)[rec.unit_id.state],
                         tenant=rec.unit_id.current_lease_id.tenant_id.name or "another lease",
+                    )
+                )
+            # BR-001. Vacant is "just handed back", distinct from Available
+            # (re-lettable) precisely so the turnaround - cleaning, repairs,
+            # compliance - happens before the next tenant moves in. Blocked is
+            # withdrawn from letting. Activation set either straight to
+            # Occupied, skipping the turnaround or silently undoing the block.
+            if unit.state == "vacant":
+                raise UserError(
+                    self.env._(
+                        "Unit %(unit)s has been handed back and its turnaround is not complete. "
+                        "Mark the turnaround complete before letting it again.",
+                        unit=unit.display_name,
+                    )
+                )
+            if unit.state == "blocked":
+                raise UserError(
+                    self.env._(
+                        "Unit %(unit)s is blocked and withdrawn from letting. Unblock it first.",
+                        unit=unit.display_name,
                     )
                 )
             # BR-018. A unit still in Draft has never been released for
@@ -456,6 +534,11 @@ class C2pLease(models.Model):
                 )
             rec._set_state("active")
             rec.unit_id._set_state("occupied", current_lease_id=rec.id)
+            # BRD §3.2 keeps Renewed distinct from Expired: the outgoing tenancy
+            # closes as Renewed at the moment its successor takes over, here,
+            # whichever path activated the successor.
+            if succeeds:
+                rec.renewed_from_id._set_state("renewed")
             if exception and not rec.cheques_complete:
                 exception.activation_date = fields.Datetime.now()
                 rec.message_post(

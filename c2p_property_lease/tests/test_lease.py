@@ -182,6 +182,109 @@ class TestLease(TransactionCase):
             self._activate(other)
         self.assertIn("already taken", str(caught.exception))
 
+    # ------------------------------------------------- BR-001: renewal and dates
+    def _renewal_of(self, lease, **kw):
+        vals = {
+            "name": "New",
+            "date_start": "2027-01-01",
+            "date_end": "2027-12-31",
+            "state": "draft",
+            "renewed_from_id": lease.id,
+        }
+        vals.update(kw)
+        return lease.copy(vals)
+
+    def test_a_renewal_takes_over_the_unit_from_the_tenancy_it_renews(self):
+        """BR-001. The defect: the guard read the outgoing tenancy as somebody
+        else's, so a renewal drafted for want of cheques - the renewal wizard's
+        usual outcome - could never be activated. The unit was always "taken",
+        by the tenant's own lease. Fails against the guard before 19.0.1.18.0
+        with "already taken"."""
+        first = self._activate(self._lease())
+        renewal = self._renewal_of(first)
+        self._activate(renewal)
+        self.assertEqual(renewal.state, "active")
+        self.assertEqual(first.state, "renewed")
+        self.assertEqual(self.unit.state, "occupied")
+        self.assertEqual(self.unit.current_lease_id, renewal)
+
+    def test_only_one_renewal_can_take_over(self):
+        """Once a successor has taken the unit, a second renewal of the same
+        tenancy is not succeeding the sitting tenant any more."""
+        first = self._activate(self._lease())
+        renewal = self._renewal_of(first)
+        duplicate = self._renewal_of(first, date_start="2028-01-01", date_end="2028-12-31")
+        self._activate(renewal)
+        with self.assertRaises(UserError) as caught:
+            self._activate(duplicate)
+        self.assertIn("already taken", str(caught.exception))
+
+    def test_a_handed_back_unit_cannot_be_let_before_its_turnaround(self):
+        """BR-001. Vacant is "just handed back", kept apart from Available so
+        the turnaround happens before the next tenant. Activation used to take
+        a Vacant unit straight to Occupied."""
+        unit = self._lettable_unit("TST-201")
+        unit._set_state("vacant")
+        lease = self._lease(unit_id=unit.id)
+        with self.assertRaises(UserError) as caught:
+            self._activate(lease)
+        self.assertIn("turnaround", str(caught.exception))
+        self.assertEqual(unit.state, "vacant")
+
+    def test_a_blocked_empty_unit_cannot_be_let(self):
+        """BR-001. A unit blocked from Available has no tenant, so the
+        double-let check passed it, and activation set it Occupied - silently
+        undoing the block."""
+        unit = self._lettable_unit("TST-202")
+        unit.action_block()
+        lease = self._lease(unit_id=unit.id)
+        with self.assertRaises(UserError) as caught:
+            self._activate(lease)
+        self.assertIn("blocked", str(caught.exception))
+        self.assertEqual(unit.state, "blocked")
+
+    def _sign(self, lease):
+        lease.action_submit_for_approval()
+        lease.action_approve()
+        lease.action_send_for_signature()
+        lease.action_mark_signed()
+        return lease
+
+    def test_two_signed_tenancies_cannot_overlap_on_one_unit(self):
+        """BR-001 / BRD §1.1. The activation guard reads the unit's state, so
+        it says nothing about dates: a second tenancy could be signed over the
+        sitting tenant's term and wait to collide."""
+        self._activate(self._lease())
+        other = self._lease(tenant_id=self.landlord.id, date_start="2026-07-01", date_end="2027-06-30")
+        with self.assertRaises(ValidationError) as caught:
+            self._sign(other)
+        self.assertIn("already let", str(caught.exception))
+
+    def test_a_tenancy_that_follows_on_can_be_signed_in_advance(self):
+        """The next tenant may sign before the current one leaves, as long as
+        the terms do not overlap."""
+        self._activate(self._lease())
+        other = self._lease(tenant_id=self.landlord.id, date_start="2027-01-01", date_end="2027-12-31")
+        self._sign(other)
+        self.assertEqual(other.state, "signed")
+
+    def test_a_loaded_tenancy_cannot_overlap_a_running_one(self):
+        """The data-load path activates without the guard, so the dates are
+        the only thing stopping a bad import putting two tenants on one unit
+        (BR-170)."""
+        self._activate(self._lease())
+        other = self._lease(tenant_id=self.landlord.id)
+        with self.assertRaises(ValidationError):
+            other._activate_as_loaded()
+
+    def test_a_renewal_may_overlap_the_term_it_renews(self):
+        """Agreed early, a renewal can start before the outgoing term ends;
+        it takes over on activation rather than doubling the let."""
+        first = self._activate(self._lease())
+        renewal = self._renewal_of(first, date_start="2026-11-01", date_end="2027-10-31")
+        self._activate(renewal)
+        self.assertEqual(first.state, "renewed")
+
     def test_expiring_releases_the_unit(self):
         lease = self._activate(self._lease(date_start="2020-01-01", date_end="2020-12-31"))
         self.env["c2p.lease"]._cron_expire_leases()
@@ -843,6 +946,18 @@ class TestLeaseStates(TransactionCase):
         for i, a in enumerate(groups):
             for b in groups[i + 1 :]:
                 self.assertFalse(a & b, f"{a & b} is in two groups")
+
+    def test_committed_is_everything_from_signature_that_is_not_closed(self):
+        """BR-001's overlap check searches COMMITTED_STATES. A state added
+        after Signed but left out of it would let two tenancies overlap with
+        nothing to say so - the recurring defect in this codebase."""
+        from odoo.addons.c2p_property_lease.models.lease import CLOSED_STATES
+        from odoo.addons.c2p_property_lease.models.lease import COMMITTED_STATES
+        from odoo.addons.c2p_property_lease.models.lease import LEASE_STATES
+
+        order = [s for s, _ in LEASE_STATES]
+        from_signature = order[order.index("signed") :]
+        self.assertEqual(set(COMMITTED_STATES), set(from_signature) - set(CLOSED_STATES))
 
     def test_the_full_pre_active_path(self):
         lease = self._lease("P1")

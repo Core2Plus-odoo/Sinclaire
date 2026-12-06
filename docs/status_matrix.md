@@ -47,7 +47,13 @@ Contracted → Occupied → Under Notice → Vacant → Under Maintenance/Blocke
 
 - Two units may not hold an active reservation or lease over the same period —
   BRD §1.1 "a unit must never have overlapping active reservations or leases",
-  acceptance scenario §9.2.
+  acceptance scenario §9.2. *Leases built (`19.0.1.18.0`):* no two tenancies in
+  `COMMITTED_STATES` (Signed onwards, not closed) on one unit for overlapping
+  dates, checked by constraint so the data-load path is covered too. A renewal
+  is excepted against the tenancy it renews and closes it as Renewed when it
+  activates. *Reservations:* to come with the reservation model (BR-051).
+- Activation is refused on a Vacant unit (turnaround not complete) and on a
+  Blocked unit (withdrawn from letting) — `19.0.1.18.0`.
 - Draft → anything beyond Available is blocked.
 - Available ← Occupied directly is blocked: a unit passes through Under Notice or
   Vacant so the move-out record exists.
