@@ -330,6 +330,76 @@ approved hold is finished, so a tenant who needs more time raises a new
 request — and no limit is enforced, because a limit invented here would become
 the policy by default.
 
+### OD-13. The acquisition document checklist — Open, and blocking BR-038
+
+`Building Finalization 25.11.2026.pdf` §3 says "Collect the **17 documents**
+listed in the document checklist". The checklist itself was not attached to
+the email of 26 November.
+
+§4 of the same note names nine verification items — Title Deed and ownership
+details, owner identification, Building Completion Certificate, Civil Defense
+Certificate, approved drawings, unit details, DEWA Premise Numbers,
+advertisement NOC, Ejari NOC — and six of the attachments are themselves
+documents on the list. That is most of it, and reconstructing the rest would
+be guessing which two or three are missing.
+
+BR-038 builds the mechanism either way: the requirement list is a table the
+client maintains, not code. What is seeded from these documents is marked as
+a starting set, and the module's data file says so.
+
+---
+
+### OD-14. "Average" operating expenses in unit costing — Open
+
+`Workflow_Accounts Department.docx` §1.2 says to include "average maintenance,
+DEWA, utilities and other operating expenses" in the unit cost. It does not
+say averaged over what — a budget, the previous year's actuals, or a standing
+rate per building.
+
+BR-122 therefore holds the cost base as a table the client fills in per
+building (`c2p.operating.cost.line`), so whatever they enter is the average
+they meant. No formula derives it, because a formula invented here would
+become the policy and would be invisible once the numbers looked plausible.
+
+---
+
+### OD-15. The target margin on unit pricing — Open
+
+The Unit Costing workbook prices every unit at **cost x 1.2** on every
+building sampled. Whether 20% is fixed across the portfolio, or varies by
+building, unit type or location, is not stated anywhere.
+
+`target_margin_pct` therefore defaults to 20 and is a field. A constant would
+have made one building's commercial decision into the system's rule.
+
+---
+
+### OD-16. Renewal fee within the quoted band — Open
+
+The management LOI §9 entitles the company to charge the tenant "**AED
+500-1,000 per tenancy contract**" on renewal. What decides where a given
+renewal falls in that band — unit type, rent, tenure, negotiation — is not
+stated.
+
+BR-126 records the amount charged and does not derive one. The first-year
+commission in the same section is unambiguous at 5% of annual rent and needs
+no decision.
+
+---
+
+### OD-17. Which management contract list is current — Open
+
+The `Buildingwise PL.xlsx` workbook contains two sheets both headed "as on
+11.04.2026" listing the 25 management contracts. They disagree on at least two
+buildings, by 1.6m and 1.2m respectively.
+
+This blocks nothing in the build — it is migration data, not a rule — but it
+is registered here because it decides opening balances at cutover, and
+because it is the clearest illustration available of what holding these
+figures in one record prevents.
+
+---
+
 ---
 
 ## Commercial columns are not a developer's to fill

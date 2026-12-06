@@ -106,15 +106,31 @@ BR-134 on T1, the IFRS 16 set on A11 and Finance sign-off, and the payroll rows
 (BR-145 to BR-148) on the commercial confirmation directive §11 requires before
 HR and payroll are in scope at all.
 
-**Not verified against the source documents.** Directive §3 lists building
-agreements, head leases, LOIs, NOCs, payment schedules, unit details,
-profitability and landlord accounting workbooks, the bank anticipation workbook,
-fund-flow projections, prepaid schedules, move-out settlement calculations, the
-Requirements Traceability Register v001 and the Master Business Blueprint v001.
-**None of those have been supplied to this session.** This task read the
-requirement text in the matrix, which §3 explicitly says is not sufficient. Where
-a workbook formula contradicts a requirement line, this classification will be
-wrong and will need redoing.
+**Not verified against the source documents — and this paragraph was wrong.**
+Directive §3 lists building agreements, head leases, LOIs, NOCs, payment
+schedules, unit details, profitability and landlord accounting workbooks, the
+bank anticipation workbook, fund-flow projections, prepaid schedules, move-out
+settlement calculations, the Requirements Traceability Register v001 and the
+Master Business Blueprint v001. This task said none of them had been supplied.
+
+**Almost all of them had been, on 26 and 30 November**, in three emails from
+the client's project coordinator. This task was written on 6 December and
+read the requirement text in the matrix instead, which §3 explicitly says is
+not sufficient. The documents were found on 7 December; what they contain,
+and the four places the build contradicts them, is recorded in
+`sinclair-source-document-findings.md` in the project workspace.
+
+The prediction in the original paragraph held. The first contradiction found
+was break-even occupancy: the client computes it from landlord rent **plus**
+operating expenses and this module computed it from landlord rent alone, in
+three separate places. Corrected under BR-122. The remaining classifications
+in §4 below have **not** been re-checked against the workbooks and should be
+treated as provisional until they are.
+
+Still genuinely missing: the Requirements Traceability Register v001, the
+Master Business Blueprint v001, and the 17-item acquisition document
+checklist that the building finalization note refers to without attaching
+(OD-13).
 
 ---
 
