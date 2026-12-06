@@ -39,8 +39,21 @@ class TestChequeUndertaking(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.tenant = cls.env["res.partner"].create({"name": "Undertaking Tenant"})
+        cls.landlord = cls.env["res.partner"].create({"name": "Undertaking Landlord"})
         cls.payer = cls.env["res.partner"].create({"name": "Undertaking Employer"})
         cls.other_payer = cls.env["res.partner"].create({"name": "Undertaking Uncle"})
+        plan = cls.env["account.analytic.plan"].create({"name": "Undertaking Properties"})
+        cls.building = cls.env["c2p.building"].create(
+            {
+                "name": "Undertaking Tower",
+                "code": "UND",
+                "owner_id": cls.landlord.id,
+                # BR-018 refuses release without an analytic account.
+                "analytic_account_id": cls.env["account.analytic.account"]
+                .create({"name": "Undertaking Tower", "plan_id": plan.id})
+                .id,
+            }
+        )
         cls.manager = new_test_user(
             cls.env,
             login="c2p_und_manager",
@@ -60,17 +73,38 @@ class TestChequeUndertaking(TransactionCase):
             name="Undertaking Agent",
         )
 
+    _unit_seq = 0
+
+    def _unit(self):
+        """A released, lettable unit. `unit_id` is NOT NULL on c2p.lease, and
+        the first version of this fixture left it out - 23 errors, every one
+        of them a NotNullViolation, and none of them about the feature."""
+        type(self)._unit_seq += 1
+        unit = self.env["c2p.unit"].create(
+            {
+                "name": f"UND-{self._unit_seq:03d}",
+                "building_id": self.building.id,
+                "unit_type": "1br",
+                "floor": "1",
+                "area_sqft": 900.0,
+                "market_rent": 100000.0,
+                "dewa_no": "2200001",
+            }
+        )
+        unit.sudo().action_release()
+        return unit
+
     def _lease(self):
-        """A tenancy with a tenant, enough to hang an undertaking on."""
-        Lease = self.env["c2p.lease"]
-        if "tenant_id" not in Lease._fields:
-            self.skipTest("c2p.lease has no tenant_id in this build")
+        """A tenancy to hang an undertaking on."""
         today = fields.Date.context_today(self.env.user)
-        return Lease.create(
+        return self.env["c2p.lease"].create(
             {
                 "tenant_id": self.tenant.id,
+                "unit_id": self._unit().id,
                 "date_start": today,
                 "date_end": today + timedelta(days=364),
+                "annual_rent": 120000.0,
+                "cheque_count": "4",
             }
         )
 
@@ -207,7 +241,19 @@ class TestActivationNeedsAnUndertaking(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.tenant = cls.env["res.partner"].create({"name": "Activation Tenant"})
+        cls.landlord = cls.env["res.partner"].create({"name": "Activation Landlord"})
         cls.payer = cls.env["res.partner"].create({"name": "Activation Payer"})
+        plan = cls.env["account.analytic.plan"].create({"name": "Activation Properties"})
+        cls.building = cls.env["c2p.building"].create(
+            {
+                "name": "Activation Tower",
+                "code": "ACT",
+                "owner_id": cls.landlord.id,
+                "analytic_account_id": cls.env["account.analytic.account"]
+                .create({"name": "Activation Tower", "plan_id": plan.id})
+                .id,
+            }
+        )
         cls.manager = new_test_user(
             cls.env,
             login="c2p_und_act_manager",
@@ -224,21 +270,38 @@ class TestActivationNeedsAnUndertaking(TransactionCase):
         method = self.journal.inbound_payment_method_line_ids[:1]
         if not method:
             self.skipTest("bank journal has no inbound payment method")
-        Lease = self.env["c2p.lease"]
-        if "tenant_id" not in Lease._fields:
-            self.skipTest("c2p.lease has no tenant_id in this build")
         today = fields.Date.context_today(self.env.user)
-        lease = Lease.create(
+        unit = self.env["c2p.unit"].create(
+            {
+                "name": "ACT-001",
+                "building_id": self.building.id,
+                "unit_type": "1br",
+                "floor": "1",
+                "area_sqft": 900.0,
+                "market_rent": 100000.0,
+                "dewa_no": "2200002",
+            }
+        )
+        unit.sudo().action_release()
+        # One cheque for the whole year, and it is present. BR-075's shortfall
+        # refusal would otherwise fire first and every assertion below would
+        # pass for the wrong reason - a test green against the behaviour it was
+        # not written for, which CLAUDE.md names as how a bug becomes
+        # permanent here.
+        lease = self.env["c2p.lease"].create(
             {
                 "tenant_id": self.tenant.id,
+                "unit_id": unit.id,
                 "date_start": today,
                 "date_end": today + timedelta(days=364),
+                "annual_rent": 120000.0,
+                "cheque_count": "1",
             }
         )
         payment = self.env["account.payment"].create(
             {
                 "partner_id": self.tenant.id,
-                "amount": 25000.0,
+                "amount": 120000.0,
                 "date": today + timedelta(days=30),
                 "journal_id": self.journal.id,
                 "payment_method_line_id": method.id,
@@ -255,18 +318,29 @@ class TestActivationNeedsAnUndertaking(TransactionCase):
         _lease, payment = self._lease_with_third_party_cheque()
         self.assertTrue(payment.is_third_party)
 
+    def test_the_cheques_are_complete_so_br_075_is_not_what_refuses(self):
+        """Guards every assertion below: if the schedule were short, BR-075
+        would refuse first and the BR-046 tests would pass without BR-046
+        existing at all."""
+        lease, _payment = self._lease_with_third_party_cheque()
+        self.assertTrue(lease.cheques_complete)
+
     def test_activation_refuses_while_the_cheque_is_uncovered(self):
         lease, _payment = self._lease_with_third_party_cheque()
         self.assertTrue(lease._uncovered_third_party_cheques())
-        with self.assertRaises(UserError):
+        with self.assertRaises(UserError) as caught:
             lease.with_user(self.manager).action_activate()
+        message = str(caught.exception)
+        self.assertIn("undertaking", message)
+        self.assertIn(self.payer.name, message)
 
     def test_writing_the_state_directly_hits_the_same_refusal(self):
         """The rule is on the transition, not the button. Without this the
         guard is decorative."""
         lease, _payment = self._lease_with_third_party_cheque()
-        with self.assertRaises(UserError):
+        with self.assertRaises(UserError) as caught:
             lease.write({"state": "active"})
+        self.assertIn("undertaking", str(caught.exception))
 
     def test_an_approved_undertaking_clears_it(self):
         lease, _payment = self._lease_with_third_party_cheque()
