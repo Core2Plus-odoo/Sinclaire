@@ -138,6 +138,14 @@ class OperatingCostMixin(models.AbstractModel):
     # Each concrete model names the column pointing back at it.
     COST_LINE_FIELD = None
 
+    # A Monetary field needs a currency field on the model that declares it,
+    # and an abstract model has none to inherit - the registry check says so
+    # on install, which is how CI caught this. Both concrete models declare
+    # exactly these two already and their definitions win; this pair is here
+    # so the mixin is self-consistent for the next model that uses it.
+    company_id = fields.Many2one("res.company", default=lambda self: self.env.company)
+    currency_id = fields.Many2one(related="company_id.currency_id")
+
     operating_cost_ids = fields.One2many(
         "c2p.operating.cost.line",
         compute="_compute_operating_cost_ids",
