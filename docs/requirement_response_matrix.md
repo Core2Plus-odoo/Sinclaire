@@ -294,16 +294,33 @@ than an agreed deliverable.
 
 ## Coverage and what it means
 
+**Contractual baseline — BR-001 to BR-186**
+
 | Status | Count |
 | --- | --- |
-| Built | 17 |
+| Built | 16 |
 | Partial | 35 |
 | Not started | 135 |
 
-187 requirements, BR-001 to BR-187 with no gaps or duplicates, of which **3
+186 requirements, BR-001 to BR-186 with no gaps or duplicates, of which **3
 carry the BRD's own IDs** (BR-001 to BR-003). Counts are generated from the
 tables above, not estimated — `tools/check_requirement_matrix.py` re-derives
 them and fails if they drift.
+
+**Candidate requirements — above BR-186, not agreed scope**
+
+| Status | Count |
+| --- | --- |
+| Candidate — Built | 1 |
+| Candidate — Partial | 0 |
+| Candidate — Not started | 0 |
+
+Counted apart on purpose. These came from the client's process documents of
+6 December 2026 and are candidates for Schedule 1A; see *Requirements above
+BR-186* above. A candidate folded into the baseline's total reads as agreed
+scope to anyone who gets no further than the headline, which is how the
+denominator reached 187 on the day BR-187 was built. The checker now refuses
+that sentence if it counts anything above BR-186.
 
 The classification spread matters more than the count. `Cus` dominates because
 the BRD's controls are mostly *blocks* — activation gates, approval gates,
