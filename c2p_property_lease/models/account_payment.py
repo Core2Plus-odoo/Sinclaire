@@ -396,12 +396,45 @@ class AccountPayment(models.Model):
         for rec in self:
             previous = rec.pdc_state
             rec.with_context(**{self.PDC_MOVE_CONTEXT_KEY: True}).write({"pdc_state": target, **extra})
+            # BR-115. Here rather than in the buttons, because this is the one
+            # door every transition goes through: a custody change cannot
+            # happen without the trail recording it. Derived from
+            # CUSTODY_STATES, which a test already walks against PDC_STATES,
+            # so there is no second list of what counts as custody.
+            rec._record_custody_change(previous, target)
             body = note or self.env._(
                 "Instrument status: %(old)s → %(new)s.",
                 old=labels.get(previous, previous),
                 new=labels[target],
             )
             rec.message_post(body=body)
+
+    def _record_custody_change(self, previous, target):
+        """Log a crossing of the custody boundary, and nothing else.
+
+        A move inside custody - In Hand to Deposited - is not a handover: the
+        instrument never left us, it went to the bank on our behalf. Logging
+        those too would fill the trail with events nobody handed anything over
+        for, and the question §6.2 asks is who held it.
+        """
+        self.ensure_one()
+        was, now = previous in CUSTODY_STATES, target in CUSTODY_STATES
+        if was == now:
+            return
+        self.env["c2p.cheque.custody.event"].sudo().create(
+            {
+                "payment_id": self.id,
+                # sudo: the trail is written by the transition the user has
+                # already been allowed to make. Property roles are not granted
+                # create on this model, so without it recording the evidence
+                # would fail after the move it describes had happened.
+                "event": "received" if now else "released",
+                "from_state": previous,
+                "to_state": target,
+                "user_id": self.env.uid,
+                "counterparty_id": (self.drawer_partner_id or self.partner_id).id or False,
+            }
+        )
 
     # ------------------------------------------------------------------ actions
     def action_pdc_receive(self):

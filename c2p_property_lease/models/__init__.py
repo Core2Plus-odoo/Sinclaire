@@ -2,6 +2,7 @@ from . import account_move
 from . import account_payment
 from . import bank_facility
 from . import building
+from . import cheque_custody_event
 from . import cheque_hold_request
 from . import cheque_undertaking
 from . import head_lease
