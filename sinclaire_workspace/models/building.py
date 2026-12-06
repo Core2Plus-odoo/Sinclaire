@@ -59,6 +59,10 @@ class C2pBuilding(models.Model):
         "unit_count",
         "units_reconciled",
         "unit_variance",
+        "residential_unit_count",
+        "commercial_unit_count",
+        "declared_residential_units",
+        "declared_commercial_units",
         "head_lease_id",
     )
     def _compute_portfolio_alert(self):
@@ -100,7 +104,16 @@ class C2pBuilding(models.Model):
             if not rec.units_reconciled:
                 # BR-016. A building that does not reconcile is one whose
                 # figures cannot be trusted, so it outranks an empty flat.
-                if rec.declared_unit_count:
+                if rec.declared_unit_count and not rec.unit_variance:
+                    # The total balances; the split does not.
+                    rec.portfolio_alert = rec.env._(
+                        "Residential %(res)s of %(res_declared)s declared, commercial %(com)s of %(com_declared)s",
+                        res=rec.residential_unit_count,
+                        res_declared=rec.declared_residential_units,
+                        com=rec.commercial_unit_count,
+                        com_declared=rec.declared_commercial_units,
+                    )
+                elif rec.declared_unit_count:
                     rec.portfolio_alert = rec.env._(
                         "%(count)s units on record against %(declared)s declared",
                         count=rec.unit_count,

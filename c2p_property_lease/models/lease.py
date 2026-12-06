@@ -6,6 +6,7 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .unit import COMMERCIAL_UNIT_TYPES
 from .unit import EARNING_STATES
 
 CHEQUE_PLAN = {1: 12, 2: 6, 3: 4, 4: 3, 6: 2, 12: 1}  # cheques -> months per instalment
@@ -154,6 +155,9 @@ class C2pLease(models.Model):
     # never written, and, since BR-075 reads this register, a renewal that walks
     # through the cheque gate on phantom cover.
     payment_ids = fields.One2many("account.payment", "lease_id", string="Cheques", copy=False)
+    # BR-108. copy=False: a renewal is a new tenancy and has not been moved out of.
+    moveout_ids = fields.One2many("c2p.lease.moveout", "lease_id", string="Move-Outs", copy=False)
+    moveout_count = fields.Integer(compute="_compute_moveout_count")
     subscriptions_available = fields.Boolean(compute="_compute_subscriptions_available")
     pdc_count = fields.Integer(compute="_compute_pdc")
     pdc_pending = fields.Monetary(compute="_compute_pdc", string="Cheques Outstanding")
@@ -289,7 +293,7 @@ class C2pLease(models.Model):
     @api.depends("unit_id.unit_type")
     def _compute_is_commercial(self):
         for rec in self:
-            rec.is_commercial = rec.unit_id.unit_type in ("shop", "office")
+            rec.is_commercial = rec.unit_id.unit_type in COMMERCIAL_UNIT_TYPES
 
     @api.depends("payment_ids.state", "payment_ids.amount")
     def _compute_pdc(self):
@@ -430,7 +434,12 @@ class C2pLease(models.Model):
                     )
         if vals.get("state") == "active":
             for rec in self:
-                if rec.state == "active" or self.env.context.get(self.LOADED_CONTEXT_KEY):
+                # Under Notice -> Active is a withdrawn notice: the tenancy
+                # never stopped running, so it is not starting and BR-075's
+                # activation gate does not apply. Without this, a tenant who
+                # changed their mind could not be put back if their cheques
+                # had since fallen short.
+                if rec.state in ("active", "notice") or self.env.context.get(self.LOADED_CONTEXT_KEY):
                     continue
                 if not (rec.cheques_complete or rec._approved_cheque_exception()):
                     raise UserError(
@@ -860,6 +869,53 @@ class C2pLease(models.Model):
             "res_model": "c2p.lease.renew",
             "view_mode": "form",
             "target": "new",
+            "context": {"default_lease_id": self.id},
+        }
+
+    @api.depends("moveout_ids")
+    def _compute_moveout_count(self):
+        for rec in self:
+            rec.moveout_count = len(rec.moveout_ids)
+
+    def _posted_outstanding(self, as_of):
+        """BR-107: what the tenant owes, from posted invoices, as of a date.
+
+        Unpaid residuals of posted customer invoices dated on or before
+        `as_of`, from the rent subscription and any other order raised against
+        this lease. Instalments dated after the tenant leaves are not owed and
+        are left out; the residual is today's, so a payment made since the
+        invoice counts.
+        """
+        self.ensure_one()
+        orders = self.env["sale.order"].search([("c2p_lease_id", "=", self.id)]) | self.subscription_id
+        invoices = orders.invoice_ids.filtered(
+            lambda m: (
+                m.move_type == "out_invoice"
+                and m.state == "posted"
+                and (not as_of or not m.invoice_date or m.invoice_date <= as_of)
+            )
+        )
+        return sum(invoices.mapped("amount_residual"))
+
+    def action_request_moveout(self):
+        """BR-108: start the move-out case. The form opens on a new case."""
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Request Move-Out"),
+            "res_model": "c2p.lease.moveout",
+            "view_mode": "form",
+            "context": {"default_lease_id": self.id, "default_move_out_date": self.date_end},
+        }
+
+    def action_view_moveouts(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Move-Outs"),
+            "res_model": "c2p.lease.moveout",
+            "view_mode": "list,form",
+            "domain": [("lease_id", "=", self.id)],
             "context": {"default_lease_id": self.id},
         }
 

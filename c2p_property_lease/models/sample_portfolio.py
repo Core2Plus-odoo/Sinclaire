@@ -20,6 +20,8 @@ from odoo import api
 from odoo import fields
 from odoo import models
 
+from .unit import COMMERCIAL_UNIT_TYPES
+
 _logger = logging.getLogger(__name__)
 
 LANDLORDS = [
@@ -304,7 +306,7 @@ class SamplePortfolio(models.AbstractModel):
 
     def _lease(self, unit, unit_type, tag, tenant_i, today, rng, created):
         low, high = BAND[unit_type]
-        commercial = unit_type in ("shop", "office")
+        commercial = unit_type in COMMERCIAL_UNIT_TYPES
         if commercial:
             who = f"{COMPANIES[tenant_i % len(COMPANIES)]} {tenant_i // len(COMPANIES) + 1}"
         else:
