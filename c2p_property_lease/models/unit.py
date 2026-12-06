@@ -305,7 +305,22 @@ class C2pUnit(models.Model):
         self._move_to("available", ("reserved",))
 
     def action_turnaround_complete(self):
-        """Vacant → Available: the unit is re-lettable again."""
+        """Vacant → Available: the unit is re-lettable again.
+
+        BR-108: not while a move-out on it is still open. Settlement, keys and
+        the DEWA clearance belong to the tenant who left, and a unit marketed
+        before they are done is one whose next tenant can inherit the last
+        one's utility account or find the keys still out."""
+        open_cases = self.env["c2p.lease.moveout"].search(
+            [("unit_id", "in", self.ids), ("state", "not in", ("done", "cancelled"))]
+        )
+        if open_cases:
+            raise UserError(
+                self.env._(
+                    "%(case)s is still open, so the unit cannot be re-let yet. Close the move-out first.",
+                    case=open_cases[0].display_name,
+                )
+            )
         self._move_to("available", ("vacant",))
 
     def action_block(self):

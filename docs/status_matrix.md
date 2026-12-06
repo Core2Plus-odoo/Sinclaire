@@ -344,6 +344,39 @@ rather than only in the actions, since `state` is a writable field.
 
 ---
 
+## 8. Move-out — `c2p.lease.moveout`
+
+BRD §5.7 (BR-108), with §5.1.4.2 (BR-096) and §5.6 (BR-107). The sequence
+reconciles Sinclair's onboarding swimlane (stage 5) and accounts workflow (§8):
+one approval at each money decision. Approvers are *(proposed)* pending OD-06.
+
+| From | To | Role | Trigger / condition | Reversal |
+| --- | --- | --- | --- | --- |
+| — | Requested | Property Administrator | Tenant's request logged against a running tenancy; the lease and unit go Under Notice | Cancelled, notice withdrawn |
+| Requested | Dues Calculated | Accountant | Outstanding rent read from posted invoices dated on or before the move-out date; any penalty carries its reason | recalculated in place |
+| Dues Calculated | Inspection Approved | Leasing Manager *(proposed)* | Not whoever calculated the dues | Cancelled |
+| Inspection Approved | Inspected | Maintenance Supervisor | Charges carry the inspection notes that justify them | Cancelled |
+| Inspected | Settlement Proposed | Accountant | Deposit less dues, penalty and charges, snapshotted | recalculated in place |
+| Settlement Proposed | Settlement Approved | Management *(proposed)* | Not whoever proposed it (§8.4: no self-approved refunds) | none: figures frozen |
+| Settlement Approved | Done | Property Administrator / Accountant | Keys, DEWA clearance, accounting posted, refund settled, acknowledgement; no cheque still held for after the move-out date | none |
+
+**Blocked by rule**
+
+- One open move-out per lease.
+- A case is created as a request; no other starting state.
+- Approval states are checked for the approver on every write, whatever the
+  context; every other move needs the transition methods.
+- Settlement figures cannot change once approved.
+- Closing terminates the tenancy if the tenant left before its end date and
+  expires it otherwise, and vacates the unit. **Vacant → Available is refused
+  while any move-out on the unit is open.**
+- A withdrawn notice (Under Notice → Active) is not an activation, so BR-075's
+  cheque gate does not apply to it.
+
+**Current implementation: built** (`19.0.1.20.0`). Credit notes and the refund
+payment are confirmed by Accounts, not generated, until OD-05 settles payment
+methods.
+
 ## Summary of gaps
 
 | Model | BRD states | Built | Missing |

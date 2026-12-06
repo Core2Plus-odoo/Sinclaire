@@ -162,7 +162,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-093 | 5.1.4.2 | Each item captures expected and observed quantity, Present/Not Present/Not Applicable, move-in and move-out condition with remarks and photos, minor/major damage, tenant responsibility, action, estimated and approved charge, linked maintenance or accounting record | Must | Cus | `c2p.handover.item` | Item model | S3 | — |
 | BR-094 | 5.1.4.2 | Condition scale **New / Good / Fair / Damaged / Missing / Not Applicable**; free-text Yes/No insufficient | Must | Cus | handover item | Selection | S3 | — |
 | BR-095 | 5.1.4.2 | Move-out compares against the **immutable signed move-in baseline**; a changed baseline requires a documented correction workflow and both-party acknowledgement | Must | Cus | handover | Baseline lock | S3 | — |
-| BR-096 | 5.1.4.2 | Charges from an approved rate, quotation or assessed amount, **approved before deposit deduction or invoice**; minor/major labels do not determine legal liability | Must | Cus | handover | Approval gate | S3 | — |
+| BR-096 | 5.1.4.2 | Charges from an approved rate, quotation or assessed amount, **approved before deposit deduction or invoice**; minor/major labels do not determine legal liability | Must | Cus | `c2p.lease.moveout` | Maintenance charges enter the deposit settlement only through Management's approval, never self-approved (`19.0.1.20.0`). Still to come: the approved rate or quotation behind each charge, and item-level charges from the handover inspection (BR-093) | S3 | Partial |
 | BR-097 | 5.1.4.3 | Keys, cards, remotes, locks and devices tracked by type, identifier, quantity, issue/return condition, dates and custodian; completion needs both signatures or a documented refusal/absence process | Must | Cus | handover | Custody tracking | S3 | — |
 | BR-098 | 5.3 | Tenancy monitoring: payment and cheque performance, arrears, promises, bounces, complaints, disturbances, unauthorised subletting, unusual utility use, missing deposits or documents, maintenance history, breaches, warnings, legal cases, resolutions — each with date, category, seriousness, evidence, owner, action, deadline, result and renewal impact | Must | Cus | `c2p.tenancy.event` | Register built (BR-099 limits it to recording); arrears ageing still outstanding | S3 | Partial |
 | BR-099 | 5.3 | Warnings, breach notices, non-renewals and terminations follow approved workflow with approved reason, evidence, correct notice method and legal review; **the system must not make legal decisions on its own** | Must | Cus | notice workflow | Human-gated | S3 | — |
@@ -173,8 +173,8 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-104 | 5.5 | Company-initiated non-renewal records the full fact set and approval; **final permissible occupancy date calculated but requiring human/legal confirmation before issue** | Must | Cus | notice workflow | Calculated, not issued | S3 | — |
 | BR-105 | 5.5 | Non-renewal template uses neutral factual wording, **no unverified allegations, no automatic threat of legal action** | Must | Cfg | template | Approved wording (OD-08) | S3 | — |
 | BR-106 | 5.6 | Early termination as a **separate workflow** distinguishing immediate notice, notice subject to cure, mutually agreed surrender, tenant-requested exit and termination at next renewal | Must | Cus | termination workflow | Separate model | S3 | — |
-| BR-107 | 5.6 | Balances in a notice calculated from **posted and reconciled records as of a stated date**, authorised adjustment only | Must | Cus | termination | Posted-only source | S3 | — |
-| BR-108 | 5.7 | Move-out checklist covering inspection, utility clearance, keys, dues, cheque handling, damage, deposit, final invoice, acknowledgement, filing, condition, cleaning block and next available date; **unit returns to Available only when all checks are complete** | Must | Cus | handover + unit | Closure gate | S3 | — |
+| BR-107 | 5.6 | Balances in a notice calculated from **posted and reconciled records as of a stated date**, authorised adjustment only | Must | Cus | `c2p.lease.moveout` | Move-out dues read from posted invoices dated on or before the move-out date, never typed (`19.0.1.20.0`). Still to come: the same source for notices and terminations (BR-099, BR-106) | S3 | Partial |
+| BR-108 | 5.7 | Move-out checklist covering inspection, utility clearance, keys, dues, cheque handling, damage, deposit, final invoice, acknowledgement, filing, condition, cleaning block and next available date; **unit returns to Available only when all checks are complete** | Must | Cus | `c2p.lease.moveout` | Move-out case: request, dues, inspection approval, inspection, settlement, settlement approval, close. Closing needs keys, DEWA clearance, posted accounting, refund and acknowledgement, and no cheque still held for after the move-out date; the unit cannot be turned round while a case is open (`19.0.1.20.0`). Still to come: automatic credit notes and refund payment (OD-05), cleaning block and filing | S3 | Partial |
 
 ---
 
@@ -283,8 +283,8 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | Status | Count |
 | --- | --- |
 | Built | 16 |
-| Partial | 32 |
-| Not started | 138 |
+| Partial | 35 |
+| Not started | 135 |
 
 186 requirements, BR-001 to BR-186 with no gaps or duplicates, of which **3
 carry the BRD's own IDs** (BR-001 to BR-003). Counts are generated from the
