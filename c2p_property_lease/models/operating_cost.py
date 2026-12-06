@@ -146,12 +146,12 @@ class OperatingCostMixin(models.AbstractModel):
     company_id = fields.Many2one("res.company", default=lambda self: self.env.company)
     currency_id = fields.Many2one(related="company_id.currency_id")
 
-    operating_cost_ids = fields.One2many(
-        "c2p.operating.cost.line",
-        compute="_compute_operating_cost_ids",
-        inverse="_inverse_operating_cost_ids",
-        string="Operating Costs",
-    )
+    # `operating_cost_ids` is declared by each concrete model as a real
+    # One2many on its own inverse column, not here as a computed one.
+    # `@api.depends` cannot traverse a non-stored compute - "Cannot convert
+    # c2p.building.operating_cost_ids to SQL because it is not stored" - which
+    # is the same family as CLAUDE.md's warning that a non-stored compute
+    # cannot appear in a search domain. CI said so on install.
     annual_operating_cost = fields.Monetary(
         compute="_compute_annual_operating_cost",
         store=True,
@@ -165,20 +165,6 @@ class OperatingCostMixin(models.AbstractModel):
         "costing workbook uses 20% throughout; whether it varies by building "
         "is an open question, so it is a field.",
     )
-
-    def _cost_line_field(self):
-        return self.COST_LINE_FIELD
-
-    def _compute_operating_cost_ids(self):
-        Line = self.env["c2p.operating.cost.line"]
-        field = self._cost_line_field()
-        for rec in self:
-            rec.operating_cost_ids = Line.search([(field, "=", rec.id)]) if rec.id else Line
-
-    def _inverse_operating_cost_ids(self):
-        field = self._cost_line_field()
-        for rec in self:
-            rec.operating_cost_ids.write({field: rec.id})
 
     @api.depends("operating_cost_ids.annual_amount")
     def _compute_annual_operating_cost(self):

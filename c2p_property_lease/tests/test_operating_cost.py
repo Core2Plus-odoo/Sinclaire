@@ -151,21 +151,46 @@ class TestTheCostBase(TransactionCase):
         building.invalidate_recordset()
         return building
 
-    def test_operating_cost_raises_breakeven_on_the_building(self):
-        """The regression. 400,000 of landlord rent against 1,000,000 of
-        potential rent is 40% without the cost base and 50% with it."""
-        building = self._let_building()
+    def _active_head_lease(self, building, amount=400_000.0):
+        """An **activated** head lease.
+
+        `c2p.building._compute_head_lease` only looks at leases in state
+        active, so a draft one leaves the building reporting zero - which is
+        what CI caught when the first version of these tests asserted 40%
+        against a draft. BR-027 refuses activation until the agreement is
+        evidenced, so the fixture carries what a signed agreement would, the
+        same way `test_head_lease.py` does.
+        """
+        bank = self.env["res.partner.bank"].search([("partner_id", "=", self.landlord.id)], limit=1) or self.env[
+            "res.partner.bank"
+        ].create({"acc_number": "AE070331000000000222", "partner_id": self.landlord.id})
         today = fields.Date.context_today(self.env.user)
-        self.env["c2p.head.lease"].create(
+        lease = self.env["c2p.head.lease"].create(
             {
                 "building_id": building.id,
                 "landlord_id": self.landlord.id,
                 "date_start": today,
                 "date_end": today + timedelta(days=364),
-                "annual_amount": 400_000.0,
+                "annual_amount": amount,
+                "cheque_count": "4",
+                "agreement_ref": f"HLA-OC-{self._seq:03d}",
+                "date_signed": today - timedelta(days=10),
+                "landlord_bank_id": bank.id,
+                "insurance_expiry": today + timedelta(days=500),
+                "sublease_permitted": True,
+                "contracting_party": "manager",
+                "collection_party": "manager",
             }
         )
+        lease.action_activate()
         building.invalidate_recordset()
+        return lease
+
+    def test_operating_cost_raises_breakeven_on_the_building(self):
+        """The regression. 400,000 of landlord rent against 1,000,000 of
+        potential rent is 40% without the cost base and 50% with it."""
+        building = self._let_building()
+        self._active_head_lease(building)
         before = building.breakeven_occupancy
         self.assertAlmostEqual(before, 40.0, places=2)
 
@@ -178,17 +203,7 @@ class TestTheCostBase(TransactionCase):
         Checked separately because a fix that touched break-even and left
         coverage alone would pass the test above and still mislead."""
         building = self._let_building()
-        today = fields.Date.context_today(self.env.user)
-        self.env["c2p.head.lease"].create(
-            {
-                "building_id": building.id,
-                "landlord_id": self.landlord.id,
-                "date_start": today,
-                "date_end": today + timedelta(days=364),
-                "annual_amount": 400_000.0,
-            }
-        )
-        building.invalidate_recordset()
+        self._active_head_lease(building)
         before = building.coverage_ratio
         self._cost_base(building, "building_id")
         self.assertLess(building.coverage_ratio, before)
@@ -197,16 +212,7 @@ class TestTheCostBase(TransactionCase):
         """The head lease carries its own copy of the figures, so it needs its
         own assertion — this is one of the three places the formula lived."""
         building = self._let_building()
-        today = fields.Date.context_today(self.env.user)
-        lease = self.env["c2p.head.lease"].create(
-            {
-                "building_id": building.id,
-                "landlord_id": self.landlord.id,
-                "date_start": today,
-                "date_end": today + timedelta(days=364),
-                "annual_amount": 400_000.0,
-            }
-        )
+        lease = self._active_head_lease(building)
         self.assertAlmostEqual(lease.breakeven_occupancy, 40.0, places=2)
         self._cost_base(building, "building_id")
         lease.invalidate_recordset()
@@ -216,16 +222,7 @@ class TestTheCostBase(TransactionCase):
         """They each hold their own stored field. One formula, so the numbers
         must match; three copies is how they stopped matching before."""
         building = self._let_building()
-        today = fields.Date.context_today(self.env.user)
-        lease = self.env["c2p.head.lease"].create(
-            {
-                "building_id": building.id,
-                "landlord_id": self.landlord.id,
-                "date_start": today,
-                "date_end": today + timedelta(days=364),
-                "annual_amount": 400_000.0,
-            }
-        )
+        lease = self._active_head_lease(building)
         self._cost_base(building, "building_id")
         lease.invalidate_recordset()
         self.assertAlmostEqual(building.breakeven_occupancy, lease.breakeven_occupancy, places=6)

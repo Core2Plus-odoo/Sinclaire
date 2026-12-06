@@ -50,6 +50,16 @@
         <field name="domain_force">[('company_id','in',company_ids)]</field>
     </record>
 
+    <!-- BR-122. c2p.operating.cost.line carries company_id, and
+         test_every_company_scoped_model_has_a_record_rule refuses any model
+         that does without a rule: its records would otherwise be readable
+         across every company in the group. That test caught this one. -->
+    <record id="rule_operating_cost_company" model="ir.rule">
+        <field name="name">Operating cost: multi-company</field>
+        <field name="model_id" ref="model_c2p_operating_cost_line"/>
+        <field name="domain_force">[('company_id','in',company_ids)]</field>
+    </record>
+
     <record id="rule_unit_company" model="ir.rule">
         <field name="name">Unit: multi-company</field>
         <field name="model_id" ref="model_c2p_unit"/>

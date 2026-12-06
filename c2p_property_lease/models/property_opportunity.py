@@ -71,6 +71,8 @@ class C2pPropertyOpportunity(models.Model):
 
     # BR-122. Which column on c2p.operating.cost.line points back here.
     COST_LINE_FIELD = "opportunity_id"
+
+    operating_cost_ids = fields.One2many("c2p.operating.cost.line", "opportunity_id", string="Operating Costs")
     _order = "create_date desc, id desc"
 
     name = fields.Char(required=True, tracking=True, help="How the building is referred to while under offer.")

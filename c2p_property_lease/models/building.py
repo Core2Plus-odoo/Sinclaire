@@ -34,6 +34,8 @@ class C2pBuilding(models.Model):
 
     # BR-122. Which column on c2p.operating.cost.line points back here.
     COST_LINE_FIELD = "building_id"
+
+    operating_cost_ids = fields.One2many("c2p.operating.cost.line", "building_id", string="Operating Costs")
     _order = "name"
     _check_company_auto = True
 
