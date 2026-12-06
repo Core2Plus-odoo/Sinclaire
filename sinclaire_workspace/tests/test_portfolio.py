@@ -186,6 +186,16 @@ class TestAlertRanking(PortfolioCase):
         self.assertEqual(b.portfolio_tone, "warn")
         self.assertIn("declared", b.portfolio_alert)
 
+    def test_a_wrong_split_is_named_when_the_total_balances(self):
+        """BR-016. "3 units on record against 3 declared" would read as a
+        contradiction; the alert has to say which category is off."""
+        b = self._building("PAS", "owner_management", declared_residential_units=1, declared_commercial_units=1)
+        self._unit(b, "PAS-101")
+        self._unit(b, "PAS-102")
+        b.invalidate_recordset()
+        self.assertEqual(b.portfolio_tone, "warn")
+        self.assertIn("Residential 2 of 1", b.portfolio_alert)
+
     def test_vacancy_is_reported_when_nothing_worse_is_wrong(self):
         b = self._building("PAV", "owner_management", declared_residential_units=4)
         units = [self._unit(b, f"PAV-10{i}") for i in range(1, 5)]

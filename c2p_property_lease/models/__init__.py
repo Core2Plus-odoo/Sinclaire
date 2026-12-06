@@ -6,6 +6,7 @@ from . import cheque_hold_request
 from . import head_lease
 from . import lease
 from . import lease_cheque_exception
+from . import lease_moveout
 from . import sample_portfolio
 from . import tenancy_event
 from . import unit

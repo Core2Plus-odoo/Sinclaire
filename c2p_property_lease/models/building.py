@@ -2,6 +2,7 @@ from odoo import api
 from odoo import fields
 from odoo import models
 
+from .unit import COMMERCIAL_UNIT_TYPES
 from .unit import EMPTY_STATES
 
 # BR-019 / BRD §4.1.2. The three models the business runs, and the single field
@@ -118,7 +119,18 @@ class C2pBuilding(models.Model):
         string="Variance",
         help="Units on record less units declared. Zero means the building reconciles.",
     )
-    units_reconciled = fields.Boolean(compute="_compute_unit_stats", store=True)
+    # The total alone is not a reconciliation: 20 residential and 4 commercial
+    # declared, against 24 flats on record, balances on the total and is wrong
+    # in a way that changes the VAT (BRD §6.4) and the rent each unit can earn.
+    residential_unit_count = fields.Integer(compute="_compute_unit_stats", store=True)
+    commercial_unit_count = fields.Integer(compute="_compute_unit_stats", store=True)
+    residential_variance = fields.Integer(compute="_compute_unit_stats", store=True)
+    commercial_variance = fields.Integer(compute="_compute_unit_stats", store=True)
+    units_reconciled = fields.Boolean(
+        compute="_compute_unit_stats",
+        store=True,
+        help="Residential and commercial units on record each match the declared counts.",
+    )
 
     unit_ids = fields.One2many("c2p.unit", "building_id", string="Units")
     unit_count = fields.Integer(compute="_compute_unit_stats", store=True)
@@ -189,7 +201,10 @@ class C2pBuilding(models.Model):
         "unit_ids.state",
         "unit_ids.current_lease_id.annual_rent",
         "unit_ids.market_rent",
+        "unit_ids.unit_type",
         "declared_unit_count",
+        "declared_residential_units",
+        "declared_commercial_units",
         "operating_model",
     )
     def _compute_unit_stats(self):
@@ -200,7 +215,13 @@ class C2pBuilding(models.Model):
             # nothing to reconcile against. Reporting it as balanced would
             # hide exactly the buildings nobody has filled in yet.
             rec.unit_variance = rec.unit_count - rec.declared_unit_count
-            rec.units_reconciled = bool(rec.declared_unit_count) and rec.unit_variance == 0
+            rec.commercial_unit_count = len(units.filtered(lambda u: u.unit_type in COMMERCIAL_UNIT_TYPES))
+            rec.residential_unit_count = rec.unit_count - rec.commercial_unit_count
+            rec.residential_variance = rec.residential_unit_count - rec.declared_residential_units
+            rec.commercial_variance = rec.commercial_unit_count - rec.declared_commercial_units
+            rec.units_reconciled = (
+                bool(rec.declared_unit_count) and not rec.residential_variance and not rec.commercial_variance
+            )
             rec.occupied_count = len(units.filtered(lambda u: u.state == "occupied"))
             rec.vacant_count = len(units.filtered(lambda u: u.state in EMPTY_STATES))
             rec.occupancy_rate = (rec.occupied_count / rec.unit_count * 100.0) if rec.unit_count else 0.0

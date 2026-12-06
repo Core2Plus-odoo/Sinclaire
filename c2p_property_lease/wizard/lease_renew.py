@@ -84,8 +84,10 @@ class LeaseRenew(models.TransientModel):
         # running until it does - closing it on the strength of a draft renewal
         # would leave the unit occupied by a tenancy the system calls finished.
         if new.cheques_complete:
+            # Activation closes `old` as Renewed: it is the successor taking
+            # over, and doing it there covers the later, manual activation of
+            # a renewal drafted below as well as this one.
             new.action_activate()
-            old._set_state("renewed")
         else:
             new.message_post(
                 body=self.env._(

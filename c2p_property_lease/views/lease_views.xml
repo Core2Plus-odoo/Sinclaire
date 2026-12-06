@@ -60,6 +60,8 @@
                             invisible="state not in ('active','notice','expired')"/>
                     <button name="action_give_notice" type="object" string="Give Notice"
                             invisible="state != 'active'"/>
+                    <button name="action_request_moveout" type="object" string="Request Move-Out"
+                            invisible="state not in ('active','notice')"/>
                     <button name="action_terminate" type="object" string="Terminate"
                             invisible="state not in ('active','notice')"
                             groups="c2p_property_lease.group_property_manager"/>
@@ -70,6 +72,11 @@
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_pdcs" type="object" class="oe_stat_button" icon="fa-money">
                             <field name="pdc_count" widget="statinfo" string="Cheques"/>
+                        </button>
+                        <button name="action_view_moveouts" type="object"
+                                class="oe_stat_button" icon="fa-sign-out"
+                                invisible="not moveout_count">
+                            <field name="moveout_count" widget="statinfo" string="Move-Outs"/>
                         </button>
                         <button name="action_view_cheque_exceptions" type="object"
                                 class="oe_stat_button" icon="fa-exclamation-triangle"
