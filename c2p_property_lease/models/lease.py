@@ -6,6 +6,7 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .unit import COMMERCIAL_UNIT_TYPES
 from .unit import EARNING_STATES
 
 CHEQUE_PLAN = {1: 12, 2: 6, 3: 4, 4: 3, 6: 2, 12: 1}  # cheques -> months per instalment
@@ -289,7 +290,7 @@ class C2pLease(models.Model):
     @api.depends("unit_id.unit_type")
     def _compute_is_commercial(self):
         for rec in self:
-            rec.is_commercial = rec.unit_id.unit_type in ("shop", "office")
+            rec.is_commercial = rec.unit_id.unit_type in COMMERCIAL_UNIT_TYPES
 
     @api.depends("payment_ids.state", "payment_ids.amount")
     def _compute_pdc(self):

@@ -93,6 +93,24 @@
                     </group>
                     <notebook>
                         <page string="Units" name="units">
+                            <!-- BR-016: declared against on record, by category.
+                                 The declared counts had no place on any form,
+                                 so the reconciliation could not be filled in. -->
+                            <group string="Unit reconciliation" name="unit_reconciliation">
+                                <group>
+                                    <field name="declared_residential_units" string="Residential declared"/>
+                                    <field name="residential_unit_count" string="Residential on record"/>
+                                    <field name="residential_variance" string="Residential variance"
+                                           decoration-danger="residential_variance != 0"/>
+                                </group>
+                                <group>
+                                    <field name="declared_commercial_units" string="Commercial declared"/>
+                                    <field name="commercial_unit_count" string="Commercial on record"/>
+                                    <field name="commercial_variance" string="Commercial variance"
+                                           decoration-danger="commercial_variance != 0"/>
+                                    <field name="units_reconciled"/>
+                                </group>
+                            </group>
                             <field name="unit_ids">
                                 <list editable="bottom">
                                     <field name="name"/>

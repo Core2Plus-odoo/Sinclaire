@@ -565,6 +565,81 @@ class TestLease(TransactionCase):
         )
         self.assertEqual(building.declared_unit_count, 11)
 
+    def _declared_building(self, code, residential, commercial):
+        return self.env["c2p.building"].create(
+            {
+                "name": f"{code} Tower",
+                "code": code,
+                "owner_id": self.landlord.id,
+                "declared_residential_units": residential,
+                "declared_commercial_units": commercial,
+            }
+        )
+
+    def test_a_balanced_total_with_the_wrong_split_does_not_reconcile(self):
+        """BR-016. The defect: only the total was compared, so 2 residential
+        and 1 commercial declared, against 3 flats on record, reconciled - and
+        the missing shop is a missing VAT-able rent (BRD §6.4). Fails against
+        the total-only reconciliation before 19.0.1.19.0."""
+        building = self._declared_building("SPL", 2, 1)
+        for n in ("1", "2", "3"):
+            self.env["c2p.unit"].create({"name": f"SPL-{n}", "building_id": building.id, "unit_type": "1br"})
+        building.invalidate_recordset()
+        self.assertEqual(building.unit_variance, 0)
+        self.assertEqual(building.residential_variance, 1)
+        self.assertEqual(building.commercial_variance, -1)
+        self.assertFalse(building.units_reconciled)
+
+    def test_a_mixed_building_reconciles_when_each_category_agrees(self):
+        building = self._declared_building("MXR", 2, 1)
+        self.env["c2p.unit"].create({"name": "MXR-1", "building_id": building.id, "unit_type": "studio"})
+        self.env["c2p.unit"].create({"name": "MXR-2", "building_id": building.id, "unit_type": "2br"})
+        self.env["c2p.unit"].create({"name": "MXR-G1", "building_id": building.id, "unit_type": "shop"})
+        building.invalidate_recordset()
+        self.assertEqual(building.residential_unit_count, 2)
+        self.assertEqual(building.commercial_unit_count, 1)
+        self.assertTrue(building.units_reconciled)
+
+    def test_commercial_unit_types_are_real_unit_types(self):
+        """One definition of "commercial", read by the reconciliation, the
+        lease's VAT treatment and the sample portfolio. A type renamed in
+        UNIT_TYPES and not here would make every such unit residential."""
+        from odoo.addons.c2p_property_lease.models.unit import COMMERCIAL_UNIT_TYPES
+        from odoo.addons.c2p_property_lease.models.unit import UNIT_TYPES
+
+        self.assertTrue(set(COMMERCIAL_UNIT_TYPES))
+        self.assertLessEqual(set(COMMERCIAL_UNIT_TYPES), {t for t, _ in UNIT_TYPES})
+
+    def test_a_lease_is_commercial_exactly_when_its_unit_type_is(self):
+        from odoo.addons.c2p_property_lease.models.unit import COMMERCIAL_UNIT_TYPES
+        from odoo.addons.c2p_property_lease.models.unit import UNIT_TYPES
+
+        for unit_type, _label in UNIT_TYPES:
+            unit = self._lettable_unit(f"VAT-{unit_type}", unit_type=unit_type)
+            lease = self._lease(unit_id=unit.id)
+            self.assertEqual(lease.is_commercial, unit_type in COMMERCIAL_UNIT_TYPES, unit_type)
+
+    def test_unit_numbers_are_unique_whatever_their_capitals(self):
+        """BR-016. UNIQUE (building_id, name) compares bytes, so "a101" sat
+        beside "A101" - the shape a hand-kept workbook import produces."""
+        self.env["c2p.unit"].create({"name": "A101", "building_id": self.building.id})
+        with self.assertRaises(ValidationError):
+            self.env["c2p.unit"].create({"name": "a101", "building_id": self.building.id})
+
+    def test_unit_numbers_are_stored_without_surrounding_spaces(self):
+        """So "A102 " is the same unit as "A102", and the database constraint
+        catches the duplicate."""
+        unit = self.env["c2p.unit"].create({"name": "  A102 ", "building_id": self.building.id})
+        self.assertEqual(unit.name, "A102")
+        unit.write({"name": " A103"})
+        self.assertEqual(unit.name, "A103")
+
+    def test_the_same_unit_number_is_fine_in_another_building(self):
+        other = self._declared_building("OTH", 1, 0)
+        self.env["c2p.unit"].create({"name": "A104", "building_id": self.building.id})
+        unit = self.env["c2p.unit"].create({"name": "a104", "building_id": other.id})
+        self.assertEqual(unit.name, "a104")
+
 
 @tagged("post_install", "-at_install")
 class TestChequeSchedules(TransactionCase):

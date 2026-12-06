@@ -2,6 +2,7 @@ from odoo import api
 from odoo import fields
 from odoo import models
 from odoo.exceptions import UserError
+from odoo.exceptions import ValidationError
 
 # BRD §3.2: Draft → Available → Under Marketing → Viewing/On Hold → Reserved →
 # Contracted → Occupied → Under Notice → Vacant → Under Maintenance/Blocked.
@@ -42,6 +43,13 @@ UNIT_TYPES = [
     ("shop", "Retail Shop"),
     ("office", "Office"),
 ]
+
+# BRD §4.1 declares a building's units as residential and commercial, and
+# §6.4 taxes the two differently. One answer to "is this unit commercial?",
+# read by the building reconciliation (BR-016), the lease's VAT treatment and
+# the sample portfolio. It used to be the literal ("shop", "office") typed in
+# each of them; a test asserts it names only real unit types.
+COMMERCIAL_UNIT_TYPES = ("shop", "office")
 
 # BR-018: a unit is released for letting only once the data a lease depends on
 # is actually present. Each entry is (field, label, test). The test is given a
@@ -140,6 +148,38 @@ class C2pUnit(models.Model):
         "Unit numbers must be unique per building.",
     )
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get("name"):
+                vals["name"] = vals["name"].strip()
+        return super().create(vals_list)
+
+    @api.constrains("name", "building_id")
+    def _check_unit_number_unique_as_written(self):
+        """BR-016: duplicate unit numbers are blocked - including the ones the
+        database constraint cannot see.
+
+        UNIQUE (building_id, name) compares bytes, so "A101" and "a101" are two
+        units to it, and an import from a hand-kept workbook produces exactly
+        that. Leading and trailing spaces are stripped on the way in, which
+        covers the other half.
+        """
+        for rec in self.filtered("name"):
+            key = rec.name.strip().casefold()
+            twins = rec.building_id.unit_ids.filtered(
+                lambda u, rec=rec, key=key: u != rec and (u.name or "").strip().casefold() == key
+            )
+            if twins:
+                raise ValidationError(
+                    self.env._(
+                        "%(building)s already has unit %(other)s. Unit numbers must be unique per "
+                        "building, whatever their capitals or spacing.",
+                        building=rec.building_id.display_name,
+                        other=twins[0].name,
+                    )
+                )
+
     @api.depends(
         "unit_type",
         "floor",
@@ -180,6 +220,8 @@ class C2pUnit(models.Model):
         move does not make them a manager. `env.su` covers the loader, as in
         `action_release`.
         """
+        if vals.get("name"):
+            vals = dict(vals, name=vals["name"].strip())
         if "state" in vals:
             for rec in self:
                 if rec.state == vals["state"]:
