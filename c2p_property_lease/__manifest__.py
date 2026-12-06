@@ -1,6 +1,6 @@
 {
     "name": "C2P Property & Lease Management",
-    "version": "19.0.1.22.0",
+    "version": "19.0.1.23.0",
     "category": "Services/Real Estate",
     "summary": "Underwritten buildings, tenancy leases, tenant and landlord "
     "cheque registers, and deal margin for UAE property management",
@@ -34,6 +34,7 @@
         "views/lease_views.xml",
         "views/lease_cheque_exception_views.xml",
         "views/cheque_hold_request_views.xml",
+        "views/cheque_undertaking_views.xml",
         "views/lease_moveout_views.xml",
         # Before the event views: their header buttons reference this
         # action by xmlid, and %(xmlid)d is resolved as the view loads.

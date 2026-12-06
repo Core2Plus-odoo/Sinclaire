@@ -24,3 +24,5 @@ access_tenancy_event_manager,tenancy event manager,model_c2p_tenancy_event,group
 access_tenancy_event_move,tenancy event move wizard,model_c2p_tenancy_event_move,group_property_user,1,1,1,1
 access_cheque_hold_user,cheque hold request user,model_c2p_cheque_hold_request,group_property_user,1,1,1,0
 access_cheque_hold_manager,cheque hold request manager,model_c2p_cheque_hold_request,group_property_manager,1,1,1,1
+access_cheque_undertaking_user,cheque undertaking user,model_c2p_cheque_undertaking,group_property_user,1,1,1,0
+access_cheque_undertaking_manager,cheque undertaking manager,model_c2p_cheque_undertaking,group_property_manager,1,1,1,1
