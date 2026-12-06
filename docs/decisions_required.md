@@ -281,6 +281,24 @@ the volumes or the date.
 
 For the implementation and support agreement.
 
+### N3. BR-018: who releases a unit — the two specs disagree
+
+`docs/status_matrix.md` §1 gives **Draft → Available** to the **Property
+Administrator**. `docs/requirement_response_matrix.md` BR-018 says in its
+Approach column that *"release is a Leasing Manager action"*, and the code
+follows the matrix: `c2p.unit._check_release` requires
+`group_property_manager`.
+
+Both documents are ours, so this is not a BRD conflict to be escalated — it is
+a drift between two of our own specs, and CLAUDE.md says to flag rather than
+resolve it silently. The code has not been changed: moving the gate to
+Property Administrator would *widen* who can put a unit on the market, and
+that is a control change, not a tidy-up.
+
+Resolving it needs one line from the client, and it belongs with OD-06 since
+it is a role-to-permission question. Whichever way it goes, the losing
+document is corrected in the same change.
+
 ### OD-11. Cheque holds: who approves one — Open, and blocking BR-187
 
 A hold defers money the business has already contracted for, so it is a credit

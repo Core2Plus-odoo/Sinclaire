@@ -99,6 +99,108 @@
     </record>
 
     <!--
+      BR-007 names twenty roles; docs/status_matrix.md depends on ten of them
+      by name across its transition tables, and until now the module defined
+      two groups. Every approver check in the codebase therefore resolved to
+      group_property_manager - seventy-seven references - because it was the
+      only manager group that existed, and each one carries a comment saying
+      the real role was unknown.
+
+      These are the roles the status matrix actually names. They are added
+      rather than substituted: group_property_user and group_property_manager
+      keep their meanings and their xmlids, so every existing access row and
+      every `groups=` attribute keeps working, and the specific roles imply
+      them. group_property_manager IS the Leasing Manager role, which is what
+      its label has always said.
+
+      What is NOT decided here: OD-06 still owes the approval matrix - the
+      limits, the values, who signs off what amount. Naming a role is not the
+      same as setting its authority, and the limits are not invented here.
+    -->
+    <record id="group_leasing_agent" model="res.groups">
+        <field name="name">Leasing Agent</field>
+        <field name="sequence">11</field>
+        <field name="privilege_id" ref="res_groups_privilege_property"/>
+        <field name="implied_ids" eval="[(4, ref('group_property_user'))]"/>
+        <field name="comment">Markets units, books viewings, drafts tenancies (status matrix §1, §2).</field>
+    </record>
+
+    <record id="group_property_administrator" model="res.groups">
+        <field name="name">Property Administrator</field>
+        <field name="sequence">12</field>
+        <field name="privilege_id" ref="res_groups_privilege_property"/>
+        <field name="implied_ids" eval="[(4, ref('group_property_user'))]"/>
+        <field name="comment">Creates units, runs move-in and move-out, turnaround (status matrix §1).</field>
+    </record>
+
+    <record id="group_reservations_officer" model="res.groups">
+        <field name="name">Reservations Officer</field>
+        <field name="sequence">13</field>
+        <field name="privilege_id" ref="res_groups_privilege_property"/>
+        <field name="implied_ids" eval="[(4, ref('group_property_user'))]"/>
+        <!-- Drives three unit transitions and is held by nobody on the
+             published team list. Named here so the gap is visible in the
+             system rather than only in a document. -->
+        <field name="comment">Approves reservations and releases them (status matrix §1).</field>
+    </record>
+
+    <record id="group_facilities_manager" model="res.groups">
+        <field name="name">Facilities Manager</field>
+        <field name="sequence">14</field>
+        <field name="privilege_id" ref="res_groups_privilege_property"/>
+        <field name="implied_ids" eval="[(4, ref('group_property_user'))]"/>
+        <!-- The only role permitted to withdraw a unit from availability and
+             return it. Also currently unheld. -->
+        <field name="comment">Blocks and unblocks units for maintenance (status matrix §1).</field>
+    </record>
+
+    <record id="group_credit_controller" model="res.groups">
+        <field name="name">Credit Controller</field>
+        <field name="sequence">15</field>
+        <field name="privilege_id" ref="res_groups_privilege_property"/>
+        <field name="implied_ids" eval="[(4, ref('group_property_user'))]"/>
+        <field name="comment">Arrears, collections and recovery (status matrix §4).</field>
+    </record>
+
+    <record id="group_brokerage_manager" model="res.groups">
+        <field name="name">Sales / Brokerage Manager</field>
+        <field name="sequence">16</field>
+        <field name="privilege_id" ref="res_groups_privilege_property"/>
+        <field name="implied_ids" eval="[(4, ref('group_property_user'))]"/>
+        <field name="comment">Brokerage mandates, listings, offers and commission (status matrix §5).</field>
+    </record>
+
+    <record id="group_property_operations_manager" model="res.groups">
+        <field name="name">Property Manager</field>
+        <field name="sequence">21</field>
+        <field name="privilege_id" ref="res_groups_privilege_property"/>
+        <field name="implied_ids"
+               eval="[(4, ref('group_property_administrator')), (4, ref('group_facilities_manager'))]"/>
+        <field name="comment">Owns the building and its units end to end (status matrix §1, §6).</field>
+    </record>
+
+    <record id="group_leasing_director" model="res.groups">
+        <field name="name">Leasing Director</field>
+        <field name="sequence">22</field>
+        <field name="privilege_id" ref="res_groups_privilege_property"/>
+        <field name="implied_ids" eval="[(4, ref('group_property_manager'))]"/>
+        <field name="comment">BR-072: approves any departure from standard leasing terms.</field>
+    </record>
+
+    <record id="group_ceo" model="res.groups">
+        <field name="name">CEO / General Manager</field>
+        <field name="sequence">30</field>
+        <field name="privilege_id" ref="res_groups_privilege_property"/>
+        <!-- The BRD combines Business Owner and General Manager into one role.
+             Implies every manager role so a CEO never needs a second account,
+             and so a check written against a specific role still admits them. -->
+        <field name="implied_ids"
+               eval="[(4, ref('group_leasing_director')), (4, ref('group_property_operations_manager')),
+                      (4, ref('group_brokerage_manager')), (4, ref('group_credit_controller'))]"/>
+        <field name="comment">Final approver. BR-002, BR-025 and the cheque exception name this role.</field>
+    </record>
+
+    <!--
       BR-004 gives two legal entities. These two models carried `company_id`
       from the start and had no rule, so every head lease in the database was
       readable by any leasing user and every banking facility by a manager of
