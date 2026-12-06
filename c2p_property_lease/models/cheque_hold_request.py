@@ -17,7 +17,7 @@ asking for a later presentation date. They are unrelated, and this model is
 named `...hold.request` so that no screen or domain confuses the two.
 
 Who may approve, and what penalty applies, are **not** decided here. The BRD is
-silent on both, so OD-14 and OD-15 carry them; this builds the mechanism without
+silent on both, so OD-11 and OD-12 carry them; this builds the mechanism without
 inventing the values, as CLAUDE.md requires.
 """
 
@@ -106,13 +106,22 @@ class C2pChequeHoldRequest(models.Model):
 
     # BR-187 says "any penalty charged". The amount is recorded here; raising it
     # as a receivable is a charge under BR-110 and is not invented in this
-    # model — OD-15 owes the policy that decides whether one applies at all.
+    # model — OD-12 owes the policy that decides whether one applies at all.
     penalty_amount = fields.Monetary(
         default=0.0,
         currency_field="currency_id",
         help="Penalty agreed for the postponement, if any. Zero where none was charged.",
     )
     currency_id = fields.Many2one(related="payment_id.currency_id", store=True, readonly=True)
+
+    # BR-004 gives two legal entities, and this model shipped without the field
+    # at all. The registry guard in `test_security` only checks that a model
+    # *carrying* company_id has a rule scoping it, so a model with no field slid
+    # past the other side of it - which is what happened here. Taken from the
+    # payment rather than the lease, as the sibling models do, because
+    # `payment_id` is required and `lease_id` may be empty on a cheque that is
+    # not yet attached to a tenancy.
+    company_id = fields.Many2one(related="payment_id.company_id", store=True, index=True, readonly=True)
 
     days_postponed = fields.Integer(compute="_compute_days_postponed", store=True)
 
@@ -248,13 +257,13 @@ class C2pChequeHoldRequest(models.Model):
 
     # ----------------------------------------------------------- the decision
     def _check_approver(self):
-        """Who may decide a hold is OD-14; this holds the gate meanwhile.
+        """Who may decide a hold is OD-11; this holds the gate meanwhile.
 
         `group_property_manager` is the closest role the module defines, and
         `decided_by_id` records the actual person, so re-pointing this at the
         real role later loses no history.
 
-        The self-approval refusal does not wait on OD-14. A tenant's request for
+        The self-approval refusal does not wait on OD-11. A tenant's request for
         more time is a credit decision, and the person who raised it is not the
         person who should grant it — the same principle §8.4 states for cheque
         exceptions. This deliberately ignores STATE_MOVE_CONTEXT_KEY: a context
