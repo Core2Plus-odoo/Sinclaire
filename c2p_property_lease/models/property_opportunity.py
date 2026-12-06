@@ -37,6 +37,9 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .operating_cost import breakeven_occupancy
+from .operating_cost import suggested_annual_rent
+
 OPPORTUNITY_STATES = [
     ("sourced", "Sourced"),
     ("with_finance", "With Finance"),
@@ -64,7 +67,12 @@ MODULE = "c2p_property_lease"
 class C2pPropertyOpportunity(models.Model):
     _name = "c2p.property.opportunity"
     _description = "Property Acquisition Opportunity"
-    _inherit = ["mail.thread", "mail.activity.mixin"]
+    _inherit = ["mail.thread", "mail.activity.mixin", "c2p.operating.cost.mixin"]
+
+    # BR-122. Which column on c2p.operating.cost.line points back here.
+    COST_LINE_FIELD = "opportunity_id"
+
+    operating_cost_ids = fields.One2many("c2p.operating.cost.line", "opportunity_id", string="Operating Costs")
     _order = "create_date desc, id desc"
 
     name = fields.Char(required=True, tracking=True, help="How the building is referred to while under offer.")
@@ -111,20 +119,49 @@ class C2pPropertyOpportunity(models.Model):
     # The underwriting question, answered before the money is committed rather
     # than after. Same arithmetic the head lease uses, so a deal that looks
     # thin here looks thin there too.
+    annual_total_cost = fields.Monetary(
+        compute="_compute_breakeven",
+        store=True,
+        string="Total Annual Cost",
+        help="The landlord's rent plus the cost of running the building. "
+        "This, not the landlord's rent alone, is what the rent has to cover.",
+    )
     breakeven_occupancy = fields.Float(
         compute="_compute_breakeven",
         store=True,
         string="Break-Even Occupancy %",
-        help="Share of the indicative rent that must be let before the building covers what we pay the owner.",
+        help="Share of the indicative rent that must be let before the building covers its total cost.",
     )
     indicative_margin = fields.Monetary(compute="_compute_breakeven", store=True)
+    suggested_annual_rent = fields.Monetary(
+        compute="_compute_breakeven",
+        store=True,
+        help="Total cost plus the target margin — the rent the costing workbook "
+        "would ask for. A starting point for Senior Management's quotation, not the quotation.",
+    )
 
-    @api.depends("indicative_annual_rent", "proposed_annual_cost")
+    @api.depends(
+        "indicative_annual_rent",
+        "proposed_annual_cost",
+        "annual_operating_cost",
+        "target_margin_pct",
+    )
     def _compute_breakeven(self):
+        """BR-122, corrected.
+
+        This read `landlord cost / indicative rent`, which omitted every cost
+        of running the building and so reported a lower break-even than the
+        truth — on the screen Business Development uses to decide whether to
+        take a building. The client's costing workbook has never worked that
+        way, and BR-122 named operating costs explicitly.
+        """
         for rec in self:
-            rent, cost = rec.indicative_annual_rent or 0.0, rec.proposed_annual_cost or 0.0
-            rec.breakeven_occupancy = (cost / rent * 100.0) if rent else 0.0
-            rec.indicative_margin = rent - cost
+            rent = rec.indicative_annual_rent or 0.0
+            total = (rec.proposed_annual_cost or 0.0) + (rec.annual_operating_cost or 0.0)
+            rec.annual_total_cost = total
+            rec.breakeven_occupancy = breakeven_occupancy(total, rent)
+            rec.indicative_margin = rent - total
+            rec.suggested_annual_rent = suggested_annual_rent(total, rec.target_margin_pct)
 
     # ---------------------------------------------------------- Management
     approver_user_id = fields.Many2one("res.users", string="Approver", tracking=True)
