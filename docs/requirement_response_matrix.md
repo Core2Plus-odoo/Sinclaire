@@ -275,7 +275,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-184 | 8.7 | Multi-company data isolation, encryption, strong authentication, access review and audit export | Must | Cfg | security | Record rules + review | S2 | Partial |
 | BR-185 | 8.7 | Configurable numbering, currencies, date/time zone, language, notifications, approval thresholds and retention | Must | Cfg | — | Configuration | S2 | Partial |
 | BR-186 | 8.7 | Performance targets, backup, recovery, retention, availability, monitoring, incident support and environment strategy documented | Must | — | — | Decision gate (OD-10) | S2 | — |
-| BR-187 | AW 7.7 | **Tenant cheque-hold request**: new presentation date, reason, approver and any penalty recorded against the instrument; the cheque stays in the register and its original due date remains readable | Must | Cus | `c2p.cheque.hold.request` | Dated record against the cheque, not a status move, so `PDC_TRANSITIONS` is untouched; decision guarded on write, no self-approval; approver role OD-14, penalty policy OD-15 | S2 | Built |
+| BR-187 | AW 7.7 | **Tenant cheque-hold request**: new presentation date, reason, approver and any penalty recorded against the instrument; the cheque stays in the register and its original due date remains readable | Must | Cus | `c2p.cheque.hold.request` | Dated record against the cheque, not a status move, so `PDC_TRANSITIONS` is untouched; decision guarded on write, no self-approval; approver role OD-11, penalty policy OD-12 | S2 | Built |
 
 ---
 

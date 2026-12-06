@@ -173,6 +173,7 @@ class TestCompanyScope(TransactionCase):
         """
         Rule = self.env["ir.rule"]
         unscoped = []
+        fieldless = []
         for name in sorted(self.env.registry):
             if not name.startswith("c2p."):
                 continue
@@ -180,10 +181,22 @@ class TestCompanyScope(TransactionCase):
             if model._transient or model._abstract:
                 continue  # a wizard row belongs to its session, not a company
             if "company_id" not in model._fields:
+                # This `continue` used to be unconditional, and it was the other
+                # side of the same hole: a model with no company_id at all was
+                # not "scoped", it was simply not looked at. `c2p.cheque.hold.request`
+                # shipped through it on 2026-12-06. Every persistent model in
+                # this module carries the field, so there is no exception list
+                # to maintain - a new model either carries it or fails here.
+                fieldless.append(name)
                 continue
             rules = Rule.sudo().search([("model_id.model", "=", name)])
             if not any("company_id" in (rule.domain_force or "") for rule in rules):
                 unscoped.append(name)
+        self.assertFalse(
+            fieldless,
+            "These persistent models have no company_id, so BR-004's two entities "
+            f"share their records: {', '.join(fieldless)}",
+        )
         self.assertFalse(
             unscoped,
             "These models carry company_id with no record rule scoping it, so their "

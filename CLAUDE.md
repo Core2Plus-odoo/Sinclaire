@@ -92,11 +92,12 @@ python tools/check_action_kwargs.py
 python tools/check_contrast.py
 python tools/check_version_bumps.py
 python tools/check_requirement_matrix.py
+python tools/check_decision_ids.py
 python tools/gen_data_dictionary.py --check
 python -m unittest discover -s tools/tests
 ```
 
-All nine run in CI (`.github/workflows/ci.yml`). The Odoo tests
+All ten run in CI (`.github/workflows/ci.yml`). The Odoo tests
 (`.github/workflows/odoo-tests.yml`) install the addons into a real database
 and are the **only** gate that catches an install failure — there is no Odoo in
 the dev container, so CI is the first execution of any Odoo test you write.
@@ -132,12 +133,28 @@ Say so when you report, rather than implying you ran them.
 ## The recurring defect in this codebase
 
 **Two structures that must agree about a set of values, with nothing asserting
-that they do.** It has caused six separate defects here: a cheque-schedule map
+that they do.** It has caused eight separate defects here: a cheque-schedule map
 that never gained the 3-cheque option; a summary dict built from a hand-written
 key tuple; a state group that drifted from the state selection; counts typed
 into a markdown table; a months-per-instalment map duplicated in a wizard; and
 the renewal-alert bands, which existed as a literal `(90, 60, 30)` inside the
 cron while a second screen decided separately what "expiring soon" meant.
+
+The seventh and eighth both landed on 2026-12-06 and are worth reading
+together, because they show the defect is not confined to code. BR-187 cited
+two open-decision ids in the model and the requirement matrix that were four
+higher than the ones actually registered for it — four citations leading
+nowhere, every one of them reading as deliberate. (The dead ids are named in
+`tools/check_decision_ids.py`, which is excluded from its own scan; writing
+them here would be a dangling citation, and the gate says so.) And two
+branches
+independently moved `c2p_property_lease` to `19.0.1.20.0`; the first merged,
+and `check_version_bumps.py` still passed the second, because it compared
+against the merge base rather than the head of `main`. Both are now gated:
+`tools/check_decision_ids.py`, and the base-head comparison in
+`check_version_bumps.py`. Neither gate existed before the defect it catches,
+and in both cases the first version of the gate was itself wrong in a way only
+a test against the old behaviour exposed.
 
 The wizard's map is worth dwelling on, because it was fixed on a branch and the
 defect still reached `main` from a different direction. Two people removing the
