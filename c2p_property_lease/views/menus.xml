@@ -8,6 +8,10 @@
     <menuitem id="menu_lease_expiring" name="Expiring Leases" parent="menu_property_operations"
               action="action_lease_expiring" sequence="20"/>
     <menuitem id="menu_unit" name="Units" parent="menu_property_operations" action="action_unit" sequence="30"/>
+    <menuitem id="menu_property_opportunity" name="Property Opportunities"
+              parent="menu_property_operations"
+              action="action_property_opportunity" sequence="1"/>
+
     <menuitem id="menu_head_lease" name="Head Leases" parent="menu_property_operations"
               action="action_head_lease" sequence="5"
               groups="group_property_manager"/>

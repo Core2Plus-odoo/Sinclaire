@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_property_opportunity_list" model="ir.ui.view">
+        <field name="name">c2p.property.opportunity.list</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="arch" type="xml">
+            <list string="Property Opportunities"
+                  decoration-muted="state in ('declined','withdrawn')"
+                  decoration-success="state == 'converted'"
+                  decoration-info="state in ('with_finance','with_management')">
+                <field name="name"/>
+                <field name="location" optional="show"/>
+                <field name="landlord_id" string="Owner"/>
+                <field name="apartment_count" string="Apts" optional="show"/>
+                <field name="shop_count" string="Shops" optional="hide"/>
+                <field name="indicative_annual_rent" string="Indicative Rent" optional="show" sum="Total"/>
+                <field name="proposed_annual_cost" string="Proposed Cost" optional="show" sum="Total"/>
+                <field name="breakeven_occupancy" string="Break-Even %" optional="show" widget="float" digits="[6,1]"/>
+                <field name="finance_user_id" optional="hide"/>
+                <field name="approver_user_id" optional="hide"/>
+                <field name="state" widget="badge"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_property_opportunity_form" model="ir.ui.view">
+        <field name="name">c2p.property.opportunity.form</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="arch" type="xml">
+            <form string="Property Opportunity">
+                <header>
+                    <!-- One button per lane handoff, each visible only in the
+                         stage it belongs to, so the screen reads as the flow
+                         chart does. The role checks are in the methods; these
+                         attributes only tidy the screen. -->
+                    <button name="action_send_to_finance" type="object" string="Send to Finance"
+                            class="btn-primary" invisible="state not in ('sourced','with_management')"/>
+                    <button name="action_return_costing" type="object" string="Return Costing"
+                            class="btn-primary" invisible="state != 'with_finance'"
+                            groups="c2p_property_lease.group_finance"/>
+                    <button name="action_send_to_management" type="object" string="Send to Management"
+                            class="btn-primary" invisible="state != 'costed'"/>
+                    <button name="action_approve" type="object" string="Approve Terms"
+                            class="btn-primary" invisible="state != 'with_management'"
+                            groups="c2p_property_lease.group_ceo"/>
+                    <button name="action_request_revision" type="object" string="Send Back"
+                            invisible="state != 'with_management'"
+                            groups="c2p_property_lease.group_ceo"/>
+                    <button name="action_record_offer_sent" type="object" string="Offer Sent"
+                            class="btn-primary" invisible="state != 'approved'"/>
+                    <button name="action_record_acceptance" type="object" string="Owner Accepted"
+                            class="btn-primary" invisible="state != 'offered'"/>
+                    <button name="action_convert" type="object" string="Create Building &amp; Head Lease"
+                            class="btn-primary" invisible="state != 'accepted'"/>
+                    <button name="action_decline" type="object" string="Declined"
+                            invisible="state in ('converted','declined','withdrawn')"/>
+                    <button name="action_withdraw" type="object" string="Withdraw"
+                            invisible="state in ('converted','declined','withdrawn')"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="sourced,with_finance,costed,with_management,approved,offered,accepted,converted"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_head_lease" type="object" class="oe_stat_button"
+                                icon="fa-file-text-o" invisible="not head_lease_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Head Lease</span>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="How the building is referred to"/></h1>
+                    </div>
+                    <group>
+                        <group string="Business Development">
+                            <field name="landlord_id"/>
+                            <field name="location"/>
+                            <field name="plot_no"/>
+                            <field name="building_configuration"/>
+                            <field name="sourced_by_id"/>
+                            <field name="company_id" invisible="1"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                        <group string="What is there">
+                            <field name="apartment_count"/>
+                            <field name="shop_count"/>
+                            <field name="indicative_annual_rent"/>
+                            <field name="documents_complete"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Finance">
+                            <field name="finance_user_id"
+                                   domain="[('group_ids','in',[%(c2p_property_lease.group_finance)d])]"/>
+                            <field name="proposed_annual_cost"
+                                   readonly="state not in ('with_finance','costed')"/>
+                            <field name="costed_by_id"/>
+                            <field name="costed_on"/>
+                        </group>
+                        <group string="The underwriting question">
+                            <field name="breakeven_occupancy" widget="float" digits="[6,1]"/>
+                            <field name="indicative_margin"/>
+                        </group>
+                    </group>
+                    <group string="Finance's recommendation">
+                        <field name="cost_note" nolabel="1"
+                               placeholder="What the figure assumes, and what it depends on."/>
+                    </group>
+                    <group>
+                        <group string="Senior Management">
+                            <field name="approver_user_id"
+                                   domain="[('group_ids','in',[%(c2p_property_lease.group_ceo)d])]"/>
+                            <field name="approved_by_id"/>
+                            <field name="approved_on"/>
+                        </group>
+                        <group string="Outcome">
+                            <field name="offer_sent_on"/>
+                            <field name="owner_response_on"/>
+                            <field name="building_id"/>
+                        </group>
+                    </group>
+                    <group string="Notes">
+                        <field name="decision_note" placeholder="The approver's note, or the reason it was sent back."/>
+                        <field name="source_note" placeholder="How the building came to us."/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_property_opportunity_search" model="ir.ui.view">
+        <field name="name">c2p.property.opportunity.search</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="arch" type="xml">
+            <search string="Property Opportunities">
+                <field name="name"/>
+                <field name="landlord_id"/>
+                <field name="location"/>
+                <filter name="live" string="Live"
+                        domain="[('state','not in',['converted','declined','withdrawn'])]"/>
+                <filter name="mine_finance" string="Waiting on me (Finance)"
+                        domain="[('state','=','with_finance'),('finance_user_id','=',uid)]"/>
+                <filter name="mine_approval" string="Waiting on me (Approval)"
+                        domain="[('state','=','with_management'),('approver_user_id','=',uid)]"/>
+                <separator/>
+                <filter name="thin" string="Break-even above 80%"
+                        domain="[('breakeven_occupancy','&gt;',80)]"/>
+                <group>
+                    <filter name="group_state" string="Stage" context="{'group_by': 'state'}"/>
+                    <filter name="group_owner" string="Owner" context="{'group_by': 'landlord_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_property_opportunity" model="ir.actions.act_window">
+        <field name="name">Property Opportunities</field>
+        <field name="res_model">c2p.property.opportunity</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_live': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No properties under consideration</p>
+            <p>A building being looked at, before it is one we hold. Business Development
+               sources it, Finance costs it, Senior Management approves the terms, and on
+               acceptance it becomes a building and a draft head lease.</p>
+        </field>
+    </record>
+
+</odoo>

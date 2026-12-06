@@ -12,6 +12,7 @@ Runs without an Odoo installation, so it is cheap enough for every push:
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -82,6 +83,7 @@ def check_xml(errors: list[str]) -> None:
         check_percentage_widget(xml_file, tree, errors)
         check_removed_v19_fields(xml_file, tree, errors)
         check_search_view_groups(xml_file, tree, errors)
+        check_renamed_v19_domain_fields(xml_file, tree, errors)
 
 
 # Fields that v19 removed or renamed on a core model, with what to do instead.
@@ -126,6 +128,55 @@ def check_removed_v19_fields(xml_file: Path, tree: ElementTree.ElementTree, erro
                     f'{xml_file}: <record model="{record.get("model")}"> sets '
                     f'"{field.get("name")}", which Odoo 19 removed - this fails the '
                     f"install rather than being ignored. Instead: {remedy}."
+                )
+
+
+# Fields v19 renamed on a core model, as they appear inside a *domain* rather
+# than as a record field. A domain is a string, so nothing parses it until
+# Odoo validates the view at install - and then it aborts the install, exactly
+# like the two traps above.
+RENAMED_V19_DOMAIN_FIELDS = {
+    "groups_id": (
+        "res.users.groups_id",
+        "group_ids",
+    ),
+}
+
+
+def check_renamed_v19_domain_fields(xml_file: Path, tree: ElementTree.ElementTree, errors: list[str]) -> None:
+    """Ban v19's renamed user-group field inside a domain attribute.
+
+    `domain="[(\'groups_id\',\'in\',[...])]"` on a res.users field raises
+
+        Unknown field "res.users.groups_id" in domain of <field ...>
+
+    at install, which is a ParseError and takes the whole module down with it -
+    the same half-upgraded database as the other two v19 traps.
+
+    CLAUDE.md lists this rename explicitly, and it still reached CI on the
+    acquisition pipeline, because the earlier checks look at record *fields*
+    and this one hides inside a string attribute nothing parses. A note in a
+    document is not a gate; that is the third time this lesson has been paid
+    for here.
+
+    Deliberately narrow: it fires on the bare field name at the start of a
+    domain tuple, so a model that legitimately has its own `groups_id` is not
+    caught by a substring match on unrelated text.
+    """
+    pattern = re.compile(r"""\(\s*["'](groups_id)["']\s*,""")
+    for element in tree.iter():
+        for attr in ("domain", "context"):
+            value = element.get(attr)
+            if not value:
+                continue
+            for match in pattern.finditer(value):
+                old = match.group(1)
+                full, remedy = RENAMED_V19_DOMAIN_FIELDS[old]
+                errors.append(
+                    f'{xml_file}: <{element.tag} {attr}=...> refers to "{old}", which v19 '
+                    f"renamed ({full} is now {remedy}). A domain is a string, so this is not "
+                    f"caught until Odoo validates the view and aborts the install. Use "
+                    f'"{remedy}".'
                 )
 
 
