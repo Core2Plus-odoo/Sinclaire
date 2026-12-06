@@ -37,9 +37,15 @@ HOLD_STATES = [
     ("withdrawn", "Withdrawn"),
 ]
 
-# While one of these is outstanding the cheque is, or may become, postponed.
-# Used to stop a second request stacking on the first.
-OPEN_STATES = ("requested", "approved")
+# Only a request still awaiting a decision blocks another being raised. An
+# APPROVED hold is finished: the cheque has already moved, and a tenant who
+# needs more time again is making a new request, not amending a settled one.
+# Including "approved" here meant a cheque could be postponed exactly once in
+# its life, which no one asked for and the second-hold test caught.
+#
+# Whether there is a LIMIT on repeated holds is a policy question, not an
+# engineering one, and is logged with OD-12 rather than invented here.
+PENDING_STATES = ("requested",)
 
 # Reaching either is the privileged act: it moves money's timing. Guarded on
 # write, not only in the action.
@@ -136,10 +142,10 @@ class C2pChequeHoldRequest(models.Model):
     @api.constrains("state", "payment_id")
     def _check_one_open_request(self):
         for rec in self:
-            if rec.state not in OPEN_STATES:
+            if rec.state not in PENDING_STATES:
                 continue
             clash = self.search_count(
-                [("payment_id", "=", rec.payment_id.id), ("state", "in", OPEN_STATES), ("id", "!=", rec.id)]
+                [("payment_id", "=", rec.payment_id.id), ("state", "in", PENDING_STATES), ("id", "!=", rec.id)]
             )
             if clash:
                 raise ValidationError(

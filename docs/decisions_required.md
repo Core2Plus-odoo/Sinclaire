@@ -306,6 +306,12 @@ receivable is a charge under BR-110 and is deliberately not built until the
 policy exists: a default of zero is visible as a decision not yet made, whereas
 an invented formula would quietly become the policy.
 
+The same decision owes whether a cheque may be held **more than once**, and
+whether a repeat attracts a higher penalty. The mechanism allows it — an
+approved hold is finished, so a tenant who needs more time raises a new
+request — and no limit is enforced, because a limit invented here would become
+the policy by default.
+
 ---
 
 ## Commercial columns are not a developer's to fill
