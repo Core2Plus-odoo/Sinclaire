@@ -195,7 +195,12 @@ class C2pChequeHoldRequest(models.Model):
                 vals["original_date"] = payment.date
         records = super().create(vals_list)
         for rec in records:
-            rec.payment_id.message_post(
+            # sudo for the chatter note only. The property roles hold rights on
+            # this model and on the lease, but not write on `account.payment`, and
+            # `message_post` writes a mail.message against that record. The user has
+            # already been allowed to raise the request; refusing them the audit
+            # entry that records it would lose the trail, not add a control.
+            rec.payment_id.sudo().message_post(
                 body=self.env._(
                     "Hold requested by %(user)s: present on %(new)s instead of %(old)s.",
                     user=rec.requested_by_id.display_name,
@@ -279,8 +284,17 @@ class C2pChequeHoldRequest(models.Model):
                 raise UserError(self.env._("Only a requested hold can be approved."))
         self._set_state("approved")
         for rec in self:
-            rec.payment_id.with_context(**{rec.payment_id.PDC_MOVE_CONTEXT_KEY: True}).write({"date": rec.new_date})
-            rec.payment_id.message_post(
+            # sudo is deliberate here, and narrow. Moving the presentation date is
+            # the whole effect of an approved hold, and the control that guards it
+            # has just run above: a manager, and not the person who asked. Property
+            # managers are not granted write on `account.payment` - that belongs to
+            # accounting - so without this the approval would be refused after the
+            # decision had been recorded, leaving the hold approved and the cheque
+            # unmoved.
+            rec.payment_id.sudo().with_context(**{rec.payment_id.PDC_MOVE_CONTEXT_KEY: True}).write(
+                {"date": rec.new_date}
+            )
+            rec.payment_id.sudo().message_post(
                 body=self.env._(
                     "Hold approved by %(user)s: presentation moved from %(old)s to %(new)s (%(days)s days).%(penalty)s",
                     user=self.env.user.display_name,
@@ -298,7 +312,7 @@ class C2pChequeHoldRequest(models.Model):
                 raise UserError(self.env._("Only a requested hold can be rejected."))
         self._set_state("rejected")
         for rec in self:
-            rec.payment_id.message_post(
+            rec.payment_id.sudo().message_post(
                 body=self.env._("Hold rejected by %s. The cheque keeps its original date.", self.env.user.display_name)
             )
 
