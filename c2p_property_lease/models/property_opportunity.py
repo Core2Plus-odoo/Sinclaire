@@ -47,7 +47,17 @@ OPPORTUNITY_STATES = [
     ("with_management", "With Management"),
     ("approved", "Approved"),
     ("offered", "Offer With Owner"),
+    # The flow chart's "Owner accepts offer? -> No -> Negotiate revised terms
+    # and resubmit", which loops back into the offer rather than ending. A
+    # refused offer was terminal here, which made every owner who wanted a
+    # better number look like a lost building.
+    ("negotiating", "Negotiating Revised Terms"),
     ("accepted", "Accepted"),
+    # Admin / Property Management, the fifth lane. The approved offer and the
+    # documentation arrive here and are verified a second time - by a
+    # different department from the one that collected them - before any
+    # record is created. Converting straight from Accepted skipped that.
+    ("with_admin", "With Admin — Verification"),
     ("converted", "Converted"),
     ("declined", "Declined"),
     ("withdrawn", "Withdrawn"),
@@ -169,7 +179,28 @@ class C2pPropertyOpportunity(models.Model):
     approved_on = fields.Datetime(readonly=True)
     decision_note = fields.Text(help="The approver's note, and the reason when it is sent back or declined.")
 
+    # ---------------------------------------------- Admin / Property Management
+    # The fifth lane of the flow chart. Named here so the hand-off has a
+    # person, the same as Finance and Senior Management: work that arrives in
+    # a department rather than in somebody's list is the failure the chart is
+    # drawn to prevent.
+    admin_user_id = fields.Many2one(
+        "res.users",
+        string="Admin Owner",
+        tracking=True,
+        help="Who in Admin / Property Management verifies the documents and creates the records.",
+    )
+    verified_by_id = fields.Many2one("res.users", string="Documents Verified By", readonly=True, copy=False)
+    verified_on = fields.Datetime(readonly=True, copy=False)
+
     # ------------------------------------------------------------- Outcome
+    negotiation_rounds = fields.Integer(
+        readonly=True,
+        copy=False,
+        help="How many times the owner sent the offer back. Kept because a "
+        "building agreed on the fourth round is a different deal from one "
+        "agreed on the first, and nothing else records that.",
+    )
     offer_sent_on = fields.Date(string="Offer Sent")
     owner_response_on = fields.Date(string="Owner Responded")
     building_id = fields.Many2one("c2p.building", readonly=True, copy=False)
@@ -312,8 +343,54 @@ class C2pPropertyOpportunity(models.Model):
         self._require("offered")
         self._set_state("accepted", owner_response_on=fields.Date.context_today(self))
 
+    def action_negotiate(self):
+        """The owner wants different terms. Flow chart, Business Development
+        lane: "Negotiate revised terms and resubmit".
+
+        It returns to Approved rather than to Costed, because the chart's
+        arrow goes back to "Prepare and submit approved offer" and not into
+        Finance. Where the revised terms change the economics, Business
+        Development sends it back to Finance itself - `action_send_to_finance`
+        already accepts a return from management for exactly that.
+        """
+        self._require("offered")
+        for rec in self:
+            rec.negotiation_rounds += 1
+        self._set_state("negotiating")
+        for rec in self:
+            rec._hand_to(
+                rec.sourced_by_id,
+                self.env._("Agree revised terms with the owner and resubmit the offer"),
+            )
+
+    def action_resubmit_offer(self):
+        """Back to an offer the company stands behind, with the round counted."""
+        self._require("negotiating")
+        self._set_state("approved")
+
+    def action_hand_to_admin(self):
+        """Accepted, so the documentation goes to Admin / Property Management.
+
+        The chart has Admin "Receive approved offer and property
+        documentation" and then "Verify required documents and agreement" -
+        a second check, by the department that will own the building, on the
+        pack Business Development collected at sourcing. The old flow went
+        from Accepted straight to creating records, which skipped the lane
+        entirely.
+        """
+        self._require("accepted")
+        for rec in self:
+            if not rec.admin_user_id:
+                raise UserError(self.env._("Name who in Admin is taking %s before handing it over.", rec.name))
+        self._set_state("with_admin")
+        for rec in self:
+            rec._hand_to(
+                rec.admin_user_id,
+                self.env._("Verify the documents and the signed agreement, then create the property records"),
+            )
+
     def action_decline(self):
-        self._require("sourced", "with_finance", "costed", "with_management", "approved", "offered")
+        self._require("sourced", "with_finance", "costed", "with_management", "approved", "offered", "negotiating")
         self._set_state("declined", owner_response_on=fields.Date.context_today(self))
 
     def action_withdraw(self):
@@ -333,7 +410,7 @@ class C2pPropertyOpportunity(models.Model):
         straight to Active would walk round the gate that stops this company
         committing to a landlord on incomplete evidence.
         """
-        self._require("accepted")
+        self._require("with_admin")
         for rec in self:
             if rec.building_id:
                 raise UserError(self.env._("%s has already been converted.", rec.name))
@@ -361,7 +438,13 @@ class C2pPropertyOpportunity(models.Model):
                     "company_id": rec.company_id.id,
                 }
             )
-            rec._set_state("converted", building_id=building.id, head_lease_id=head_lease.id)
+            rec._set_state(
+                "converted",
+                building_id=building.id,
+                head_lease_id=head_lease.id,
+                verified_by_id=self.env.uid,
+                verified_on=fields.Datetime.now(),
+            )
             rec.message_post(
                 body=self.env._(
                     "Converted to building %(building)s and a draft head lease. Still outstanding "

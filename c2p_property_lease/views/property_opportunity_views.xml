@@ -8,7 +8,8 @@
             <list string="Property Opportunities"
                   decoration-muted="state in ('declined','withdrawn')"
                   decoration-success="state == 'converted'"
-                  decoration-info="state in ('with_finance','with_management')">
+                  decoration-info="state in ('with_finance','with_management','with_admin')"
+                  decoration-warning="state == 'negotiating'">
                 <field name="name"/>
                 <field name="location" optional="show"/>
                 <field name="landlord_id" string="Owner"/>
@@ -52,14 +53,20 @@
                             class="btn-primary" invisible="state != 'approved'"/>
                     <button name="action_record_acceptance" type="object" string="Owner Accepted"
                             class="btn-primary" invisible="state != 'offered'"/>
-                    <button name="action_convert" type="object" string="Create Building &amp; Head Lease"
+                    <button name="action_negotiate" type="object" string="Owner Wants Changes"
+                            invisible="state != 'offered'"/>
+                    <button name="action_resubmit_offer" type="object" string="Resubmit Offer"
+                            class="btn-primary" invisible="state != 'negotiating'"/>
+                    <button name="action_hand_to_admin" type="object" string="Hand to Admin"
                             class="btn-primary" invisible="state != 'accepted'"/>
+                    <button name="action_convert" type="object" string="Verify &amp; Create Records"
+                            class="btn-primary" invisible="state != 'with_admin'"/>
                     <button name="action_decline" type="object" string="Declined"
                             invisible="state in ('converted','declined','withdrawn')"/>
                     <button name="action_withdraw" type="object" string="Withdraw"
                             invisible="state in ('converted','declined','withdrawn')"/>
                     <field name="state" widget="statusbar"
-                           statusbar_visible="sourced,with_finance,costed,with_management,approved,offered,accepted,converted"/>
+                           statusbar_visible="sourced,with_finance,costed,with_management,approved,offered,accepted,with_admin,converted"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -133,7 +140,15 @@
                             <field name="approved_by_id"/>
                             <field name="approved_on"/>
                         </group>
+                        <group string="Admin / Property Management">
+                            <field name="admin_user_id"/>
+                            <field name="verified_by_id"/>
+                            <field name="verified_on"/>
+                        </group>
+                    </group>
+                    <group>
                         <group string="Outcome">
+                            <field name="negotiation_rounds"/>
                             <field name="offer_sent_on"/>
                             <field name="owner_response_on"/>
                             <field name="building_id"/>
