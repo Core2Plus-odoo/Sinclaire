@@ -21,6 +21,10 @@
                 <field name="owner_deposit_bank_id" string="Deposited Into" optional="hide"
                        invisible="not is_owner_funds"/>
                 <field name="pdc_state" widget="badge"/>
+                <!-- BR-115. Stored, so "which cheques is this person holding"
+                     is a filter and not just a column. -->
+                <field name="custody_user_id" string="Held By" optional="hide"/>
+                <field name="custody_since" string="In Custody Since" optional="hide"/>
                 <field name="is_on_hold" string="Held" optional="hide"/>
                 <field name="original_due_date" string="Originally Due" optional="hide"
                        invisible="not is_on_hold"/>

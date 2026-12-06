@@ -1,3 +1,4 @@
+from . import test_cheque_custody
 from . import test_cheque_exception
 from . import test_cheque_hold
 from . import test_cheque_payee
