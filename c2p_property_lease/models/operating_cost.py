@@ -123,10 +123,12 @@ class OperatingCostLine(models.Model):
         existed, and it stopped nothing. CI caught that too.
         """
         for rec in self:
-            parent = (
-                ("building_id", rec.building_id.id) if rec.building_id else ("opportunity_id", rec.opportunity_id.id)
-            )
-            if self.search_count([("id", "!=", rec.id), ("category", "=", rec.category), parent]):
+            # A domain term is three parts. The first version of this wrote
+            # a two-tuple and Odoo 19 refused the whole domain:
+            # "Domain() invalid item in domain: ('building_id', 168)".
+            field = "building_id" if rec.building_id else "opportunity_id"
+            domain = [("id", "!=", rec.id), ("category", "=", rec.category), (field, "=", rec[field].id)]
+            if self.search_count(domain):
                 raise ValidationError(
                     self.env._(
                         "%s is already on this cost base. Change the amount on the existing "
