@@ -402,6 +402,39 @@ figures in one record prevents.
 
 ---
 
+## Scope boundaries confirmed
+
+### Payroll is out of scope — confirmed 12 December 2026
+
+The Master Implementation Directive §11 held HR and payroll out of scope
+pending commercial confirmation. That confirmation is given: **payroll is not
+included.**
+
+This needs saying to the client rather than only recording here, because
+**their own process assumes the opposite.** §13 of the Accounts Department
+workflow they supplied on 26 November puts payroll inside the Accounts
+Department's process — monthly payroll from HR attendance, staff loans,
+salary advances and deductions — and describes it as part of the month-end
+cycle. Someone on their side is expecting it.
+
+Two consequences for the build:
+
+- Nothing in `BR-001`…`BR-187` covers payroll, so no requirement row changes
+  and no gate notices the omission. The silence is correct and is easy to
+  mistake for an oversight, which is why it is written down here.
+- The Accounts workflow's month-end sequence references payroll as an input.
+  Where a report or a close process depends on it, the dependency is on a
+  figure the client will produce outside this system, not on a module.
+
+Staff-cost figures already appear in the build as an **operating cost**
+category — `salary`, the watchman — because the Head Lease Agreement Article
+Four puts the watchman on New Sinclair and the costing workbook carries the
+line. That is a building's cost base, not payroll: an annual figure the
+client maintains per building, with no employee, attendance or deduction
+behind it. The two should not be conflated in a conversation with the client.
+
+---
+
 ## Commercial columns are not a developer's to fill
 
 BRD §9.1 requires the requirement-response matrix to carry **estimate, one-time
