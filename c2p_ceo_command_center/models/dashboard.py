@@ -4,6 +4,7 @@ from odoo import api
 from odoo import fields
 from odoo import models
 from odoo.addons.c2p_property_lease.models.lease import LIVE_STATES
+from odoo.addons.c2p_property_lease.models.operating_cost import breakeven_occupancy
 from odoo.addons.c2p_property_lease.models.unit import EMPTY_STATES
 
 # A lease inside this window is close enough to expiry to need a decision.
@@ -290,8 +291,22 @@ class CeoDashboard(models.TransientModel):
                 ("company_id", "=", rec.company_id.id),
                 ("state", "=", "active"),
             ]
-            cost = rec._sum(HeadLease._read_group(active, [], ["annual_amount:sum"]))
-            rec.head_lease_cost = rec.currency_id.round(cost)
+            # BR-122, and the fourth copy of this arithmetic. Three were fixed
+            # in one place; this one was not, so the board's figures stayed on
+            # the old rule - landlord rent alone, no operating cost - while
+            # every other screen moved. Two structures that must agree about a
+            # set of values, with nothing asserting that they do, is the defect
+            # CLAUDE.md names, and a gate for it is in
+            # tools/check_breakeven_callers.py.
+            #
+            # `annualised_cost` is the landlord half: the rent-free months
+            # spread over the term, as the client's contract list states it.
+            landlord = rec._sum(HeadLease._read_group(active, [], ["annualised_cost:sum"]))
+            opex = rec._sum(
+                self.env["c2p.building"]._read_group(rec._company_domain(), [], ["annual_operating_cost:sum"])
+            )
+            cost = landlord + opex
+            rec.head_lease_cost = rec.currency_id.round(landlord)
             income = rec.contracted_rent
             rec.gross_margin = rec.currency_id.round(income - cost)
             rec.margin_pct = (rec.gross_margin / income * 100.0) if income else 0.0
@@ -300,11 +315,11 @@ class CeoDashboard(models.TransientModel):
             potential = rec._sum(
                 self.env["c2p.building"]._read_group(rec._company_domain(), [], ["potential_rent:sum"])
             )
-            rec.breakeven_occupancy = (cost / potential * 100.0) if potential else 0.0
+            rec.breakeven_occupancy = breakeven_occupancy(cost, potential)
             # Per-building, because a portfolio that covers overall can still
             # hide a building bleeding money.
             rec.buildings_below_cost = len(
-                HeadLease.search(active).filtered(lambda hl: hl.annual_amount and hl.coverage_ratio < 1.0)
+                HeadLease.search(active).filtered(lambda hl: hl.annualised_cost and hl.coverage_ratio < 1.0)
             )
 
     @api.depends("company_id")

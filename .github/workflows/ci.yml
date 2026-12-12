@@ -64,5 +64,8 @@ jobs:
       - name: Built requirements are named by a test
         run: python tools/check_requirement_traceability.py
 
+      - name: Break-even has one definition and no copies
+        run: python tools/check_breakeven_callers.py
+
       - name: Data dictionary matches the source
         run: python tools/gen_data_dictionary.py --check

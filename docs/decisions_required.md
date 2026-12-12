@@ -387,16 +387,79 @@ no decision.
 
 ---
 
-### OD-17. Which management contract list is current — Open
+### OD-17. Which management contract list is current — Answered from the data, confirmation still needed
 
 The `Buildingwise PL.xlsx` workbook contains two sheets both headed "as on
 11.04.2026" listing the 25 management contracts. They disagree on at least two
 buildings, by 1.6m and 1.2m respectively.
 
-This blocks nothing in the build — it is migration data, not a rule — but it
-is registered here because it decides opening balances at cutover, and
-because it is the clearest illustration available of what holding these
-figures in one record prevents.
+A full read of the workbook on 12 December settles which is current, on four
+pieces of internal evidence: the sheet tabbed `18-05-26 (2)` carries a renewed
+contract for one building where the other still shows the expired term, adds
+two columns the other lacks, corrects one contract value, and replaces a
+placeholder revenue figure that in the older sheet is a formula pointing at a
+*different* building's revenue.
+
+The landlord payment schedule in `fundflow projectiom.xlsx` is the arbiter,
+because it derives each contract value as the sum of its own instalments
+rather than carrying a typed figure. Against it, **six contract values or
+dates are wrong in both sheets**, and one building with a full instalment
+schedule is **absent from both** — so the portfolio is 26 buildings, not 25.
+
+What remains open is confirmation, not identification: the client should
+confirm the six figures and that the 26th building belongs on the register.
+Still migration data rather than a rule, so it blocks nothing in the build.
+
+---
+
+### OD-18. Is the rent-free period stated in months or in days — Open
+
+`c2p.head.lease.grace_months` drives the landlord's annualised cost from
+19.0.1.30.0, and therefore break-even, coverage and margin on every screen the
+business uses to decide whether to take a building.
+
+The client's management-contract list divides by months and carries halves —
+39, 40, 40.5, 41.5 — and their cheque schedule takes the grace as gaps between
+instalments rather than a rent-free stretch at the front. So the model stores
+months. BRD §4.1.1 names the period in **days**, which is why
+`free_period_days` is kept and derived from the months rather than typed
+beside them.
+
+The question is which the signed agreements actually state. It matters because
+the conversion is not lossless in principle: the 19.0.1.30.0 migration turns
+existing day values into months at 365/12, and that round-trips to the same day
+count, but a figure that was decorative is now load-bearing. If the agreements
+state days, the stored unit should be days and the months derived; if months,
+it is already right.
+
+The mechanism is built either way and the direction of the derivation is a
+one-line change. Until this is answered, a converted figure on a pre-existing
+head lease is an estimate standing in for a fact, and new records should have
+the months entered from the agreement.
+
+---
+
+### OD-19. Should the contract total be the stored figure rather than the annual amount — Open
+
+`c2p.head.lease.annual_amount` is the nominal rent for a year. The client does
+not hold that figure. They hold the **contract total** for the whole term, the
+start and end dates, and the instalment schedule; the annual figures on their
+contract list are derived from those.
+
+For a term that is a whole number of paying years the two forms are
+interchangeable. For the 15-, 26- and 27-month contracts in the portfolio there
+is no well-defined "nominal annual rent" at all, and whoever enters the head
+lease has to perform a division the client never performs.
+
+Storing the contract total instead would remove that division, match the source
+documents, and make the amortisation a single derivation from facts on the
+record. It would also change a required field that the importer writes, the CEO
+dashboard sums and the opportunity conversion populates, so it is a larger
+change than 19.0.1.30.0 and is registered rather than taken.
+
+Not blocking: `annual_amount` with `grace_months` produces the correct
+annualised cost today for every term length. This is about which figure a user
+is asked to type.
 
 ---
 

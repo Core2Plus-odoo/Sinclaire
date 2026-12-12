@@ -53,7 +53,11 @@ class FakeCursor:
     """
 
     def __init__(self, returning=()):
-        self.returning = [(i,) for i in returning]
+        # A row is a tuple. Bare ints are accepted because most scripts return
+        # only `id`, but a script capturing the old value alongside it - as
+        # 19.0.1.30.0 does, because its reversal needs both - hands tuples
+        # straight through.
+        self.returning = [row if isinstance(row, tuple) else (row,) for row in returning]
         self.statements = []
         self._rows = []
 
@@ -118,6 +122,76 @@ class TestVacantSplitLogsItsReversal(unittest.TestCase):
         _, log = self._run([])
         self.assertIn("nothing to migrate", log)
         self.assertNotIn("to reverse", log)
+
+
+GRACE = REPO / "c2p_property_lease/migrations/19.0.1.30.0/pre-migrate.py"
+
+
+class TestGraceMonthsConversionLogsItsReversal(unittest.TestCase):
+    """19.0.1.30.0 moves the rent-free period from days into months.
+
+    The hazard is not an overwrite but a recompute: once `free_period_days` is
+    a stored compute it is rebuilt from `grace_months`, so a run that failed to
+    populate the months would set every rent-free period to zero with no error
+    and no trace. These assert the script populates the months first and leaves
+    a reversal that names each row *and its own old day count* - a single id
+    list would not be enough here, because the values differ per row.
+    """
+
+    def setUp(self):
+        self.module = load(GRACE)
+
+    def _run(self, rows, version="19.0.1.29.0"):
+        cr = FakeCursor(rows)
+        with self.assertLogs(level=logging.INFO) as captured:
+            self.module.migrate(cr, version)
+        return cr, "\n".join(captured.output)
+
+    def test_a_fresh_install_is_left_alone(self):
+        cr = FakeCursor([(1, 30)])
+        self.module.migrate(cr, None)
+        self.assertEqual(cr.statements, [])
+
+    def test_the_column_is_created_before_anything_is_written_to_it(self):
+        """Pre-migrate runs before the registry loads the new field, so the
+        column has to be made here or the UPDATE has nowhere to go."""
+        cr, _ = self._run([(1, 30)])
+        self.assertIn("ADD COLUMN IF NOT EXISTS grace_months", cr.statements[0])
+        self.assertTrue(
+            cr.statements[0].upper().index("ALTER TABLE") < cr.statements[1].upper().index("UPDATE"),
+            "the column must exist before the conversion runs",
+        )
+
+    def test_it_converts_only_rows_that_carry_a_period_and_no_months_yet(self):
+        _, _ = self._run([(1, 30)])
+        cr, _ = self._run([(1, 30)])
+        update = cr.statements[1]
+        self.assertIn("COALESCE(free_period_days, 0) <> 0", update)
+        self.assertIn("COALESCE(grace_months, 0) = 0", update)
+
+    def test_every_changed_row_appears_in_the_reversal_with_its_own_old_value(self):
+        rows = [(3, 30), (17, 45), (2048, 92)]
+        _, log = self._run(rows)
+        reversal = [line for line in log.splitlines() if "to reverse" in line]
+        self.assertEqual(len(reversal), 1, f"expected exactly one reversal line, got: {log}")
+        for row_id, days in rows:
+            self.assertIn(f"({row_id}, {days})", reversal[0])
+
+    def test_the_reversal_restores_both_columns(self):
+        """Restoring the days alone would leave the months set, and the next
+        recompute would undo the undo."""
+        _, log = self._run([(5, 30)])
+        self.assertIn("grace_months = 0", log)
+        self.assertIn("free_period_days = v.days", log)
+
+    def test_nothing_to_migrate_says_so_and_claims_no_reversal(self):
+        _, log = self._run([])
+        self.assertIn("nothing to migrate", log)
+        self.assertNotIn("to reverse", log)
+
+    def test_the_count_matches_the_rows(self):
+        _, log = self._run([(1, 30), (2, 30), (3, 60)])
+        self.assertIn("3 head lease(s)", log)
 
 
 class TestEveryMigrationIsReversible(unittest.TestCase):

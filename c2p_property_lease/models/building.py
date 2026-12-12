@@ -61,7 +61,15 @@ class C2pBuilding(models.Model):
         string="Current Head Lease",
         help="The underwriting agreement in force: what we owe the landlord this year.",
     )
-    head_lease_cost = fields.Monetary(compute="_compute_head_lease")
+    head_lease_cost = fields.Monetary(
+        compute="_compute_head_lease",
+        string="Landlord Cost Per Year",
+        help="What the landlord's rent costs per year of the term, with the "
+        "rent-free months spread across it — not the nominal annual amount, "
+        "which ignores the grace and so overstates the cost of most of the "
+        "portfolio. Zero outside Head Lease, where there is no spread to "
+        "measure (BRD §6.1).",
+    )
     managed_rent = fields.Monetary(
         compute="_compute_unit_stats",
         store=True,
@@ -159,7 +167,7 @@ class C2pBuilding(models.Model):
 
     @api.depends(
         "head_lease_ids.state",
-        "head_lease_ids.annual_amount",
+        "head_lease_ids.annualised_cost",
         "head_lease_ids.date_end",
         "contracted_rent",
         "potential_rent",
@@ -194,14 +202,17 @@ class C2pBuilding(models.Model):
                 limit=1,
             )
             rec.head_lease_id = lease
-            rec.head_lease_cost = lease.annual_amount
+            # `annualised_cost` and not `annual_amount`: the grace months are
+            # spread over the term, which is how the client's contract list
+            # states the landlord cost and how the cheque schedule pays it.
+            rec.head_lease_cost = lease.annualised_cost
             # BR-122. Total cost is the landlord's rent *plus* what it costs to
             # run the building - DEWA, cleaning, the watchman, insurance, the
             # AMCs. Break-even on landlord rent alone understates the occupancy
             # the building needs, which is the optimistic direction to be wrong
             # in. The formula is in operating_cost.py because this was one of
             # three copies of it.
-            total_cost = lease.annual_amount + rec.annual_operating_cost
+            total_cost = lease.annualised_cost + rec.annual_operating_cost
             rec.gross_margin = rec.contracted_rent - total_cost
             rec.coverage_ratio = rec.contracted_rent / total_cost if total_cost else 0.0
             rec.breakeven_occupancy = breakeven_occupancy(total_cost, rec.potential_rent)

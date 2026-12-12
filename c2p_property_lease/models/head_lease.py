@@ -7,6 +7,7 @@ from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
 from .operating_cost import breakeven_occupancy
+from .operating_cost import grace_amortised_annual_cost
 
 # Cheques per year -> months between instalments.
 CHEQUE_PLAN = {1: 12, 2: 6, 3: 4, 4: 3, 6: 2, 12: 1}
@@ -115,10 +116,40 @@ class HeadLease(models.Model):
         help="Where the instalments are paid. Used to check a landlord cheque is "
         "drawn to an account the agreement names.",
     )
+    grace_months = fields.Float(
+        string="Rent-Free Months",
+        help="BRD §4.1.1. Fit-out or grace months at the start of the term, from "
+        "the agreement. In months and not days because the client's contract "
+        "list divides by months and carries halves — 39, 40, 40.5, 41.5 — and "
+        "because the schedule takes the grace as gaps between cheques rather "
+        "than a rent-free stretch at the front.",
+    )
     free_period_days = fields.Integer(
         string="Rent-Free Days",
-        help="BRD §4.1.1. A fit-out or grace period at the start of the term. The "
-        "amount is still owed for the year; this records when it starts running.",
+        compute="_compute_free_period_days",
+        store=True,
+        help="BRD §4.1.1 names this in days, so it is kept and derived from the "
+        "months rather than typed beside them. One stored fact, one derivation: "
+        "two fields a user could set independently would be the defect this "
+        "module keeps hitting.",
+    )
+    term_months = fields.Float(
+        compute="_compute_term",
+        store=True,
+        string="Term (Months)",
+        help="Inclusive months from start to end, derived from the dates. The "
+        "client's list types this divisor by hand and it disagrees with their "
+        "own dates on four buildings, which is why this is computed.",
+    )
+    annualised_cost = fields.Monetary(
+        compute="_compute_term",
+        store=True,
+        string="Annual Cost After Grace",
+        help="What the building costs per year of the whole term, with the "
+        "rent-free months spread across it. The client's contract list carries "
+        "this as a column of its own beside the contract amount, and it is the "
+        "figure break-even and coverage are computed from — not the nominal "
+        "annual amount, which ignores the grace and so flatters the deal.",
     )
     escalation_pct = fields.Float(
         string="Escalation %",
@@ -205,6 +236,54 @@ class HeadLease(models.Model):
         "the head lease. Compare it against actual occupancy.",
     )
 
+    # Days per month, for the BRD's days field only. The rent rolls prorate
+    # part periods as annual/365*days, so 365/12 is the client's own ratio
+    # rather than an arbitrary 30.
+    DAYS_PER_MONTH = 365.0 / 12.0
+
+    @api.depends("grace_months")
+    def _compute_free_period_days(self):
+        for rec in self:
+            rec.free_period_days = round((rec.grace_months or 0.0) * self.DAYS_PER_MONTH)
+
+    @staticmethod
+    def _term_in_months(date_start, date_end):
+        """Inclusive months from start to end, counting part months as fractions.
+
+        Both ends are inclusive, because a lease running 01.01 to 31.12 is
+        twelve months and not eleven and a bit, so the arithmetic works against
+        the day after `date_end`.
+
+        Whole months are stepped rather than taken from a days-per-month
+        constant. Dividing residual days by 365/12 looks equivalent and is not:
+        it makes that same 01.01-31.12 lease 12.02 months, and it misses the
+        client's half-month divisors. Stepping reproduces their figures exactly
+        — a term of 01.01.2026 to 31.03.2029 comes out at 39.0 and one of
+        01.02.2026 to 15.06.2029 at 40.5 — because a part month is measured
+        against the length of the month it actually falls in.
+        """
+        if not date_start or not date_end or date_end < date_start:
+            return 0.0
+        exclusive_end = date_end + relativedelta(days=1)
+        whole = 0
+        cursor = date_start
+        while cursor + relativedelta(months=1) <= exclusive_end:
+            cursor += relativedelta(months=1)
+            whole += 1
+        if cursor >= exclusive_end:
+            return float(whole)
+        month_length = ((cursor + relativedelta(months=1)) - cursor).days
+        return whole + (exclusive_end - cursor).days / month_length
+
+    @api.depends("date_start", "date_end", "annual_amount", "grace_months")
+    def _compute_term(self):
+        """The term in months, and the cost per year of it."""
+        for rec in self:
+            months = self._term_in_months(rec.date_start, rec.date_end)
+            rec.term_months = months
+            cost = grace_amortised_annual_cost(rec.annual_amount, months, rec.grace_months)
+            rec.annualised_cost = rec.currency_id.round(cost) if rec.currency_id else cost
+
     @api.depends("annual_amount", "cheque_count")
     def _compute_instalment(self):
         for rec in self:
@@ -223,7 +302,7 @@ class HeadLease(models.Model):
             )
 
     @api.depends(
-        "annual_amount",
+        "annualised_cost",
         "building_id.contracted_rent",
         "building_id.potential_rent",
         "building_id.annual_operating_cost",
@@ -234,7 +313,13 @@ class HeadLease(models.Model):
             # cost base, not the rent alone. The client's costing workbook has
             # always worked this way and the Accounts Department workflow §1.2
             # says so; this module did not, in three separate places.
-            cost = (rec.annual_amount or 0.0) + (rec.building_id.annual_operating_cost or 0.0)
+            #
+            # And the landlord half is `annualised_cost`, not `annual_amount`:
+            # the rent-free months are spread over the term, which is what the
+            # client's contract list does and what the cheque schedule shows.
+            # Using the nominal amount overstates the cost of every building
+            # with a grace period, and most of the portfolio has one.
+            cost = (rec.annualised_cost or 0.0) + (rec.building_id.annual_operating_cost or 0.0)
             income = rec.building_id.contracted_rent or 0.0
             potential = rec.building_id.potential_rent or 0.0
             rec.gross_margin = rec.currency_id.round(income - cost) if rec.currency_id else income - cost

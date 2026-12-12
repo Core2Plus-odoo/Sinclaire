@@ -390,7 +390,10 @@ class SamplePortfolio(models.AbstractModel):
                     "sublease_permitted": True,
                     "contracting_party": "manager",
                     "collection_party": "manager",
-                    "free_period_days": 30,
+                    # One rent-free month, which is what the portfolio mostly
+                    # carries. `free_period_days` is derived from this now, so
+                    # setting the days directly would be overwritten.
+                    "grace_months": 1.0,
                     "escalation_pct": 5.0,
                 }
             )

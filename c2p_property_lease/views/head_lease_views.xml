@@ -73,7 +73,9 @@
                             <field name="date_signed"/>
                             <field name="date_start"/>
                             <field name="date_end"/>
-                            <field name="free_period_days"/>
+                            <field name="grace_months"/>
+                            <field name="term_months" readonly="1"/>
+                            <field name="free_period_days" readonly="1"/>
                             <field name="renewal_of_id"
                                    domain="[('building_id','=',building_id),('id','!=',id)]"/>
                             <field name="ejari_no"/>
@@ -82,6 +84,11 @@
                         </group>
                         <group string="What We Pay">
                             <field name="annual_amount"/>
+                            <!-- The figure break-even is computed from. Shown
+                                 beside the nominal amount so the difference the
+                                 grace period makes is visible rather than
+                                 buried in a computed field nobody sees. -->
+                            <field name="annualised_cost" readonly="1"/>
                             <field name="cheque_count"/>
                             <field name="instalment_amount"/>
                             <field name="security_deposit"/>
