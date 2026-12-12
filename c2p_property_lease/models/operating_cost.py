@@ -85,6 +85,57 @@ def suggested_annual_rent(total_annual_cost, margin_pct):
     return total_annual_cost * (1.0 + (margin_pct or 0.0) / 100.0)
 
 
+def grace_amortised_annual_cost(annual_amount, term_months, grace_months):
+    """Landlord cost per year, with the rent-free months spread over the term.
+
+    The client's management-contract list carries this as a column of its own,
+    beside the contract amount, computed as::
+
+        contract total / contract months * 12
+
+    where "contract months" is the term **including** the rent-free months.
+    Their divisors are 15, 26, 27, 39, 40, 40.5 and 41.5 — they are not
+    rounded year counts, and the fractions are not noise.
+
+    Worked through on invented round numbers, because BRD §9.2.4 and hard rule
+    4 keep the source workbooks out of this public repository. Take a 1,200,000
+    contract over a 40-month term with 10 of those months rent-free, so the
+    money covers 30 months:
+
+        cost per *paying* year  = 1,200,000 / 30 * 12 = 480,000
+        cost per year of *term* = 1,200,000 / 40 * 12 = 360,000
+
+    `annual_amount` holds the first. Break-even wants the second, because the
+    building is held for 40 months and not 30. This function is the bridge::
+
+        480,000 * 30 / 40 = 360,000
+
+    The schedule shows the free months as gaps between cheques rather than a
+    lump at the front, which is why the whole term and not the paying period
+    is the divisor.
+
+    This function takes the nominal annual amount rather than the contract
+    total, because `annual_amount` is what the model stores and what the
+    importer, the dashboard and the opportunity conversion all pass around.
+    The two forms are the same arithmetic::
+
+        annual * (term - grace) / term  ==  (annual * (term - grace) / 12) / term * 12
+                                            \\________ contract total ________/
+
+    Returns the nominal amount unchanged when the term is unknown, because a
+    head lease with no dates has no term to amortise over and guessing one
+    would put a quiet fiction on the screen Business Development reads.
+    Returns 0.0 when the whole term is rent-free, which is a building held for
+    nothing — rare, but it is what the arithmetic means.
+    """
+    if not term_months or term_months <= 0:
+        return annual_amount or 0.0
+    paying_months = term_months - (grace_months or 0.0)
+    if paying_months <= 0:
+        return 0.0
+    return (annual_amount or 0.0) * paying_months / term_months
+
+
 class OperatingCostLine(models.Model):
     """One annual operating expense of a building, or of one being considered."""
 

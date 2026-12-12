@@ -26,6 +26,7 @@ from psycopg2 import IntegrityError
 from odoo import fields
 from odoo.addons.c2p_property_lease.models.operating_cost import DEFAULT_TARGET_MARGIN_PCT
 from odoo.addons.c2p_property_lease.models.operating_cost import breakeven_occupancy
+from odoo.addons.c2p_property_lease.models.operating_cost import grace_amortised_annual_cost
 from odoo.addons.c2p_property_lease.models.operating_cost import suggested_annual_rent
 from odoo.exceptions import ValidationError
 from odoo.tests import tagged
@@ -74,6 +75,76 @@ class TestTheFormulaItself(TransactionCase):
 
     def test_no_margin_suggests_cost(self):
         self.assertAlmostEqual(suggested_annual_rent(1_000_000.0, 0.0), 1_000_000.0, places=6)
+
+
+@tagged("post_install", "-at_install")
+class TestTheGraceAmortisation(TransactionCase):
+    """Rent-free months spread over the term, not ignored.
+
+    The client's management-contract list carries the landlord's annual cost as
+    `contract total / contract months * 12`, where the month count **includes**
+    the rent-free months. This module used the nominal annual amount, which is
+    the cost per paying year and so higher than the cost per year of the term.
+    Break-even and coverage were therefore pessimistic on the landlord side and,
+    combined with the missing operating cost that BR-122 fixed, wrong in both
+    directions at once.
+
+    The figures below are invented round numbers. BRD §9.2.4 and hard rule 4
+    keep the source workbooks out of this repository; the arithmetic is the
+    client's, the numbers are not.
+    """
+
+    def test_no_grace_leaves_the_nominal_amount_alone(self):
+        """The common case, and the one that keeps every other test in this
+        file valid: with no rent-free months the amortised cost *is* the
+        nominal cost, whatever the term length."""
+        for term in (12.0, 24.0, 39.0, 40.5):
+            with self.subTest(term=term):
+                self.assertAlmostEqual(grace_amortised_annual_cost(1_200_000.0, term, 0.0), 1_200_000.0, places=6)
+
+    def test_a_quarter_of_the_term_rent_free_removes_a_quarter_of_the_cost(self):
+        """1,200,000 a year over a 40-month term with 10 months free: the
+        money covers 30 of the 40 months, so a year of the term costs
+        900,000."""
+        self.assertAlmostEqual(grace_amortised_annual_cost(1_200_000.0, 40.0, 10.0), 900_000.0, places=6)
+
+    def test_three_free_months_in_a_thirty_nine_month_term(self):
+        """The shape most of the portfolio has: a three-year contract written
+        over 39 months, the three free months showing up in the cheque
+        calendar as gaps rather than a rent-free stretch at the front."""
+        self.assertAlmostEqual(grace_amortised_annual_cost(1_300_000.0, 39.0, 3.0), 1_200_000.0, places=6)
+
+    def test_half_months_are_not_rounded_away(self):
+        """The client's divisors include 40.5 and 41.5. Rounding a half month
+        moves the annual cost by thousands, so the term carries its fraction."""
+        exact = grace_amortised_annual_cost(1_000_000.0, 40.5, 4.5)
+        self.assertAlmostEqual(exact, 1_000_000.0 * 36.0 / 40.5, places=6)
+        self.assertNotAlmostEqual(exact, grace_amortised_annual_cost(1_000_000.0, 40.0, 4.0), places=2)
+
+    def test_an_unknown_term_returns_the_nominal_amount(self):
+        """A head lease with no dates has no term to amortise over. Returning
+        the nominal amount is honest; inventing a term would put a quiet
+        fiction on the screen Business Development reads."""
+        for term in (0.0, None):
+            with self.subTest(term=term):
+                self.assertAlmostEqual(grace_amortised_annual_cost(1_000_000.0, term, 6.0), 1_000_000.0)
+
+    def test_a_wholly_rent_free_term_costs_nothing(self):
+        self.assertEqual(grace_amortised_annual_cost(1_000_000.0, 12.0, 12.0), 0.0)
+
+    def test_grace_longer_than_the_term_does_not_go_negative(self):
+        """A negative landlord cost would reduce break-even and read as a
+        building that pays for itself. Bad data must not become a better
+        number than good data."""
+        self.assertEqual(grace_amortised_annual_cost(1_000_000.0, 12.0, 18.0), 0.0)
+
+    def test_the_amortised_cost_is_never_above_the_nominal(self):
+        """Grace can only reduce what a year of the term costs. The property,
+        rather than a worked example, because it is the one that must hold for
+        every row in the portfolio."""
+        for term, grace in ((39.0, 3.0), (40.5, 4.5), (15.0, 0.0), (26.0, 2.0), (41.5, 5.5)):
+            with self.subTest(term=term, grace=grace):
+                self.assertLessEqual(grace_amortised_annual_cost(1_000_000.0, term, grace), 1_000_000.0)
 
 
 @tagged("post_install", "-at_install")
@@ -294,6 +365,152 @@ class TestTheCostBase(TransactionCase):
         self._cost_base(building, "building_id")
         lease.invalidate_recordset()
         self.assertAlmostEqual(building.breakeven_occupancy, lease.breakeven_occupancy, places=6)
+
+    # ---------------------------------------------------- the grace period
+    def test_the_term_is_derived_from_the_dates_and_not_typed(self):
+        """The client's list types this divisor by hand and it disagrees with
+        their own dates on four of sixteen buildings. Deriving it is the fix;
+        a typed divisor would be a third structure to keep in step."""
+        building = self._let_building()
+        lease = self._active_head_lease(building)
+        lease.write(
+            {
+                "date_start": fields.Date.to_date("2026-01-01"),
+                "date_end": fields.Date.to_date("2029-03-31"),
+            }
+        )
+        self.assertAlmostEqual(lease.term_months, 39.0, places=6)
+
+    def test_a_half_month_term_keeps_its_fraction(self):
+        building = self._let_building()
+        lease = self._active_head_lease(building)
+        lease.write(
+            {
+                "date_start": fields.Date.to_date("2026-02-01"),
+                "date_end": fields.Date.to_date("2029-06-15"),
+            }
+        )
+        self.assertAlmostEqual(lease.term_months, 40.5, places=6)
+
+    def test_grace_lowers_the_annualised_cost_below_the_nominal(self):
+        """The regression on the landlord side. 1,200,000 nominal over a
+        40-month term with 10 months free is 900,000 a year of the term."""
+        building = self._let_building()
+        lease = self._active_head_lease(building, amount=1_200_000.0)
+        lease.write(
+            {
+                "date_start": fields.Date.to_date("2026-01-01"),
+                "date_end": fields.Date.to_date("2029-04-30"),
+                "grace_months": 10.0,
+            }
+        )
+        self.assertAlmostEqual(lease.term_months, 40.0, places=6)
+        self.assertAlmostEqual(lease.annualised_cost, 900_000.0, places=2)
+        self.assertLess(lease.annualised_cost, lease.annual_amount)
+
+    def test_grace_lowers_breakeven_on_the_head_lease(self):
+        """Fails against the old behaviour, where `_compute_margin` read
+        `annual_amount` and the grace period changed nothing at all."""
+        building = self._let_building()
+        lease = self._active_head_lease(building, amount=1_000_000.0)
+        before = lease.breakeven_occupancy
+        self.assertAlmostEqual(before, 100.0, places=2)
+
+        lease.write(
+            {
+                "date_start": fields.Date.to_date("2026-01-01"),
+                "date_end": fields.Date.to_date("2029-04-30"),
+                "grace_months": 10.0,
+            }
+        )
+        self.assertAlmostEqual(lease.breakeven_occupancy, 75.0, places=2)
+        self.assertLess(lease.breakeven_occupancy, before)
+
+    def test_grace_lowers_breakeven_on_the_building_too(self):
+        """The building holds its own stored copy, so it needs its own
+        assertion — the same reason the BR-122 tests check both."""
+        building = self._let_building()
+        lease = self._active_head_lease(building, amount=1_000_000.0)
+        lease.write(
+            {
+                "date_start": fields.Date.to_date("2026-01-01"),
+                "date_end": fields.Date.to_date("2029-04-30"),
+                "grace_months": 10.0,
+            }
+        )
+        building.invalidate_recordset()
+        self.assertAlmostEqual(building.head_lease_cost, 750_000.0, places=2)
+        self.assertAlmostEqual(building.breakeven_occupancy, 75.0, places=2)
+
+    def test_the_building_and_the_lease_still_agree_with_grace_in_play(self):
+        building = self._let_building()
+        lease = self._active_head_lease(building, amount=1_000_000.0)
+        lease.write(
+            {
+                "date_start": fields.Date.to_date("2026-01-01"),
+                "date_end": fields.Date.to_date("2029-04-30"),
+                "grace_months": 10.0,
+            }
+        )
+        building.invalidate_recordset()
+        lease.invalidate_recordset()
+        self.assertAlmostEqual(building.breakeven_occupancy, lease.breakeven_occupancy, places=6)
+
+    def test_no_grace_leaves_every_figure_where_it_was(self):
+        """Guards the whole rest of this file. Every other fixture here runs a
+        twelve-month term with no rent-free months, so if zero grace moved any
+        figure the BR-122 assertions would be measuring the wrong change."""
+        building = self._let_building()
+        lease = self._active_head_lease(building, amount=400_000.0)
+        self.assertEqual(lease.grace_months, 0.0)
+        self.assertAlmostEqual(lease.annualised_cost, lease.annual_amount, places=2)
+        self.assertAlmostEqual(lease.breakeven_occupancy, 40.0, places=2)
+
+    def test_the_term_counts_both_ends_and_whole_calendar_months(self):
+        """A lease running 01.01 to 31.12 is twelve months, not 12.02.
+
+        Dividing residual days by 365/12 gives 12.02 and looks close enough.
+        It is not: it misses the client's half-month divisors and shifts the
+        annual cost on every building. The term steps whole months and measures
+        the remainder against the month it falls in.
+        """
+        HeadLease = self.env["c2p.head.lease"]
+        cases = [
+            ("2026-01-01", "2026-12-31", 12.0),
+            ("2028-01-01", "2028-12-31", 12.0),  # leap year
+            ("2026-03-01", "2027-02-28", 12.0),
+            ("2025-06-17", "2026-09-16", 15.0),
+            ("2025-12-01", "2028-01-31", 26.0),
+            ("2024-08-01", "2026-10-31", 27.0),
+            ("2026-01-01", "2029-03-31", 39.0),
+            ("2026-02-01", "2029-06-15", 40.5),
+        ]
+        for start, end, expected in cases:
+            with self.subTest(start=start, end=end):
+                self.assertAlmostEqual(
+                    HeadLease._term_in_months(fields.Date.to_date(start), fields.Date.to_date(end)),
+                    expected,
+                    places=6,
+                )
+
+    def test_a_term_with_no_dates_or_an_inverted_one_is_zero_months(self):
+        HeadLease = self.env["c2p.head.lease"]
+        self.assertEqual(HeadLease._term_in_months(False, False), 0.0)
+        self.assertEqual(
+            HeadLease._term_in_months(fields.Date.to_date("2026-05-01"), fields.Date.to_date("2026-04-01")),
+            0.0,
+        )
+
+    def test_the_brd_days_field_follows_the_months_and_cannot_drift(self):
+        """BRD §4.1.1 names the rent-free period in days, so the field stays —
+        derived, not typed beside the months. Two fields a user could set
+        independently would be the defect this module keeps hitting."""
+        building = self._let_building()
+        lease = self._active_head_lease(building)
+        lease.grace_months = 3.0
+        self.assertEqual(lease.free_period_days, round(3.0 * 365.0 / 12.0))
+        lease.grace_months = 0.0
+        self.assertEqual(lease.free_period_days, 0)
 
 
 @tagged("post_install", "-at_install")
