@@ -63,6 +63,12 @@ COST_CATEGORIES = [
 # rent is cost × 1.2 on every building sampled. A default, not a rule.
 DEFAULT_TARGET_MARGIN_PCT = 20.0
 
+# The client's own divisor for every part-period calculation: their rent rolls
+# prorate as annual/365*days, written out as live formulas and once as a
+# worked scratch sum in a corner of a sheet. Not 360, not the days in the
+# actual year.
+DAYS_PER_YEAR = 365.0
+
 
 def breakeven_occupancy(total_annual_cost, potential_annual_rent):
     """Share of a fully-let building's rent needed to cover what it costs.
@@ -83,6 +89,50 @@ def breakeven_occupancy(total_annual_cost, potential_annual_rent):
 def suggested_annual_rent(total_annual_cost, margin_pct):
     """The workbook's pricing rule: cost plus a target margin."""
     return total_annual_cost * (1.0 + (margin_pct or 0.0) / 100.0)
+
+
+def vacancy_loss(annual_rent, vacant_days):
+    """Rent forgone while a unit stands empty, accrued to date.
+
+    The client's vacancy register states this as a formula, so it is settled
+    rather than inferred: annual rent / 365 * days. Their columns are
+    Building, Unit, Amount, Expiry, Ageing, Vacancy Loss and Comments, and
+    "Expiry" is the date the last tenancy ended — so the clock starts at lease
+    expiry, not on the day somebody noticed the unit was empty.
+
+    365 and not 360 or the days in the actual year, because the same /365 is
+    written out across their rent rolls for every part-period calculation and
+    once as a worked scratch sum. A leap year therefore accrues a day more
+    than a year's rent; that is their convention, not an error to correct
+    here.
+
+    Returns 0.0 for a unit with no rent on record rather than guessing one.
+    BR-018 already refuses to release a unit without a market rent, so a
+    missing figure means a unit that was never lettable, and inventing a rent
+    for it would invent a loss.
+    """
+    if not annual_rent or not vacant_days or vacant_days <= 0:
+        return 0.0
+    return annual_rent / DAYS_PER_YEAR * vacant_days
+
+
+def expected_cash_gap(total_annual_cost, contracted_annual_rent):
+    """What a building still needs in order to cover its own cost this year.
+
+    BR-122 asks for this beside break-even, and the two answer different
+    questions. Break-even is a percentage: how full the building has to be.
+    This is the money, and it is the figure the client's fund-flow projection
+    needs per building.
+
+    Floored at zero, deliberately. A building that covers itself has no gap,
+    and a negative gap in a column headed Gap would be summed with the real
+    ones and net them off — so a portfolio with one building 200,000 short and
+    another 200,000 ahead would report no gap at all, which is the opposite of
+    what the reader needs. The surplus is already reported, with its sign, as
+    `gross_margin`.
+    """
+    shortfall = (total_annual_cost or 0.0) - (contracted_annual_rent or 0.0)
+    return shortfall if shortfall > 0.0 else 0.0
 
 
 def grace_amortised_annual_cost(annual_amount, term_months, grace_months):

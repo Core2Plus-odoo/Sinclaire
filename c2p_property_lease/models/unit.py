@@ -4,6 +4,8 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .operating_cost import vacancy_loss
+
 # BRD §3.2: Draft → Available → Under Marketing → Viewing/On Hold → Reserved →
 # Contracted → Occupied → Under Notice → Vacant → Under Maintenance/Blocked.
 # Allowed transitions, roles and reversal rights are in docs/status_matrix.md.
@@ -34,6 +36,22 @@ UNIT_STATES = [
 # neither, which also matches the previous behaviour.
 EARNING_STATES = ("contracted", "occupied", "notice")
 EMPTY_STATES = ("available", "under_marketing", "viewing_hold", "reserved", "vacant")
+
+# BR-122. Lease states that leave a unit empty behind them. `renewed` is
+# excluded because the tenancy continued, and `cancelled` because it never
+# started - neither produces a vacancy, and counting them would date the
+# vacancy from a tenancy that was never lived in.
+VACANCY_END_STATES = ("expired", "terminated")
+
+# Which date a unit's vacancy loss is counted from. Named on the record
+# rather than left implicit, because `never_let` units are deliberately
+# excluded from the loss figure and a reader needs to see that rather than
+# infer it from a zero (OD-20).
+VACANCY_BASIS = [
+    ("lease_end", "Last tenancy expired"),
+    ("never_let", "Never let - no expiry to age from"),
+    ("occupied", "Not vacant"),
+]
 
 UNIT_TYPES = [
     ("studio", "Studio"),
@@ -142,6 +160,34 @@ class C2pUnit(models.Model):
         help="What still has to be filled in before this unit can be released for letting (BR-018).",
     )
     is_releasable = fields.Boolean(compute="_compute_release_blockers")
+
+    # --- BR-122: vacancy loss ---------------------------------------------
+    vacancy_start = fields.Date(
+        compute="_compute_vacancy",
+        store=True,
+        string="Vacant Since",
+        help="The date the last tenancy ended. The client's vacancy register "
+        "ages from tenancy expiry, not from the day the unit was noticed empty.",
+    )
+    vacancy_basis = fields.Selection(
+        VACANCY_BASIS,
+        compute="_compute_vacancy",
+        store=True,
+        string="Vacancy Measured From",
+        help="Which date the loss is counted from, named on the record so a "
+        "unit excluded from the figure is visible rather than silently zero.",
+    )
+    vacancy_days = fields.Integer(
+        compute="_compute_vacancy",
+        store=True,
+        help="Days empty, as at the last nightly refresh.",
+    )
+    vacancy_loss = fields.Monetary(
+        compute="_compute_vacancy",
+        store=True,
+        string="Vacancy Loss",
+        help="Market rent / 365 x days empty, the client's own formula. Rent forgone to date, not an annual exposure.",
+    )
 
     _unit_uniq = models.Constraint(
         "UNIQUE (building_id, name)",
@@ -339,3 +385,71 @@ class C2pUnit(models.Model):
             if rec.state != "blocked":
                 raise UserError(self.env._("%(unit)s is not blocked.", unit=rec.display_name))
             rec._set_state(rec.state_before_block or "available", state_before_block=False)
+
+    # ------------------------------------------------------------- BR-122
+    @api.depends("state", "market_rent", "lease_ids.state", "lease_ids.date_end")
+    def _compute_vacancy(self):
+        """Rent forgone while the unit stands empty.
+
+        The dependency list is the honest part. It names the real stored
+        fields this reads - the unit's state, its rent, and the state and end
+        date of its own leases - and it cannot name the one input that
+        actually moves the number every night, which is today's date.
+        `@api.depends` has no way to say "today", so the field is refreshed by
+        `_cron_refresh_vacancy` below and is otherwise accurate as at the last
+        run. That is the standard trade for an ageing figure, and it is
+        written down here because a stored compute that silently goes stale is
+        precisely the failure CLAUDE.md warns about; the difference is that
+        this one has a cron behind it and says so in the field's help.
+
+        It deliberately does **not** reach through `building_id.head_lease_id`
+        for a never-let unit's start date. That field is a non-stored compute,
+        and a stored field depending through one serves stale values with no
+        error - the lesson from the operating-cost base, where
+        `@api.depends` could not traverse a computed One2many at all.
+        """
+        today = fields.Date.context_today(self)
+        for rec in self:
+            if rec.state not in EMPTY_STATES:
+                rec.vacancy_start = False
+                rec.vacancy_basis = "occupied"
+                rec.vacancy_days = 0
+                rec.vacancy_loss = 0.0
+                continue
+
+            ended = rec.lease_ids.filtered(lambda lease: lease.state in VACANCY_END_STATES and lease.date_end)
+            start = max(ended.mapped("date_end")) if ended else False
+            if not start:
+                # No tenancy has ever ended here, so there is no expiry to age
+                # from. Reported as never_let rather than as zero days of loss:
+                # a newly acquired building's unlet stock does cost money from
+                # the day the landlord is first paid, and whether that belongs
+                # in this figure is OD-20, not something to decide here.
+                rec.vacancy_start = False
+                rec.vacancy_basis = "never_let"
+                rec.vacancy_days = 0
+                rec.vacancy_loss = 0.0
+                continue
+
+            rec.vacancy_start = start
+            rec.vacancy_basis = "lease_end"
+            # The day the tenancy ended is the tenant's, so the clock starts
+            # the day after: a unit relet the morning after expiry lost
+            # nothing, and counting the expiry date itself would charge the
+            # company a day of loss on every clean turnaround.
+            rec.vacancy_days = max((today - start).days, 0)
+            loss = vacancy_loss(rec.market_rent, rec.vacancy_days)
+            rec.vacancy_loss = rec.currency_id.round(loss) if rec.currency_id else loss
+
+    @api.model
+    def _cron_refresh_vacancy(self):
+        """Re-age the empty units, because the field's real input is the date.
+
+        Only the units that can carry a loss, so the daily write stays
+        proportional to the vacancy rather than to the portfolio.
+        """
+        empty = self.search([("state", "in", EMPTY_STATES)])
+        if not empty:
+            return
+        self.env.add_to_compute(self._fields["vacancy_days"], empty)
+        self.env.add_to_compute(self._fields["vacancy_loss"], empty)

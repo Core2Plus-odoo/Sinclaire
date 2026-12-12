@@ -186,6 +186,15 @@
                                         <field name="buildings_below_cost" nolabel="1"/></span>
                                     <span class="o_c2p_row_value" invisible="buildings_below_cost &gt; 0">
                                         <field name="buildings_below_cost" nolabel="1"/></span></div>
+                                <div class="o_c2p_row"><span>Expected cash gap</span>
+                                    <span class="o_c2p_row_value o_c2p_danger" invisible="expected_cash_gap == 0">
+                                        <field name="expected_cash_gap" nolabel="1"/></span>
+                                    <span class="o_c2p_row_value" invisible="expected_cash_gap &gt; 0">
+                                        <field name="expected_cash_gap" nolabel="1"/></span></div>
+                                <div class="o_c2p_row"><span>Vacancy loss to date</span>
+                                    <span class="o_c2p_row_value"><field name="vacancy_loss" nolabel="1"/></span></div>
+                                <div class="o_c2p_row"><span>Empty, never let</span>
+                                    <span class="o_c2p_row_value"><field name="never_let_count" nolabel="1"/></span></div>
                             </div>
                         </div>
 

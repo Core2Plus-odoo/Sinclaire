@@ -463,6 +463,52 @@ is asked to type.
 
 ---
 
+### OD-20. Should a never-let unit accrue vacancy loss — Open
+
+`c2p.unit.vacancy_loss` from 19.0.1.31.0 follows the client's vacancy register
+exactly: annual rent / 365 * days, counted from the date the last tenancy
+**expired**. A unit no tenancy has ever ended on has no expiry date, so by that
+formula its loss is zero.
+
+That is right for the register they keep, which lists units that fell vacant.
+It is wrong as an account of what a head-leased building costs. The company
+pays the landlord from the first instalment whether or not a single unit is
+let, so a newly acquired building's unlet stock is losing money from day one
+— and reporting zero for it is the optimistic direction to be wrong in, which
+is what the break-even corrections earlier this month were about.
+
+The build does not decide this. It reports such units as `never_let` on the
+unit, counts them as **Empty, Never Let** on the building and the board, and
+leaves their loss at zero, so the exclusion is visible rather than silent. The
+question for the client is whether those units should instead accrue from the
+head lease's start, or from the date the unit was released for letting, or
+stay out of the figure as their register keeps them.
+
+The obvious technical answer — accrue from the head lease start — needs the
+building's current head lease, which is a non-stored compute, and a stored
+field cannot safely depend through one. So the answer also decides whether
+that date has to be stored on the unit at release.
+
+---
+
+### OD-21. Vacancy loss at market rent or at the last tenancy's rent — Open
+
+The client's vacancy register carries an "Amount" per unit and computes loss
+from it, without saying which rent it is. 19.0.1.31.0 uses the unit's
+**market rent**, because that is the figure the rest of the module already
+treats as the cost of vacancy — the board's "vacant market rent" is defined on
+it — and because it is the rent the unit would earn if let now.
+
+The alternative is the rent the departing tenant paid. The two differ by
+whatever the renewal uplift would have been, which the rent rolls show running
+from about 3% to 13% per unit. On a building with a dozen units empty that is
+not a rounding difference.
+
+Not blocking: the formula is a one-argument change in `_compute_vacancy`. This
+is about which figure the client means.
+
+---
+
 ---
 
 ## Commercial columns are not a developer's to fill

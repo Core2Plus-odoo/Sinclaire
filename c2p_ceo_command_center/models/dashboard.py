@@ -99,23 +99,51 @@ class CeoDashboard(models.TransientModel):
     head_lease_cost = fields.Monetary(
         compute="_compute_underwriting",
         string="Committed to Landlords",
-        help="Annual amount owed under active head leases, payable whether or not the units are let.",
+        help="Annual cost of active head leases, with each lease's rent-free "
+        "months spread over its term. Payable whether or not the units are let.",
     )
+    # The three help texts below described the old rule - landlord rent alone
+    # - until 19.0.1.2.8, two releases after the arithmetic beneath them
+    # changed. A help text is the figure's definition on screen, so one that
+    # disagrees with the computation is the same defect as a fourth copy of
+    # the formula, only in prose.
     gross_margin = fields.Monetary(
         compute="_compute_underwriting",
-        help="Contracted tenant rent less what we owe landlords.",
+        help="Contracted tenant rent less total cost: landlord cost plus the buildings' operating costs.",
     )
     margin_pct = fields.Float(compute="_compute_underwriting", string="Margin %")
     coverage_ratio = fields.Float(
         compute="_compute_underwriting",
         string="Coverage",
-        help="Contracted rent divided by the landlord commitment. Below 1.0 the portfolio is not covering its cost.",
+        help="Contracted rent divided by total cost - landlord cost plus "
+        "operating costs. Below 1.0 the portfolio is not covering its cost.",
     )
     breakeven_occupancy = fields.Float(compute="_compute_underwriting", string="Break-even Occupancy %")
     buildings_below_cost = fields.Integer(
         compute="_compute_underwriting",
         string="Buildings Below Cost",
-        help="Active head leases where contracted rent does not cover the landlord commitment.",
+        help="Active head leases where contracted rent does not cover the building's total cost.",
+    )
+    # --- BR-122 ---
+    vacancy_loss = fields.Monetary(
+        compute="_compute_underwriting",
+        string="Vacancy Loss To Date",
+        help="Rent forgone on head-leased units standing empty since their last "
+        "tenancy ended. Excludes units never let; see Empty, Never Let.",
+    )
+    never_let_count = fields.Integer(
+        compute="_compute_underwriting",
+        string="Empty, Never Let",
+        help="Empty units with no tenancy ever ended, so no expiry to age a "
+        "loss from. Shown so a new building's unlet stock is not mistaken for "
+        "costing nothing.",
+    )
+    expected_cash_gap = fields.Monetary(
+        compute="_compute_underwriting",
+        string="Expected Cash Gap",
+        help="The sum of each building's shortfall against its own cost. Not "
+        "the portfolio's cost less its rent: that would let a building in "
+        "surplus cancel out one in deficit, and hide the deficit.",
     )
 
     # --- landlord side of the cheque book ---
@@ -321,6 +349,25 @@ class CeoDashboard(models.TransientModel):
             rec.buildings_below_cost = len(
                 HeadLease.search(active).filtered(lambda hl: hl.annualised_cost and hl.coverage_ratio < 1.0)
             )
+
+            # BR-122. Vacancy loss and never-let are stored on the building,
+            # so they sum in SQL. The cash gap is not stored - it hangs off the
+            # building's current head lease, which is itself a non-stored
+            # compute - so it sums in Python, and it must: the gap of the
+            # portfolio's totals would net surplus buildings against deficit
+            # ones, which is the failure `buildings_below_cost` above exists to
+            # prevent, restated in money.
+            buildings = self.env["c2p.building"].search(rec._company_domain())
+            rec.vacancy_loss = rec.currency_id.round(sum(buildings.mapped("vacancy_loss")))
+            rec.expected_cash_gap = rec.currency_id.round(sum(buildings.mapped("expected_cash_gap")))
+            # The building reports its never-let units whatever its operating
+            # model - it is a fact about the building. The board is this
+            # company's position, so only head-leased stock counts here: an
+            # owner-managed building's empty unit is the landlord's problem
+            # (BRD §6.1). The two figures above are already zero off Head
+            # Lease at source, which is why only this one needs the filter.
+            underwritten = buildings.filtered(lambda b: b.operating_model == "head_lease")
+            rec.never_let_count = sum(underwritten.mapped("never_let_count"))
 
     @api.depends("company_id")
     def _compute_landlord_cheques(self):
