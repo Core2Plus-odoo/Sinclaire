@@ -6,6 +6,7 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .operating_cost import DAYS_PER_YEAR
 from .operating_cost import breakeven_occupancy
 from .operating_cost import grace_amortised_annual_cost
 
@@ -236,10 +237,11 @@ class HeadLease(models.Model):
         "the head lease. Compare it against actual occupancy.",
     )
 
-    # Days per month, for the BRD's days field only. The rent rolls prorate
-    # part periods as annual/365*days, so 365/12 is the client's own ratio
-    # rather than an arbitrary 30.
-    DAYS_PER_MONTH = 365.0 / 12.0
+    # Days per month, for the BRD's days field only. Derived from the shared
+    # year rather than typed as 365/12 a second time: operating_cost.py holds
+    # the client's divisor, and two constants that must agree about the length
+    # of a year is the defect this module keeps rediscovering.
+    DAYS_PER_MONTH = DAYS_PER_YEAR / 12.0
 
     @api.depends("grace_months")
     def _compute_free_period_days(self):

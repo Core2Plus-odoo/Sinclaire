@@ -92,6 +92,14 @@
                             <field name="rera_index_high"/>
                             <field name="current_lease_id" readonly="1"/>
                             <field name="currency_id" invisible="1"/>
+                            <!-- BR-122. Only meaningful while the unit is empty,
+                                 so hidden while it is let rather than shown as a
+                                 row of zeros. The basis stays visible on a
+                                 never-let unit so its zero is explained. -->
+                            <field name="vacancy_basis" invisible="vacancy_basis == 'occupied'"/>
+                            <field name="vacancy_start" invisible="vacancy_basis != 'lease_end'"/>
+                            <field name="vacancy_days" invisible="vacancy_basis != 'lease_end'"/>
+                            <field name="vacancy_loss" invisible="vacancy_basis != 'lease_end'"/>
                         </group>
                     </group>
                     <notebook>
