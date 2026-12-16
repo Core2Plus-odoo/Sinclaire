@@ -435,6 +435,14 @@ count, but a figure that was decorative is now load-bearing. If the agreements
 state days, the stored unit should be days and the months derived; if months,
 it is already right.
 
+Evidence received 15 December: the Payment Schedule (Appendix 2) states the
+grace period as a **date range** - "Grace Period free of any rent [from] to
+[to]" - and the head lease's Article One has a blank "Grace Period" beside the
+contract period. A date range is the primary fact; both months and days derive
+from it. That points towards storing grace start and end dates and deriving
+`grace_months` from them, which would settle this question rather than pick a
+side of it.
+
 The mechanism is built either way and the direction of the derivation is a
 one-line change. Until this is answered, a converted figure on a pre-existing
 head lease is an estimate standing in for a fact, and new records should have
@@ -486,6 +494,27 @@ created.
 The stage is a field on each requirement, editable from Configuration, so the
 answer is a data change, not a code change. Until it is confirmed, the split is
 this document's reading of the flow chart and not the client's policy.
+
+---
+
+### OD-23. The owner's checklist for an owner-managed building, and the head-lease LOI — Open
+
+The pack sent on 15 December mixes two operating models. The checklist's file
+name says it is for "doing the head lease agreement", and item 1 is an
+"LOI – **Head Lease** Offer". But the only LOI template in the pack is the
+**Management** LOI: 3% management fee, tenancies in the owner's name, no rent
+paid to the owner. No head-lease LOI template has been supplied.
+
+Items 11, 13 and 14 (signed head lease, payment schedule, cheque copies) only
+exist under a head lease. Applied to an owner-managed building they would hold
+the acquisition up for ever on documents that will never be produced.
+
+The pipeline converts every opportunity into a head-lease building today, so
+the seeded list and the pipeline are consistent. They stop being consistent
+the day an owner-managed building goes through it. Owed by the client: the
+head-lease LOI template, and which of the seventeen an owner-managed building
+needs. The mechanism will be a per-requirement operating-model filter; the
+values are not invented here.
 
 ---
 
