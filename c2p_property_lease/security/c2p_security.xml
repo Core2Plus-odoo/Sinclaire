@@ -84,6 +84,18 @@
         <field name="domain_force">[('company_id','in',company_ids)]</field>
     </record>
 
+    <record id="rule_document_requirement_company" model="ir.rule">
+        <field name="name">Owner document requirement: multi-company</field>
+        <field name="model_id" ref="model_c2p_document_requirement"/>
+        <field name="domain_force">['|', ('company_id','=',False), ('company_id','in',company_ids)]</field>
+    </record>
+
+    <record id="rule_document_check_company" model="ir.rule">
+        <field name="name">Owner document check: multi-company</field>
+        <field name="model_id" ref="model_c2p_document_check"/>
+        <field name="domain_force">[('company_id','in',company_ids)]</field>
+    </record>
+
     <record id="rule_cheque_custody_company" model="ir.rule">
         <field name="name">Cheque custody event: multi-company</field>
         <field name="model_id" ref="model_c2p_cheque_custody_event"/>

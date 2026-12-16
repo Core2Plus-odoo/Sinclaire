@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- BR-038. The client's list of what an owner must hand over. Edited by
+         managers; seeded with the client's seventeen. -->
+    <record id="view_document_requirement_list" model="ir.ui.view">
+        <field name="name">c2p.document.requirement.list</field>
+        <field name="model">c2p.document.requirement</field>
+        <field name="arch" type="xml">
+            <list string="Owner Document Requirements" editable="bottom">
+                <field name="sequence" string="No."/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="category" optional="show"/>
+                <field name="stage"/>
+                <field name="mandatory"/>
+                <field name="note" optional="hide"/>
+                <field name="company_id" optional="hide" groups="base.group_multi_company"/>
+                <field name="active" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_document_requirement" model="ir.actions.act_window">
+        <field name="name">Owner Document Requirements</field>
+        <field name="res_model">c2p.document.requirement</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No document requirements</p>
+            <p>What a building's owner hands over. Each property under consideration gets a
+               checklist line for every requirement here.</p>
+        </field>
+    </record>
+
+    <record id="view_document_check_list" model="ir.ui.view">
+        <field name="name">c2p.document.check.list</field>
+        <field name="model">c2p.document.check</field>
+        <field name="arch" type="xml">
+            <list string="Owner's Documents" create="0" delete="0" editable="bottom"
+                  decoration-success="level == 2"
+                  decoration-info="level == 1"
+                  decoration-danger="state in ('rejected','expired')"
+                  decoration-muted="not mandatory and level == 0">
+                <field name="sequence" string="No."/>
+                <field name="requirement_id" readonly="1"/>
+                <field name="opportunity_id" optional="hide" readonly="1"/>
+                <field name="stage" optional="show"/>
+                <field name="mandatory" optional="show"/>
+                <field name="attachment_ids" widget="many2many_binary" string="Copies"/>
+                <field name="expires_on" optional="show"/>
+                <field name="state" widget="badge" readonly="1"
+                       decoration-success="state in ('verified','waived','not_applicable')"
+                       decoration-info="state == 'received'"
+                       decoration-danger="state in ('rejected','expired')"/>
+                <field name="received_by_id" optional="hide"/>
+                <field name="verified_by_id" optional="show"/>
+                <field name="waiver_reason" optional="hide"/>
+                <field name="note" optional="hide"/>
+                <field name="level" column_invisible="1"/>
+                <button name="action_receive" type="object" string="Received" icon="fa-inbox"
+                        invisible="state not in ('required','rejected','expired')"/>
+                <button name="action_verify" type="object" string="Verify" icon="fa-check"
+                        invisible="state != 'received'"
+                        groups="c2p_property_lease.group_property_administrator"/>
+                <button name="action_reject" type="object" string="Reject" icon="fa-times"
+                        invisible="state not in ('received','verified')"
+                        groups="c2p_property_lease.group_property_administrator"/>
+                <button name="action_not_applicable" type="object" string="N/A" icon="fa-ban"
+                        invisible="state not in ('required','received')"
+                        groups="c2p_property_lease.group_property_administrator"/>
+                <button name="action_waive" type="object" string="Waive" icon="fa-unlock"
+                        invisible="state in ('verified','waived','not_applicable')"
+                        groups="c2p_property_lease.group_ceo"/>
+                <button name="action_reset" type="object" string="Reset" icon="fa-undo"
+                        invisible="state == 'required'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_document_check_search" model="ir.ui.view">
+        <field name="name">c2p.document.check.search</field>
+        <field name="model">c2p.document.check</field>
+        <field name="arch" type="xml">
+            <search string="Owner's Documents">
+                <field name="requirement_id"/>
+                <field name="opportunity_id"/>
+                <filter name="outstanding" string="Not verified"
+                        domain="[('mandatory','=',True),('level','&lt;',2)]"/>
+                <filter name="to_verify" string="Waiting for Admin"
+                        domain="[('state','=','received')]"/>
+                <group>
+                    <filter name="group_opportunity" string="Property" context="{'group_by': 'opportunity_id'}"/>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Admin's queue across every property: what has been collected and
+         is waiting for the second check. -->
+    <record id="action_document_check_to_verify" model="ir.actions.act_window">
+        <field name="name">Owner's Documents to Verify</field>
+        <field name="res_model">c2p.document.check</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_to_verify': 1, 'search_default_group_opportunity': 1}</field>
+    </record>
+
+</odoo>

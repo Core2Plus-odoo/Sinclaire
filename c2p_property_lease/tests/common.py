@@ -73,3 +73,44 @@ def head_lease_vals(env, building, landlord, **kw):
     }
     vals.update(kw)
     return vals
+
+
+def attach_copy(env, line, user):
+    """A copy of the document, attached by `user`, as the checklist requires."""
+    attachment = (
+        env["ir.attachment"]
+        .with_user(user)
+        .create(
+            {
+                "name": f"{line.requirement_id.code}.pdf",
+                "raw": b"%PDF-1.4 test copy",
+                "mimetype": "application/pdf",
+                "res_model": line._name,
+                "res_id": line.id,
+            }
+        )
+    )
+    line.with_user(user).write({"attachment_ids": [(4, attachment.id)]})
+    return attachment
+
+
+def collect_documents(env, opportunity, user, stage=None):
+    """Business Development's lane: attach each mandatory copy and receive it.
+
+    BR-038. Through the same buttons a person uses, so a fixture cannot reach a
+    state the gates would refuse to a user.
+    """
+    lines = opportunity.document_check_ids.filtered(lambda c: c.mandatory and c.state == "required")
+    if stage:
+        lines = lines.filtered(lambda c: c.stage == stage)
+    for line in lines:
+        attach_copy(env, line, user)
+        line.with_user(user).action_receive()
+    return lines
+
+
+def verify_documents(opportunity, user):
+    """Admin / Property Management's lane: verify what was received."""
+    received = opportunity.document_check_ids.filtered(lambda c: c.state == "received")
+    received.with_user(user).action_verify()
+    return received
