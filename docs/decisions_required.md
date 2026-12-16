@@ -330,22 +330,25 @@ approved hold is finished, so a tenant who needs more time raises a new
 request — and no limit is enforced, because a limit invented here would become
 the policy by default.
 
-### OD-13. The acquisition document checklist — Open, and blocking BR-038
+### OD-13. The acquisition document checklist — Answered 15 December 2026
 
-`Building Finalization 25.11.2026.pdf` §3 says "Collect the **17 documents**
-listed in the document checklist". The checklist itself was not attached to
-the email of 26 November.
+The client sent *Document Checklist From Owner After The Finalization Of The
+Building*: seventeen numbered items. It is seeded verbatim, in the client's
+order, by `c2p_property_lease/data/document_requirement_data.xml`, and BR-038
+is built against it for acquisitions.
 
-§4 of the same note names nine verification items — Title Deed and ownership
-details, owner identification, Building Completion Certificate, Civil Defense
-Certificate, approved drawings, unit details, DEWA Premise Numbers,
-advertisement NOC, Ejari NOC — and six of the attachments are themselves
-documents on the list. That is most of it, and reconstructing the rest would
-be guessing which two or three are missing.
+What the list changed against the reconstruction from the 26 November
+documents: it adds the **Floor Affection Plan**, the **AutoCAD file**,
+**cheque copies** and a catch-all **Other documents**; it makes the insurance
+certificate conditional ("if any"); it puts the **LOI – Head Lease Offer**
+first; and it treats the unit list and the DEWA premise numbers as **one
+item**. Two items are conditional and one is a catch-all; those three are
+optional and never block. The other fourteen are mandatory.
 
-BR-038 builds the mechanism either way: the requirement list is a table the
-client maintains, not code. What is seeded from these documents is marked as
-a starting set, and the module's data file says so.
+Still open, and registered separately because it is a different question: the
+list's title says it is collected *after* finalization, while the flow chart
+has some ownership documents collected *before* Finance costs the building.
+Which ones is OD-22.
 
 ---
 
@@ -460,6 +463,29 @@ change than 19.0.1.30.0 and is registered rather than taken.
 Not blocking: `annual_amount` with `grace_months` produces the correct
 annualised cost today for every term length. This is about which figure a user
 is asked to type.
+
+---
+
+### OD-22. Which owner's documents are needed before Finance costs a building — Open
+
+The owner's checklist (OD-13) is titled "after the finalization of the
+building", and the takeover workflow collects it at step 3, after the head
+lease offer is agreed. The flow chart, however, has Business Development
+"collect initial property and ownership documents" and "submit property
+details and documents for evaluation" **before** Finance reviews "proposed
+property and unit details".
+
+So some of the seventeen are needed earlier than the rest, and the client has
+not said which. The seed takes the three the flow chart's own words name —
+**Title Deed**, **Owner's Documents**, and the **List of Units with Sizes and
+DEWA Premise Numbers**, without which Finance has nothing to cost unit by
+unit — and holds the hand-off to Finance until those are collected. The rest
+are needed before the hand-off to Admin, and verified before any record is
+created.
+
+The stage is a field on each requirement, editable from Configuration, so the
+answer is a data change, not a code change. Until it is confirmed, the split is
+this document's reading of the flow chart and not the client's policy.
 
 ---
 

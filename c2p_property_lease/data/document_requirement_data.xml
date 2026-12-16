@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  BR-038 / OD-13: the client's "Document Checklist From Owner After The
+  Finalization Of The Building", received 15 December 2026. Seventeen items,
+  in the client's order and the client's wording; `sequence` is their number.
+
+  Mandatory unless the client wrote "(if any)" - insurance and the AutoCAD
+  file - or the item is the catch-all "Other documents".
+
+  The stage split is the one judgement made here, and it is OD-22: the flow
+  chart has Business Development collect "initial property and ownership
+  documents" before Finance reviews "property and unit details", and these
+  three are the items that sentence names. Everything else is collected after
+  the offer is agreed, as the list's own title says.
+
+  noupdate, because from install onwards this is the client's list to edit.
+-->
+<odoo noupdate="1">
+
+    <record id="doc_req_loi" model="c2p.document.requirement">
+        <field name="sequence">1</field>
+        <field name="code">LOI</field>
+        <field name="name">LOI – Head Lease Offer</field>
+        <field name="category">Agreement</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_title_deed" model="c2p.document.requirement">
+        <field name="sequence">2</field>
+        <field name="code">TITLE_DEED</field>
+        <field name="name">Title Deed</field>
+        <field name="category">Ownership</field>
+        <field name="stage">sourcing</field>
+    </record>
+
+    <record id="doc_req_owner_docs" model="c2p.document.requirement">
+        <field name="sequence">3</field>
+        <field name="code">OWNER_ID</field>
+        <field name="name">Owner's Documents</field>
+        <field name="category">Identification</field>
+        <field name="stage">sourcing</field>
+        <field name="note">Individual: passport, visa and Emirates ID copy.
+Company: trade licence, and the owner's passport, visa and Emirates ID copy.</field>
+    </record>
+
+    <record id="doc_req_completion" model="c2p.document.requirement">
+        <field name="sequence">4</field>
+        <field name="code">COMPLETION_CERT</field>
+        <field name="name">Building Completion Certificate</field>
+        <field name="category">Approvals</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_affection_plan" model="c2p.document.requirement">
+        <field name="sequence">5</field>
+        <field name="code">AFFECTION_PLAN</field>
+        <field name="name">Floor Affection Plan</field>
+        <field name="category">Drawings</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_civil_defense" model="c2p.document.requirement">
+        <field name="sequence">6</field>
+        <field name="code">CIVIL_DEFENSE</field>
+        <field name="name">Civil Defense Certificate</field>
+        <field name="category">Approvals</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_insurance" model="c2p.document.requirement">
+        <field name="sequence">7</field>
+        <field name="code">INSURANCE</field>
+        <field name="name">Comprehensive Insurance Certificate (if any)</field>
+        <field name="category">Insurance</field>
+        <field name="stage">takeover</field>
+        <field name="mandatory" eval="False"/>
+    </record>
+
+    <record id="doc_req_drawing" model="c2p.document.requirement">
+        <field name="sequence">8</field>
+        <field name="code">ARCH_DRAWING</field>
+        <field name="name">Approved Architectural Drawing</field>
+        <field name="category">Drawings</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_unit_list" model="c2p.document.requirement">
+        <field name="sequence">9</field>
+        <field name="code">UNIT_LIST</field>
+        <field name="name">List of Units with Sizes and DEWA Premise Numbers</field>
+        <field name="category">Units</field>
+        <field name="stage">sourcing</field>
+        <field name="note">The client's Unit Details template: unit, size in sq ft and sq m, DEWA premise number.</field>
+    </record>
+
+    <record id="doc_req_autocad" model="c2p.document.requirement">
+        <field name="sequence">10</field>
+        <field name="code">AUTOCAD</field>
+        <field name="name">AutoCAD File of Drawing (if any)</field>
+        <field name="category">Drawings</field>
+        <field name="stage">takeover</field>
+        <field name="mandatory" eval="False"/>
+    </record>
+
+    <record id="doc_req_head_lease" model="c2p.document.requirement">
+        <field name="sequence">11</field>
+        <field name="code">HEAD_LEASE</field>
+        <field name="name">Head Lease Agreement (signed by both parties)</field>
+        <field name="category">Agreement</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_management_letter" model="c2p.document.requirement">
+        <field name="sequence">12</field>
+        <field name="code">MGMT_LETTER</field>
+        <field name="name">Management Contract Letter</field>
+        <field name="category">Agreement</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_payment_schedule" model="c2p.document.requirement">
+        <field name="sequence">13</field>
+        <field name="code">PAYMENT_SCHEDULE</field>
+        <field name="name">Payment Schedule</field>
+        <field name="category">Payment</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_cheque_copies" model="c2p.document.requirement">
+        <field name="sequence">14</field>
+        <field name="code">CHEQUE_COPIES</field>
+        <field name="name">Cheque Copies</field>
+        <field name="category">Payment</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_noc_advertisement" model="c2p.document.requirement">
+        <field name="sequence">15</field>
+        <field name="code">NOC_ADVERTISEMENT</field>
+        <field name="name">NOC for Advertisement</field>
+        <field name="category">NOC</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_noc_ejari" model="c2p.document.requirement">
+        <field name="sequence">16</field>
+        <field name="code">NOC_EJARI</field>
+        <field name="name">NOC for Ejari</field>
+        <field name="category">NOC</field>
+        <field name="stage">takeover</field>
+    </record>
+
+    <record id="doc_req_other" model="c2p.document.requirement">
+        <field name="sequence">17</field>
+        <field name="code">OTHER</field>
+        <field name="name">Other Documents</field>
+        <field name="category">Other</field>
+        <field name="stage">takeover</field>
+        <field name="mandatory" eval="False"/>
+    </record>
+
+</odoo>

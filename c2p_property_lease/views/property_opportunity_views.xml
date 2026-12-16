@@ -18,6 +18,7 @@
                 <field name="indicative_annual_rent" string="Indicative Rent" optional="show" sum="Total"/>
                 <field name="proposed_annual_cost" string="Proposed Cost" optional="show" sum="Total"/>
                 <field name="breakeven_occupancy" string="Break-Even %" optional="show" widget="float" digits="[6,1]"/>
+                <field name="documents_progress" optional="show"/>
                 <field name="finance_user_id" optional="hide"/>
                 <field name="approver_user_id" optional="hide"/>
                 <field name="state" widget="badge"/>
@@ -94,7 +95,7 @@
                             <field name="apartment_count"/>
                             <field name="shop_count"/>
                             <field name="indicative_annual_rent"/>
-                            <field name="documents_complete"/>
+                            <field name="documents_progress"/>
                         </group>
                     </group>
                     <group>
@@ -129,6 +130,18 @@
                         </field>
                         <field name="annual_operating_cost"/>
                     </group>
+                    <!-- BR-038. The client's seventeen. Business Development
+                         attaches each copy and marks it Received; Admin
+                         verifies. The hand-offs above refuse until the
+                         documents their lane needs are there. -->
+                    <group string="Owner's documents">
+                        <field name="documents_outstanding" readonly="1"
+                               invisible="documents_complete"/>
+                        <button name="action_build_checklist" type="object"
+                                string="Add Missing Requirements" class="btn-link" colspan="2"
+                                invisible="state in ('converted','declined','withdrawn')"/>
+                    </group>
+                    <field name="document_check_ids" nolabel="1"/>
                     <group string="Finance's recommendation">
                         <field name="cost_note" nolabel="1"
                                placeholder="What the figure assumes, and what it depends on."/>
@@ -179,6 +192,8 @@
                 <filter name="mine_approval" string="Waiting on me (Approval)"
                         domain="[('state','=','with_management'),('approver_user_id','=',uid)]"/>
                 <separator/>
+                <filter name="docs_waiting" string="Documents outstanding"
+                        domain="[('documents_complete','=',False),('state','not in',['converted','declined','withdrawn'])]"/>
                 <filter name="thin" string="Break-even above 80%"
                         domain="[('breakeven_occupancy','&gt;',80)]"/>
                 <group>

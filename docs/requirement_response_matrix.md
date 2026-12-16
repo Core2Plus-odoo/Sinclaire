@@ -88,7 +88,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-035 | 4.2 | Duplicate-contact warning; unit matching by type, dates, price, furnishing, location | Should | Cus | `crm.lead` | Duplicate detection + matcher | S2 | — |
 | BR-036 | 4.2 | **Approval required before sending** offers below approved minimum rent, non-standard deposits, free periods, waived charges or daily-rental exceptions | Must | Cus | `c2p.lease` | Pending Approval state | S2 | — |
 | BR-037 | 4.2.1 | Qualified enquiry flows into the Tenant Information Form without retyping; separate forms for individual and company, one linked record | Must | Cus | `res.partner` | TIF model | S2 | — |
-| BR-038 | 4.2.1 | Configurable document checklist with **Required / Received / Verified / Expired / Rejected / Waived with Approval / Not Applicable**, verifier and date; contracting blocked where mandatory items incomplete | Must | Cus | new checklist model | Stage-gated checklist | S2 | — |
+| BR-038 | 4.2.1 | Configurable document checklist with **Required / Received / Verified / Expired / Rejected / Waived with Approval / Not Applicable**, verifier and date; contracting blocked where mandatory items incomplete | Must | Cus | `c2p.document.requirement`, `c2p.document.check` | Built for acquisitions: the client's seventeen owner's documents (OD-13) seeded and editable; collected before Finance and Admin, verified before records are created; collector and verifier must differ; waiver needs Senior Management and a reason. Stage split is OD-22. Tenancy documents (BR-077) not yet on it | S2 | Partial |
 | BR-039 | 4.2.1 | Identity numbers and copies restricted: role-based access, export control, retention, masking, deletion/archival, approved before go-live | Must | Cus | checklist, partner | Field-level security (OD-06) | S2 | — |
 | BR-040 | 4.2.1 | Duplicate applicant detection using permitted identifiers **without exposing restricted values** to unauthorised users | Must | Cus | `res.partner` | Hashed/masked match | S2 | — |
 | BR-041 | 4.2.2 | Quotation built from selected unit and approved offer, showing the full charge set, payee instructions, validity and total due | Must | Cus | `sale.order` | Quotation template | S2 | — |
@@ -299,8 +299,8 @@ than an agreed deliverable.
 | Status | Count |
 | --- | --- |
 | Built | 21 |
-| Partial | 35 |
-| Not started | 130 |
+| Partial | 36 |
+| Not started | 129 |
 
 186 requirements, BR-001 to BR-186 with no gaps or duplicates, of which **3
 carry the BRD's own IDs** (BR-001 to BR-003). Counts are generated from the

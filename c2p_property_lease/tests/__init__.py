@@ -3,6 +3,7 @@ from . import test_cheque_exception
 from . import test_cheque_hold
 from . import test_cheque_payee
 from . import test_cheque_undertaking
+from . import test_document_checklist
 from . import test_head_lease
 from . import test_head_lease_onboarding
 from . import test_invoice_idempotency
