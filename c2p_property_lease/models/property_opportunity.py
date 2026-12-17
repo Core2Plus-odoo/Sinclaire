@@ -37,6 +37,8 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .document_requirement import COLLECTED
+from .document_requirement import SATISFIED
 from .operating_cost import breakeven_occupancy
 from .operating_cost import suggested_annual_rent
 
@@ -103,11 +105,27 @@ class C2pPropertyOpportunity(models.Model):
         help="What the units are expected to let for in a year, before Finance costs it. "
         "The offer letter calls this indicative and so does this field.",
     )
+    # BR-038. Was a boolean somebody ticked, with a help text saying the
+    # itemised checklist "is not modelled here". It is now, and the client's
+    # own list of seventeen is seeded. The flag is derived from that list and
+    # the gates read the list itself, so writing the flag opens nothing.
+    document_check_ids = fields.One2many("c2p.document.check", "opportunity_id", string="Owner's Documents")
     documents_complete = fields.Boolean(
-        string="Owner's Documents Collected",
-        tracking=True,
-        help="The ownership, identification, approval and NOC pack is in hand. The "
-        "itemised checklist is its own requirement and is not modelled here.",
+        compute="_compute_documents_progress",
+        store=True,
+        string="Owner's Documents Verified",
+        help="Every mandatory document is verified, waived with approval, or not applicable.",
+    )
+    documents_outstanding = fields.Char(
+        compute="_compute_documents_progress",
+        store=True,
+        help="Mandatory documents not yet verified, by name.",
+    )
+    documents_progress = fields.Char(
+        compute="_compute_documents_progress",
+        store=True,
+        string="Documents",
+        help="Mandatory documents collected and verified, out of how many.",
     )
     source_note = fields.Text(string="How It Came To Us")
 
@@ -213,12 +231,81 @@ class C2pPropertyOpportunity(models.Model):
             if min(rec.apartment_count, rec.shop_count, rec.indicative_annual_rent, rec.proposed_annual_cost) < 0:
                 raise ValidationError(self.env._("Counts and amounts cannot be negative."))
 
+    @api.depends("document_check_ids.level", "document_check_ids.mandatory")
+    def _compute_documents_progress(self):
+        for rec in self:
+            mandatory = rec.document_check_ids.filtered("mandatory")
+            missing = mandatory.filtered(lambda c: c.level < SATISFIED)
+            rec.documents_complete = bool(mandatory) and not missing
+            rec.documents_outstanding = ", ".join(missing.mapped("requirement_id.name"))
+            rec.documents_progress = self.env._(
+                "%(collected)s collected, %(verified)s verified of %(total)s",
+                collected=len(mandatory.filtered(lambda c: c.level >= COLLECTED)),
+                verified=len(mandatory) - len(missing),
+                total=len(mandatory),
+            )
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             vals["state"] = "sourced"
             vals["sourced_by_id"] = self.env.uid
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        # BR-038. Built when the record exists, so the first hand-off is gated
+        # from the start and nobody has to remember to ask for the list.
+        records.action_build_checklist()
+        return records
+
+    def action_build_checklist(self):
+        """Add a line for each active requirement the record lacks.
+
+        Additive, so a requirement the client adds later reaches records
+        already in flight - including any created before the checklist
+        existed - without disturbing anything verified on them.
+        """
+        Requirement = self.env["c2p.document.requirement"].sudo()
+        Check = self.env["c2p.document.check"].sudo()
+        for rec in self:
+            # Owner's documents only: the tenant's file is the lease's (BR-077).
+            wanted = Requirement.search([("company_id", "in", [False, rec.company_id.id]), ("subject", "=", "owner")])
+            missing = wanted - rec.document_check_ids.requirement_id
+            Check.create([{"requirement_id": req.id, "opportunity_id": rec.id} for req in missing])
+        return True
+
+    def _refuse_unless_documents_reach(self, level, what, stage=None):
+        """BR-038's gate. Called from the transitions, never from a button alone.
+
+        Reads the checklist lines, not `documents_complete`: a stored compute
+        can still be written through the ORM, and a gate whose input can be
+        written is a gate with its bypass beside it.
+        """
+        for rec in self:
+            if not rec.document_check_ids:
+                raise UserError(self.env._("%s has no owner's document checklist. Build it first.", rec.display_name))
+            lines = rec.document_check_ids.filtered("mandatory")
+            if stage:
+                lines = lines.filtered(lambda c, s=stage: c.stage == s)
+            short = lines.filtered(lambda c, lv=level: c.level < lv)
+            if short:
+                raise UserError(
+                    self.env._(
+                        "%(name)s cannot go %(what)s yet. Still outstanding: %(missing)s.",
+                        name=rec.display_name,
+                        what=what,
+                        missing=", ".join(short.mapped("requirement_id.name")),
+                    )
+                )
+
+    def action_view_documents(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Owner's Documents"),
+            "res_model": "c2p.document.check",
+            "view_mode": "list,form",
+            "domain": [("opportunity_id", "=", self.id)],
+            "context": {"default_opportunity_id": self.id},
+        }
 
     def write(self, vals):
         if "state" in vals and not self.env.context.get(STATE_MOVE_CONTEXT_KEY):
@@ -273,15 +360,11 @@ class C2pPropertyOpportunity(models.Model):
     def action_send_to_finance(self):
         """Business Development hands over for costing."""
         self._require("sourced", "with_management")
+        # Flow chart, Business Development lane: collect the initial property
+        # and ownership documents, then submit for evaluation. Collected is
+        # enough here; verifying them is Admin's lane, later.
+        self._refuse_unless_documents_reach(COLLECTED, self.env._("to Finance"), stage="sourcing")
         for rec in self:
-            if not rec.documents_complete:
-                raise UserError(
-                    self.env._(
-                        "%(name)s has no owner's document pack recorded. Finance cannot cost "
-                        "a building whose ownership and approvals are unverified.",
-                        name=rec.name,
-                    )
-                )
             if not rec.finance_user_id:
                 raise UserError(self.env._("Name the Finance reviewer before sending %s over.", rec.name))
         self._set_state("with_finance")
@@ -379,6 +462,10 @@ class C2pPropertyOpportunity(models.Model):
         entirely.
         """
         self._require("accepted")
+        # "Coordinate final agreement and documentation" precedes Admin's
+        # "Receive approved offer and property documentation": the whole pack
+        # travels, not part of it.
+        self._refuse_unless_documents_reach(COLLECTED, self.env._("to Admin"))
         for rec in self:
             if not rec.admin_user_id:
                 raise UserError(self.env._("Name who in Admin is taking %s before handing it over.", rec.name))
@@ -411,6 +498,9 @@ class C2pPropertyOpportunity(models.Model):
         committing to a landlord on incomplete evidence.
         """
         self._require("with_admin")
+        # "Verify required documents and agreement" precedes "Create property
+        # and unit records". Received is not verified.
+        self._refuse_unless_documents_reach(SATISFIED, self.env._("into a building"))
         for rec in self:
             if rec.building_id:
                 raise UserError(self.env._("%s has already been converted.", rec.name))

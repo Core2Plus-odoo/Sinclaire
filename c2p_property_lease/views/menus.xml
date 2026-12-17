@@ -12,6 +12,9 @@
               parent="menu_property_operations"
               action="action_property_opportunity" sequence="1"/>
 
+    <menuitem id="menu_document_check_to_verify" name="Owner's Documents to Verify"
+              parent="menu_property_operations" action="action_document_check_to_verify" sequence="2"
+              groups="group_property_administrator"/>
     <menuitem id="menu_head_lease" name="Head Leases" parent="menu_property_operations"
               action="action_head_lease" sequence="5"
               groups="group_property_manager"/>
@@ -43,6 +46,8 @@
               groups="group_property_manager"/>
     <menuitem id="menu_building" name="Buildings" parent="menu_property_config"
               action="action_building" sequence="10"/>
+    <menuitem id="menu_document_requirement" name="Document Requirements" parent="menu_property_config"
+              action="action_document_requirement" sequence="20"/>
     <menuitem id="menu_sample_loader" name="Load Sample Portfolio" parent="menu_property_config"
               action="action_sample_loader" sequence="90"
               groups="group_property_manager"/>

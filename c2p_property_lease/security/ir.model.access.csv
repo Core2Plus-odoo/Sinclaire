@@ -33,3 +33,7 @@ access_opportunity_manager,property opportunity manager,model_c2p_property_oppor
 access_operating_cost_user,operating cost user,model_c2p_operating_cost_line,group_property_user,1,0,0,0
 access_operating_cost_finance,operating cost finance,model_c2p_operating_cost_line,group_finance,1,1,1,1
 access_operating_cost_manager,operating cost manager,model_c2p_operating_cost_line,group_property_manager,1,1,1,1
+access_document_requirement_user,owner document requirement user,model_c2p_document_requirement,group_property_user,1,0,0,0
+access_document_requirement_manager,owner document requirement manager,model_c2p_document_requirement,group_property_manager,1,1,1,1
+access_document_check_user,owner document check user,model_c2p_document_check,group_property_user,1,1,0,0
+access_document_check_manager,owner document check manager,model_c2p_document_check,group_property_manager,1,1,1,1
