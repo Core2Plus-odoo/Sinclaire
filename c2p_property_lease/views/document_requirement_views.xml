@@ -7,12 +7,14 @@
         <field name="name">c2p.document.requirement.list</field>
         <field name="model">c2p.document.requirement</field>
         <field name="arch" type="xml">
-            <list string="Owner Document Requirements" editable="bottom">
+            <list string="Document Requirements" editable="bottom">
                 <field name="sequence" string="No."/>
                 <field name="name"/>
                 <field name="code"/>
                 <field name="category" optional="show"/>
                 <field name="stage"/>
+                <field name="subject" optional="show"/>
+                <field name="applies_to" optional="show" invisible="subject != 'tenant'"/>
                 <field name="mandatory"/>
                 <field name="note" optional="hide"/>
                 <field name="company_id" optional="hide" groups="base.group_multi_company"/>
@@ -22,7 +24,7 @@
     </record>
 
     <record id="action_document_requirement" model="ir.actions.act_window">
-        <field name="name">Owner Document Requirements</field>
+        <field name="name">Document Requirements</field>
         <field name="res_model">c2p.document.requirement</field>
         <field name="view_mode">list</field>
         <field name="help" type="html">
@@ -44,6 +46,7 @@
                 <field name="sequence" string="No."/>
                 <field name="requirement_id" readonly="1"/>
                 <field name="opportunity_id" optional="hide" readonly="1"/>
+                <field name="lease_id" optional="hide" readonly="1"/>
                 <field name="stage" optional="show"/>
                 <field name="mandatory" optional="show"/>
                 <field name="attachment_ids" widget="many2many_binary" string="Copies"/>

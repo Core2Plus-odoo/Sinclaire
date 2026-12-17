@@ -15,3 +15,4 @@ from . import test_roles
 from . import test_sample_portfolio
 from . import test_security
 from . import test_tenancy_event
+from . import test_tenant_file

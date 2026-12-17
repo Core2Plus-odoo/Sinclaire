@@ -266,7 +266,8 @@ class C2pPropertyOpportunity(models.Model):
         Requirement = self.env["c2p.document.requirement"].sudo()
         Check = self.env["c2p.document.check"].sudo()
         for rec in self:
-            wanted = Requirement.search([("company_id", "in", [False, rec.company_id.id])])
+            # Owner's documents only: the tenant's file is the lease's (BR-077).
+            wanted = Requirement.search([("company_id", "in", [False, rec.company_id.id]), ("subject", "=", "owner")])
             missing = wanted - rec.document_check_ids.requirement_id
             Check.create([{"requirement_id": req.id, "opportunity_id": rec.id} for req in missing])
         return True
