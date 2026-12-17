@@ -1,0 +1,25 @@
+# Sinclair demo: Odoo 19 + the C2P property modules, invented sample data only.
+# Started by ./deploy.sh. Separate compose project, network and volumes:
+# shares nothing with any other stack on the server.
+name: sinclair-demo
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: {POSTGRES_USER: odoo, POSTGRES_PASSWORD: odoo, POSTGRES_DB: postgres}
+    volumes: [pgdata:/var/lib/postgresql/data]
+  odoo:
+    image: odoo:19.0
+    restart: unless-stopped
+    depends_on: [db]
+    environment: {HOST: db, USER: odoo, PASSWORD: odoo, DEMO_PASSWORD: "${DEMO_PASSWORD}"}
+    command: ["odoo", "-d", "sinclair_demo", "--db-filter=^sinclair_demo$$", "--proxy-mode", "--no-database-list"]
+    volumes: ["../..:/mnt/extra-addons:ro", "./kit:/kit:ro", "filestore:/var/lib/odoo"]
+    ports: ["127.0.0.1:8069:8069"]
+  tunnel:
+    # Temporary https address on trycloudflare.com: no domain, no DNS, no open port.
+    image: cloudflare/cloudflared:2024.12.2
+    restart: unless-stopped
+    depends_on: [odoo]
+    command: ["tunnel", "--no-autoupdate", "--url", "http://odoo:8069"]
+volumes: {pgdata: {}, filestore: {}}
