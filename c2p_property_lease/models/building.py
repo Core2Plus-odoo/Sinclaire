@@ -3,6 +3,7 @@ from odoo import fields
 from odoo import models
 
 from .operating_cost import breakeven_occupancy
+from .operating_cost import expected_cash_gap
 from .unit import COMMERCIAL_UNIT_TYPES
 from .unit import EMPTY_STATES
 
@@ -160,6 +161,32 @@ class C2pBuilding(models.Model):
     )
     currency_id = fields.Many2one(related="company_id.currency_id")
 
+    # --- BR-122: vacancy loss and expected cash gap ------------------------
+    vacancy_loss = fields.Monetary(
+        compute="_compute_unit_stats",
+        store=True,
+        string="Vacancy Loss To Date",
+        help="Rent forgone on units standing empty since their last tenancy "
+        "ended, at market rent / 365 x days. Ours only under a head lease: "
+        "under Owner Management the empty unit is the landlord's loss, and "
+        "reporting it here would report the landlord's money as ours (BRD §6.1).",
+    )
+    never_let_count = fields.Integer(
+        compute="_compute_unit_stats",
+        store=True,
+        string="Empty, Never Let",
+        help="Units standing empty with no tenancy ever ended, so no expiry to "
+        "age a loss from. Not in Vacancy Loss To Date, and shown here so that "
+        "a newly acquired building does not read as costing nothing (OD-20).",
+    )
+    expected_cash_gap = fields.Monetary(
+        compute="_compute_head_lease",
+        string="Expected Cash Gap",
+        help="What the building still needs, beyond its contracted rent, to "
+        "cover its own annual cost. Zero when it covers itself: the surplus is "
+        "Gross Margin, with its sign.",
+    )
+
     _code_uniq = models.Constraint(
         "UNIQUE (code, company_id)",
         "The building code must be unique.",
@@ -195,6 +222,7 @@ class C2pBuilding(models.Model):
                 rec.gross_margin = 0.0
                 rec.coverage_ratio = 0.0
                 rec.breakeven_occupancy = 0.0
+                rec.expected_cash_gap = 0.0
                 continue
             lease = HeadLease.search(
                 [("building_id", "=", rec.id), ("state", "=", "active")],
@@ -216,6 +244,7 @@ class C2pBuilding(models.Model):
             rec.gross_margin = rec.contracted_rent - total_cost
             rec.coverage_ratio = rec.contracted_rent / total_cost if total_cost else 0.0
             rec.breakeven_occupancy = breakeven_occupancy(total_cost, rec.potential_rent)
+            rec.expected_cash_gap = expected_cash_gap(total_cost, rec.contracted_rent)
 
     @api.depends("declared_residential_units", "declared_commercial_units")
     def _compute_declared(self):
@@ -227,6 +256,8 @@ class C2pBuilding(models.Model):
         "unit_ids.current_lease_id.annual_rent",
         "unit_ids.market_rent",
         "unit_ids.unit_type",
+        "unit_ids.vacancy_loss",
+        "unit_ids.vacancy_basis",
         "declared_unit_count",
         "declared_residential_units",
         "declared_commercial_units",
@@ -260,6 +291,9 @@ class C2pBuilding(models.Model):
             rec.contracted_rent = let_rent if own else 0.0
             rec.managed_rent = 0.0 if own else let_rent
             rec.potential_rent = sum(units.mapped("market_rent"))
+            # BR-122. The same split as the rent above, for the same reason.
+            rec.vacancy_loss = sum(units.mapped("vacancy_loss")) if own else 0.0
+            rec.never_let_count = len(units.filtered(lambda u: u.vacancy_basis == "never_let"))
 
     def action_view_units(self):
         self.ensure_one()

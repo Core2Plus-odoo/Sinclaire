@@ -78,6 +78,14 @@
                             <field name="gross_margin"/>
                             <field name="coverage_ratio" digits="[16,2]"/>
                             <field name="breakeven_occupancy" digits="[16,1]"/>
+                            <!-- BR-122. The money beside the percentage: how much
+                                 the building is short, and what its empty units
+                                 have cost so far. Never-let units are counted
+                                 separately because their loss is not in the
+                                 figure above them (OD-20). -->
+                            <field name="expected_cash_gap" decoration-danger="expected_cash_gap &gt; 0"/>
+                            <field name="vacancy_loss"/>
+                            <field name="never_let_count" decoration-warning="never_let_count &gt; 0"/>
                             <field name="analytic_account_id"/>
                         </group>
                         <group>

@@ -26,8 +26,10 @@ from psycopg2 import IntegrityError
 from odoo import fields
 from odoo.addons.c2p_property_lease.models.operating_cost import DEFAULT_TARGET_MARGIN_PCT
 from odoo.addons.c2p_property_lease.models.operating_cost import breakeven_occupancy
+from odoo.addons.c2p_property_lease.models.operating_cost import expected_cash_gap
 from odoo.addons.c2p_property_lease.models.operating_cost import grace_amortised_annual_cost
 from odoo.addons.c2p_property_lease.models.operating_cost import suggested_annual_rent
+from odoo.addons.c2p_property_lease.models.operating_cost import vacancy_loss
 from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
@@ -75,6 +77,55 @@ class TestTheFormulaItself(TransactionCase):
 
     def test_no_margin_suggests_cost(self):
         self.assertAlmostEqual(suggested_annual_rent(1_000_000.0, 0.0), 1_000_000.0, places=6)
+
+
+@tagged("post_install", "-at_install")
+class TestVacancyAndCashGapFormulas(TransactionCase):
+    """BR-122's two remaining figures, as pure functions.
+
+    Invented round numbers throughout: BRD §9.2.4 and hard rule 4 keep the
+    source workbooks out of this repository. The formula is the client's —
+    their vacancy register writes it out as annual rent / 365 * days — and the
+    numbers are not.
+    """
+
+    def test_vacancy_loss_is_annual_rent_over_365_times_days(self):
+        """73 days is a fifth of 365, so a fifth of the rent."""
+        self.assertAlmostEqual(vacancy_loss(1_000_000.0, 73), 200_000.0, places=6)
+
+    def test_a_full_year_empty_loses_a_full_year_of_rent(self):
+        self.assertAlmostEqual(vacancy_loss(365_000.0, 365), 365_000.0, places=6)
+
+    def test_no_days_empty_is_no_loss(self):
+        for days in (0, None, -5):
+            with self.subTest(days=days):
+                self.assertEqual(vacancy_loss(1_000_000.0, days), 0.0)
+
+    def test_no_rent_on_record_is_no_loss_rather_than_a_guessed_one(self):
+        """BR-018 refuses release without a market rent, so a missing figure
+        means a unit that was never lettable. Inventing a rent would invent a
+        loss."""
+        for rent in (0.0, None):
+            with self.subTest(rent=rent):
+                self.assertEqual(vacancy_loss(rent, 90), 0.0)
+
+    def test_the_cash_gap_is_cost_less_contracted_rent(self):
+        self.assertAlmostEqual(expected_cash_gap(1_000_000.0, 750_000.0), 250_000.0, places=6)
+
+    def test_a_building_that_covers_itself_has_no_gap(self):
+        """Floored, not negative. A negative gap in a column headed Gap is
+        summed with the real ones and nets them off."""
+        self.assertEqual(expected_cash_gap(750_000.0, 1_000_000.0), 0.0)
+        self.assertEqual(expected_cash_gap(750_000.0, 750_000.0), 0.0)
+
+    def test_summing_floored_gaps_does_not_let_a_surplus_hide_a_deficit(self):
+        """The reason the floor exists, stated as the property it protects.
+        One building 200,000 short and one 200,000 ahead: the portfolio is
+        200,000 short, and netting the totals would report nothing."""
+        short = expected_cash_gap(1_200_000.0, 1_000_000.0)
+        ahead = expected_cash_gap(1_000_000.0, 1_200_000.0)
+        self.assertAlmostEqual(short + ahead, 200_000.0, places=6)
+        self.assertEqual(expected_cash_gap(2_200_000.0, 2_200_000.0), 0.0)
 
 
 @tagged("post_install", "-at_install")
@@ -239,9 +290,9 @@ class TestTheCostBase(TransactionCase):
             )
 
     # ------------------------------------------- the regression, on each caller
-    def _let_building(self):
+    def _let_building(self, **kw):
         """A building with a known potential rent, so break-even is checkable."""
-        building = self._building()
+        building = self._building(**kw)
         unit = self.env["c2p.unit"].create(
             {
                 "name": f"OC-{self._seq:03d}",
@@ -277,6 +328,32 @@ class TestTheCostBase(TransactionCase):
             }
         )
         lease._activate_as_loaded()
+        return lease
+
+    def _let_and_expire(self, building, ended_days_ago, rent=500_000.0):
+        """A tenancy that ran and ended `ended_days_ago` days before today.
+
+        Ended through the expiry cron rather than by writing the state, so the
+        unit moves to Vacant the way it does in production -
+        `test_lease.py::test_expiring_releases_the_unit` takes the same path.
+        """
+        unit = building.unit_ids[:1]
+        today = fields.Date.context_today(self.env.user)
+        end = today - timedelta(days=ended_days_ago)
+        lease = self.env["c2p.lease"].create(
+            {
+                "tenant_id": self.landlord.id,
+                "unit_id": unit.id,
+                "date_start": end - timedelta(days=364),
+                "date_end": end,
+                "annual_rent": rent,
+                "cheque_count": "4",
+            }
+        )
+        lease._activate_as_loaded()
+        self.env["c2p.lease"]._cron_expire_leases()
+        unit.invalidate_recordset()
+        building.invalidate_recordset()
         return lease
 
     def _active_head_lease(self, building, amount=400_000.0):
@@ -500,6 +577,121 @@ class TestTheCostBase(TransactionCase):
             HeadLease._term_in_months(fields.Date.to_date("2026-05-01"), fields.Date.to_date("2026-04-01")),
             0.0,
         )
+
+    # ---------------------------------------------------- BR-122 vacancy
+    def test_a_let_unit_carries_no_vacancy_loss(self):
+        building = self._let_building()
+        self._active_head_lease(building)
+        self._let(building)
+        unit = building.unit_ids[:1]
+        unit.invalidate_recordset()
+        self.assertEqual(unit.vacancy_basis, "occupied")
+        self.assertEqual(unit.vacancy_loss, 0.0)
+
+    def test_an_expired_tenancy_ages_the_loss_from_its_end_date(self):
+        """The regression: nothing computed this before. 1,000,000 a year,
+        empty 73 days since the tenancy ended, is 200,000 forgone."""
+        building = self._let_building()
+        self._active_head_lease(building)
+        lease = self._let_and_expire(building, ended_days_ago=73)
+        unit = building.unit_ids[:1]
+
+        self.assertEqual(lease.state, "expired")
+        self.assertIn(unit.state, ("vacant", "available"))
+        self.assertEqual(unit.vacancy_basis, "lease_end")
+        self.assertEqual(unit.vacancy_start, lease.date_end)
+        self.assertEqual(unit.vacancy_days, 73)
+        self.assertAlmostEqual(unit.vacancy_loss, 200_000.0, places=2)
+
+    def test_the_expiry_day_itself_is_the_tenants_and_costs_nothing(self):
+        """A unit relet the morning after expiry lost nothing. Counting the
+        expiry date would charge a day of loss on every clean turnaround."""
+        building = self._let_building()
+        self._active_head_lease(building)
+        self._let_and_expire(building, ended_days_ago=1)
+        unit = building.unit_ids[:1]
+        self.assertEqual(unit.vacancy_days, 1)
+
+    def test_a_unit_never_let_is_named_as_such_not_reported_as_costing_nothing(self):
+        """OD-20. No tenancy has ended, so there is no expiry to age from.
+        The loss is zero by the client's formula, and the basis says why, so a
+        new building's unlet stock does not read as free."""
+        building = self._let_building()
+        self._active_head_lease(building)
+        unit = building.unit_ids[:1]
+        unit.invalidate_recordset()
+        self.assertIn(unit.state, ("available", "vacant"))
+        self.assertEqual(unit.vacancy_basis, "never_let")
+        self.assertEqual(unit.vacancy_loss, 0.0)
+        self.assertEqual(building.never_let_count, 1)
+
+    def test_the_building_loss_is_the_sum_of_its_units(self):
+        """Two stored figures that must agree, so a test that walks both."""
+        building = self._let_building()
+        self._active_head_lease(building)
+        self._let_and_expire(building, ended_days_ago=73)
+        self.assertAlmostEqual(building.vacancy_loss, sum(building.unit_ids.mapped("vacancy_loss")), places=2)
+        self.assertAlmostEqual(building.vacancy_loss, 200_000.0, places=2)
+
+    def test_an_owner_managed_building_reports_no_vacancy_loss_as_ours(self):
+        """BRD §6.1. Under Owner Management an empty unit is the landlord's
+        loss. The unit still carries its own figure - it is a fact about the
+        unit - but the building does not count it as this company's."""
+        building = self._let_building(operating_model="owner_management")
+        self._let_and_expire(building, ended_days_ago=73)
+        unit = building.unit_ids[:1]
+        self.assertAlmostEqual(unit.vacancy_loss, 200_000.0, places=2)
+        self.assertEqual(building.vacancy_loss, 0.0)
+
+    def test_the_refresh_cron_runs_and_leaves_the_figures_right(self):
+        """The cron exists because the field's real input is the date. This
+        checks it runs clean over a real vacancy and changes nothing it should
+        not; ageing across a day boundary is not reproducible in a test."""
+        building = self._let_building()
+        self._active_head_lease(building)
+        self._let_and_expire(building, ended_days_ago=73)
+        self.env["c2p.unit"]._cron_refresh_vacancy()
+        unit = building.unit_ids[:1]
+        unit.invalidate_recordset()
+        self.assertEqual(unit.vacancy_days, 73)
+        self.assertAlmostEqual(unit.vacancy_loss, 200_000.0, places=2)
+
+    # ------------------------------------------------- BR-122 cash gap
+    def test_a_building_short_of_its_cost_shows_the_gap(self):
+        """400,000 landlord + 100,000 operating cost against 300,000
+        contracted is 200,000 short."""
+        building = self._let_building()
+        self._active_head_lease(building, amount=400_000.0)
+        self._cost_base(building, "building_id")
+        self._let(building, rent=300_000.0)
+        building.invalidate_recordset()
+        self.assertAlmostEqual(building.expected_cash_gap, 200_000.0, places=2)
+
+    def test_a_building_covering_its_cost_shows_no_gap(self):
+        building = self._let_building()
+        self._active_head_lease(building, amount=400_000.0)
+        self._let(building, rent=900_000.0)
+        building.invalidate_recordset()
+        self.assertEqual(building.expected_cash_gap, 0.0)
+        self.assertGreater(building.gross_margin, 0.0, "the surplus belongs in gross margin")
+
+    def test_the_cash_gap_follows_the_grace_amortised_cost(self):
+        """The gap is cost less rent, and the landlord half of the cost is the
+        amortised figure from 19.0.1.30.0. A gap computed on the nominal
+        amount would overstate it for every building with free months."""
+        building = self._let_building()
+        lease = self._active_head_lease(building, amount=1_000_000.0)
+        lease.write(
+            {
+                "date_start": fields.Date.to_date("2026-01-01"),
+                "date_end": fields.Date.to_date("2029-04-30"),
+                "grace_months": 10.0,
+            }
+        )
+        self._let(building, rent=500_000.0)
+        building.invalidate_recordset()
+        # 1,000,000 nominal over 40 months with 10 free is 750,000 a year.
+        self.assertAlmostEqual(building.expected_cash_gap, 250_000.0, places=2)
 
     def test_the_brd_days_field_follows_the_months_and_cannot_drift(self):
         """BRD §4.1.1 names the rent-free period in days, so the field stays —
