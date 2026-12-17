@@ -104,12 +104,14 @@ class TestOwnerDocumentChecklist(TransactionCase):
 
     # ------------------------------------------------------------- the list
     def test_the_seeded_list_is_the_clients_seventeen_in_their_order(self):
-        requirements = self.env["c2p.document.requirement"].search([("company_id", "=", False)])
+        requirements = self.env["c2p.document.requirement"].search(
+            [("company_id", "=", False), ("subject", "=", "owner")]
+        )
         self.assertEqual(requirements.mapped("name"), CLIENT_LIST)
         self.assertEqual(requirements.mapped("sequence"), list(range(1, 18)))
 
     def test_only_the_if_any_items_and_the_catch_all_are_optional(self):
-        optional = self.env["c2p.document.requirement"].search([("mandatory", "=", False)])
+        optional = self.env["c2p.document.requirement"].search([("mandatory", "=", False), ("subject", "=", "owner")])
         self.assertEqual(sorted(optional.mapped("code")), ["AUTOCAD", "INSURANCE", "OTHER"])
 
     def test_every_document_state_has_a_level_and_satisfied_implies_collected(self):

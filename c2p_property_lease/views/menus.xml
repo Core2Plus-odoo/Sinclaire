@@ -46,7 +46,7 @@
               groups="group_property_manager"/>
     <menuitem id="menu_building" name="Buildings" parent="menu_property_config"
               action="action_building" sequence="10"/>
-    <menuitem id="menu_document_requirement" name="Owner Document Requirements" parent="menu_property_config"
+    <menuitem id="menu_document_requirement" name="Document Requirements" parent="menu_property_config"
               action="action_document_requirement" sequence="20"/>
     <menuitem id="menu_sample_loader" name="Load Sample Portfolio" parent="menu_property_config"
               action="action_sample_loader" sequence="90"

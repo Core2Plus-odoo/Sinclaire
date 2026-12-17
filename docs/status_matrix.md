@@ -90,7 +90,7 @@ Registration Pending → Active → Under Notice → Renewed/Expired/Terminated/
 | Pending Approval | Offered | Leasing Director or Leasing Manager | Approved (BRD §9.2 names both for non-standard schedules) | Offered → Draft, Leasing Manager *(proposed)*, reason |
 | Draft | Offered | Leasing Agent | Approved pricing, standard schedule — no approval needed | as above |
 | Offered | Awaiting Signature | Leasing Agent | Tenant accepts; contract pack generated | free both ways, reason |
-| Awaiting Signature | Signed | Leasing Agent | All parties signed; signed document immutable from here | **No reversal.** Correction is an amendment version (BRD §5.1.3) |
+| Awaiting Signature | Signed | Leasing Agent | All parties signed; signed document immutable from here. **Refused until the tenant's mandatory application documents are verified, waived or not applicable** (BR-038, BR-077; `19.0.1.33.0`) | **No reversal.** Correction is an amendment version (BRD §5.1.3) |
 | Signed | Registration Pending | Property Administrator | Ejari submission raised | free both ways |
 | Registration Pending | Active | Property Administrator | Registration confirmed **and** payment instruments registered **and** mandatory documents verified | Active → Registration Pending, Leasing Manager *(proposed)*, reason |
 | Active | Under Notice | Property Administrator | Notice served or received | Under Notice → Active, Leasing Manager *(proposed)* — notice withdrawn |

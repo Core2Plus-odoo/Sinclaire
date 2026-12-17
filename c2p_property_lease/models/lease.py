@@ -8,6 +8,8 @@ from odoo.exceptions import ValidationError
 
 from .account_move import LIVE_INVOICE_STATES
 from .cheque_undertaking import COVERING_STATES as COVERING_UNDERTAKING_STATES
+from .document_requirement import SATISFIED
+from .document_requirement import TENANT
 from .unit import COMMERCIAL_UNIT_TYPES
 from .unit import EARNING_STATES
 
@@ -165,6 +167,10 @@ class C2pLease(models.Model):
     )
     # BR-108. copy=False: a renewal is a new tenancy and has not been moved out of.
     moveout_ids = fields.One2many("c2p.lease.moveout", "lease_id", string="Move-Outs", copy=False)
+    # BR-077. copy=False: a renewal is a new tenancy and collects its own file,
+    # since IDs and visas expire between terms.
+    document_check_ids = fields.One2many("c2p.document.check", "lease_id", string="Tenant File", copy=False)
+    documents_outstanding = fields.Char(compute="_compute_documents_outstanding")
     moveout_count = fields.Integer(compute="_compute_moveout_count")
     subscriptions_available = fields.Boolean(compute="_compute_subscriptions_available")
     pdc_count = fields.Integer(compute="_compute_pdc")
@@ -384,7 +390,50 @@ class C2pLease(models.Model):
         for vals in vals_list:
             if vals.get("name", "New") == "New":
                 vals["name"] = self.env["ir.sequence"].next_by_code("c2p.lease") or "New"
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        # BR-077. Built with the record, as the owner's checklist is, so the
+        # signing gate never meets a tenancy nobody asked the documents for.
+        records.action_build_tenant_file()
+        return records
+
+    TENANT_KINDS = {True: "company", False: "individual"}
+
+    def action_build_tenant_file(self):
+        """Add a line for each active tenant requirement that applies to this
+        tenant and that the file lacks, and drop lines that no longer apply
+        and were never acted on.
+
+        Additive in the same way as the owner's checklist, so a requirement
+        the client adds reaches tenancies in flight. The drop covers a tenant
+        corrected from an individual to a company: the passport lines go, the
+        trade licence arrives, and anything already received stays put.
+        """
+        Requirement = self.env["c2p.document.requirement"].sudo()
+        Check = self.env["c2p.document.check"].sudo()
+        for rec in self:
+            kind = self.TENANT_KINDS[bool(rec.tenant_id.is_company)]
+            wanted = Requirement.search(
+                [
+                    ("company_id", "in", [False, rec.company_id.id]),
+                    ("subject", "=", TENANT),
+                    ("applies_to", "in", ["all", kind]),
+                ]
+            )
+            lines = rec.document_check_ids.sudo()
+            lines.filtered(lambda c, w=wanted: c.requirement_id not in w and c.state == "required").unlink()
+            missing = wanted - lines.exists().requirement_id
+            Check.create([{"requirement_id": req.id, "lease_id": rec.id} for req in missing])
+        return True
+
+    @api.depends("document_check_ids.level", "document_check_ids.mandatory", "document_check_ids.stage")
+    def _compute_documents_outstanding(self):
+        for rec in self:
+            short = rec._tenant_documents_short_of("tenant_application")
+            rec.documents_outstanding = ", ".join(short.mapped("requirement_id.name"))
+
+    def _tenant_documents_short_of(self, stage):
+        self.ensure_one()
+        return self.document_check_ids.filtered(lambda c: c.mandatory and c.stage == stage and c.level < SATISFIED)
 
     # The context key `_activate_as_loaded` sets. Writing it by hand is
     # possible, which is the point of naming it after what it means: a caller
@@ -440,6 +489,26 @@ class C2pLease(models.Model):
                             lease=rec.display_name,
                         )
                     )
+        if vals.get("state") == "signed" and not self.env.context.get(self.LOADED_CONTEXT_KEY):
+            for rec in self:
+                if rec.state == "signed":
+                    continue
+                # BR-038 / BR-077: "contracting blocked where mandatory items
+                # incomplete". Here, on the transition, not in the Mark Signed
+                # button, because `state` is writable. Read from the lines, not
+                # from `documents_outstanding`, which is only a display.
+                if not rec.document_check_ids:
+                    rec.action_build_tenant_file()
+                short = rec._tenant_documents_short_of("tenant_application")
+                if short:
+                    raise UserError(
+                        self.env._(
+                            "%(lease)s cannot be signed until the tenant's application documents "
+                            "are verified, waived or set aside. Still outstanding: %(missing)s.",
+                            lease=rec.display_name,
+                            missing=", ".join(short.mapped("requirement_id.name")),
+                        )
+                    )
         if vals.get("state") == "active":
             for rec in self:
                 # Under Notice -> Active is a withdrawn notice: the tenancy
@@ -472,7 +541,11 @@ class C2pLease(models.Model):
                             count=len(uncovered),
                         )
                     )
-        return super().write(vals)
+        result = super().write(vals)
+        if "tenant_id" in vals:
+            # An individual corrected to a company asks for a different file.
+            self.action_build_tenant_file()
+        return result
 
     def _set_state(self, target, **extra):
         """The one door the transition methods use. Not a way round BR-075:

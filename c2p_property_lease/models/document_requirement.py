@@ -87,9 +87,36 @@ STAMP_FIELDS = ("received_by_id", "received_on", "verified_by_id", "verified_on"
 # property and ownership documents" before Finance reviews "property and unit
 # details". Which of the seventeen are the initial ones the client has not
 # said; the seed's answer is OD-22 and the stage is editable per requirement.
-STAGES = [
-    ("sourcing", "Before costing — collected by Business Development"),
-    ("takeover", "After finalization — collected, then verified by Admin"),
+#
+# BR-077 adds the tenant's file, in the BRD's five stages (§5.1.1), on the same
+# checklist: the seven states, the copy-before-receipt rule and the
+# collector-is-not-verifier rule are the same controls whoever the document is
+# from. Whose document it is follows from the stage, so it is one column of
+# this table and not a second field that could disagree with the first.
+OWNER = "owner"
+TENANT = "tenant"
+SUBJECTS = [(OWNER, "Building owner"), (TENANT, "Tenant")]
+STAGE_TABLE = [
+    ("sourcing", "Before costing — collected by Business Development", OWNER),
+    ("takeover", "After finalization — collected, then verified by Admin", OWNER),
+    ("tenant_application", "Tenant: sales and application", TENANT),
+    ("tenant_accounts", "Tenant: accounts and payments", TENANT),
+    ("tenant_contract", "Tenant: contract and registration", TENANT),
+    ("tenant_move_in", "Tenant: move-in", TENANT),
+    ("tenant_review", "Tenant: review and approval", TENANT),
+]
+STAGES = [(key, label) for key, label, _subject in STAGE_TABLE]
+STAGE_SUBJECT = {key: subject for key, _label, subject in STAGE_TABLE}
+
+# BR-077: "applicability by tenant type". The swimlane gives an individual
+# passport, visa and Emirates ID, and a company its trade licence and its
+# owner's documents; both give the financials, the form and the quotation.
+# Use, building, furnishing, payment method and third-party payer are the
+# BRD's other axes and are not modelled yet.
+APPLIES_TO = [
+    ("all", "Every tenant"),
+    ("individual", "Individual tenants"),
+    ("company", "Company tenants"),
 ]
 
 
@@ -108,6 +135,18 @@ class DocumentRequirement(models.Model):
     sequence = fields.Integer(default=10, help="The client's numbering on the owner's checklist.")
     active = fields.Boolean(default=True)
     stage = fields.Selection(STAGES, required=True, default="takeover")
+    subject = fields.Selection(
+        SUBJECTS,
+        compute="_compute_subject",
+        store=True,
+        help="Whose document this is. Follows from the stage.",
+    )
+    applies_to = fields.Selection(
+        APPLIES_TO,
+        required=True,
+        default="all",
+        help="For a tenant's document: which tenants are asked for it. Ignored for an owner's document.",
+    )
     category = fields.Char(help="Ownership, identification, approvals, drawings, agreement, payment, NOC.")
     mandatory = fields.Boolean(
         default=True,
@@ -116,6 +155,11 @@ class DocumentRequirement(models.Model):
     )
     note = fields.Text(string="What Is Needed")
     company_id = fields.Many2one("res.company", help="Leave empty for a requirement every company shares.")
+
+    @api.depends("stage")
+    def _compute_subject(self):
+        for rec in self:
+            rec.subject = STAGE_SUBJECT.get(rec.stage)
 
     @api.constrains("code", "company_id")
     def _check_code_unique(self):
@@ -132,17 +176,20 @@ class DocumentRequirement(models.Model):
 
 
 class DocumentCheck(models.Model):
-    """One required document, against one property under consideration."""
+    """One required document, against one property under consideration or one
+    tenancy. Exactly one of the two."""
 
     _name = "c2p.document.check"
-    _description = "Owner Document Checklist Line"
+    _description = "Document Checklist Line"
     _inherit = ["mail.thread"]
     _order = "sequence, id"
     _rec_name = "requirement_id"
 
     requirement_id = fields.Many2one("c2p.document.requirement", required=True, ondelete="restrict")
-    opportunity_id = fields.Many2one("c2p.property.opportunity", required=True, ondelete="cascade", index=True)
-    company_id = fields.Many2one(related="opportunity_id.company_id", store=True)
+    opportunity_id = fields.Many2one("c2p.property.opportunity", ondelete="cascade", index=True)
+    lease_id = fields.Many2one("c2p.lease", ondelete="cascade", index=True)
+    company_id = fields.Many2one("res.company", compute="_compute_company_id", store=True)
+    subject = fields.Selection(related="requirement_id.subject", store=True)
     sequence = fields.Integer(related="requirement_id.sequence", store=True)
     stage = fields.Selection(related="requirement_id.stage", store=True)
     category = fields.Char(related="requirement_id.category")
@@ -170,6 +217,36 @@ class DocumentCheck(models.Model):
         "UNIQUE (requirement_id, opportunity_id)",
         "A document appears once on a property's checklist.",
     )
+    _one_line_per_tenancy_requirement = models.Constraint(
+        "UNIQUE (requirement_id, lease_id)",
+        "A document appears once on a tenant's file.",
+    )
+
+    @api.depends("opportunity_id.company_id", "lease_id.company_id")
+    def _compute_company_id(self):
+        for rec in self:
+            rec.company_id = rec.opportunity_id.company_id or rec.lease_id.company_id
+
+    @api.constrains("opportunity_id", "lease_id", "requirement_id")
+    def _check_one_parent_of_the_right_kind(self):
+        """An owner's document on a property, a tenant's on a tenancy, and a
+        line on exactly one of them. Without this the opportunity's gates and
+        the lease's would each count the other's documents."""
+        for rec in self:
+            if bool(rec.opportunity_id) == bool(rec.lease_id):
+                raise ValidationError(self.env._("A checklist line belongs to one property or one tenancy."))
+            wanted = OWNER if rec.opportunity_id else TENANT
+            if rec.requirement_id.subject != wanted:
+                raise ValidationError(
+                    self.env._(
+                        "%s is not that kind of document for this record.",
+                        rec.requirement_id.display_name,
+                    )
+                )
+
+    def _parent(self):
+        self.ensure_one()
+        return self.opportunity_id or self.lease_id
 
     @api.depends("state")
     def _compute_level(self):
@@ -220,13 +297,12 @@ class DocumentCheck(models.Model):
         if target in ADMIN_STATES and not user.has_group(f"{MODULE}.group_property_administrator"):
             raise UserError(
                 self.env._(
-                    "Verifying, rejecting or setting aside an owner's document is Admin / "
-                    "Property Management's check. Record it as Received and the Admin owner "
-                    "will verify it."
+                    "Verifying, rejecting or setting aside a document is Admin / Property "
+                    "Management's check. Record it as Received and Admin will verify it."
                 )
             )
         if target in WAIVER_STATES and not user.has_group(f"{MODULE}.group_ceo"):
-            raise UserError(self.env._("Waiving an owner's document is a Senior Management decision."))
+            raise UserError(self.env._("Waiving a required document is a Senior Management decision."))
         if target == "verified":
             for rec in self:
                 if rec.state != "received":
@@ -246,7 +322,7 @@ class DocumentCheck(models.Model):
                         self.env._(
                             "You received %(doc)s for %(opp)s, so someone else must judge it.",
                             doc=rec.requirement_id.display_name,
-                            opp=rec.opportunity_id.display_name,
+                            opp=rec._parent().display_name,
                         )
                     )
 

@@ -159,4 +159,166 @@ Company: trade licence, and the owner's passport, visa and Emirates ID copy.</fi
         <field name="mandatory" eval="False"/>
     </record>
 
+
+    <!--
+      BR-077: the tenant's file, from the client's Tenant Onboarding swimlane
+      (stages 1 to 4). Stage 1's list is the swimlane's verbatim: an individual
+      gives passport, visa and Emirates ID; a company its trade licence or
+      initial approval and its owner's passport, visa and Emirates ID; every
+      tenant the financials, the Tenant Information Form and the signed
+      quotation. Signing waits for these (the gate is on c2p.lease.write).
+
+      Cheques are not listed: the cheque register already holds them, with
+      BR-075's gate on activation, and a second record of the same cheques is
+      the shape of this repository's recurring defect. A third party's cheque
+      is likewise covered by its undertaking (BR-045).
+
+      Contract and move-in documents are recorded here and gate nothing yet:
+      activation from draft is how backdated tenancies are onboarded, and
+      whether that path should meet them is a decision, not a default.
+    -->
+    <record id="doc_req_t_passport" model="c2p.document.requirement">
+        <field name="sequence">101</field>
+        <field name="code">T_PASSPORT</field>
+        <field name="name">Passport</field>
+        <field name="category">Identification</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">individual</field>
+    </record>
+
+    <record id="doc_req_t_visa" model="c2p.document.requirement">
+        <field name="sequence">102</field>
+        <field name="code">T_VISA</field>
+        <field name="name">Residence Visa</field>
+        <field name="category">Identification</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">individual</field>
+    </record>
+
+    <record id="doc_req_t_eid" model="c2p.document.requirement">
+        <field name="sequence">103</field>
+        <field name="code">T_EID</field>
+        <field name="name">Emirates ID</field>
+        <field name="category">Identification</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">individual</field>
+    </record>
+
+    <record id="doc_req_t_trade_licence" model="c2p.document.requirement">
+        <field name="sequence">104</field>
+        <field name="code">T_TRADE_LICENCE</field>
+        <field name="name">Trade Licence or Initial Approval</field>
+        <field name="category">Company</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">company</field>
+    </record>
+
+    <record id="doc_req_t_signatory_passport" model="c2p.document.requirement">
+        <field name="sequence">105</field>
+        <field name="code">T_SIGNATORY_PASSPORT</field>
+        <field name="name">Owner's Passport</field>
+        <field name="category">Identification</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">company</field>
+    </record>
+
+    <record id="doc_req_t_signatory_visa" model="c2p.document.requirement">
+        <field name="sequence">106</field>
+        <field name="code">T_SIGNATORY_VISA</field>
+        <field name="name">Owner's Residence Visa</field>
+        <field name="category">Identification</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">company</field>
+    </record>
+
+    <record id="doc_req_t_signatory_eid" model="c2p.document.requirement">
+        <field name="sequence">107</field>
+        <field name="code">T_SIGNATORY_EID</field>
+        <field name="name">Owner's Emirates ID</field>
+        <field name="category">Identification</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">company</field>
+    </record>
+
+    <record id="doc_req_t_financials" model="c2p.document.requirement">
+        <field name="sequence">108</field>
+        <field name="code">T_FINANCIALS</field>
+        <field name="name">Bank Statements or Salary Certificate</field>
+        <field name="category">Financial</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_tif" model="c2p.document.requirement">
+        <field name="sequence">109</field>
+        <field name="code">T_TIF</field>
+        <field name="name">Tenant Information Form</field>
+        <field name="category">Application</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_quotation" model="c2p.document.requirement">
+        <field name="sequence">110</field>
+        <field name="code">T_QUOTATION</field>
+        <field name="name">Signed Quotation</field>
+        <field name="category">Application</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_contract" model="c2p.document.requirement">
+        <field name="sequence">111</field>
+        <field name="code">T_CONTRACT</field>
+        <field name="name">Signed Tenancy Contract</field>
+        <field name="category">Agreement</field>
+        <field name="stage">tenant_contract</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_ejari" model="c2p.document.requirement">
+        <field name="sequence">112</field>
+        <field name="code">T_EJARI</field>
+        <field name="name">Ejari Certificate</field>
+        <field name="category">Registration</field>
+        <field name="stage">tenant_contract</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_dewa" model="c2p.document.requirement">
+        <field name="sequence">113</field>
+        <field name="code">T_DEWA</field>
+        <field name="name">DEWA and Zeenar Account Confirmation</field>
+        <field name="category">Utilities</field>
+        <field name="stage">tenant_move_in</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_move_in_permit" model="c2p.document.requirement">
+        <field name="sequence">114</field>
+        <field name="code">T_MOVE_IN_PERMIT</field>
+        <field name="name">Move-In Permit</field>
+        <field name="category">Move-in</field>
+        <field name="stage">tenant_move_in</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_key_ack" model="c2p.document.requirement">
+        <field name="sequence">115</field>
+        <field name="code">T_KEY_ACK</field>
+        <field name="name">Key Acknowledgement</field>
+        <field name="category">Move-in</field>
+        <field name="stage">tenant_move_in</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_move_in_checklist" model="c2p.document.requirement">
+        <field name="sequence">116</field>
+        <field name="code">T_MOVE_IN_CHECKLIST</field>
+        <field name="name">Move-In Checklist</field>
+        <field name="category">Move-in</field>
+        <field name="stage">tenant_move_in</field>
+        <field name="applies_to">all</field>
+    </record>
+
 </odoo>
