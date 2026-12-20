@@ -49,7 +49,7 @@ def head_lease_vals(env, building, landlord, **kw):
         "res.partner.bank"
     ].create(
         {
-            "acc_number": f"AE07 0331 {abs(hash((landlord.id, building.id))) % 10**12:012d}",
+            "account_number": f"AE07 0331 {abs(hash((landlord.id, building.id))) % 10**12:012d}",
             "partner_id": landlord.id,
         }
     )

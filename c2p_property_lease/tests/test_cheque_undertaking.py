@@ -334,6 +334,45 @@ class TestActivationNeedsAnUndertaking(TransactionCase):
         self.assertIn("undertaking", message)
         self.assertIn(self.payer.name, message)
 
+    def test_the_check_does_not_depend_on_who_is_asking(self):
+        """Written against the Odoo 20 port, 2026-12-20.
+
+        From 20 a relation into a model the user has no permission on reads as
+        empty. A leasing user has no accounting group - on purpose - so read
+        as them `lease.payment_ids` is nothing, the uncovered cheque was not
+        found, and the gate had no objection. On 19 the same read returned the
+        record. The control has to see what exists, not what the caller may
+        open; this fails if the `sudo()` in the helper is taken out.
+        """
+        lease, payment = self._lease_with_third_party_cheque()
+        clerk = new_test_user(
+            self.env,
+            login="c2p_und_act_clerk",
+            groups="c2p_property_lease.group_property_user",
+            name="Activation Clerk",
+        )
+        self.assertFalse(
+            lease.with_user(clerk).payment_ids,
+            "the fixture must be a user who cannot read the cheque, or this proves nothing",
+        )
+        self.assertEqual(lease.with_user(clerk)._uncovered_third_party_cheques().ids, payment.ids)
+        self.assertEqual(lease.with_user(clerk).pdc_count, 1, "and the form must not tell them there are no cheques")
+
+    def test_a_schedule_is_not_generated_twice_by_someone_who_cannot_see_the_first(self):
+        """The same fault on a different guard: `action_generate_expected_cheques`
+        refuses when instruments exist, and read as a user without accounting
+        rights there were never any."""
+        lease, _payment = self._lease_with_third_party_cheque()
+        clerk = new_test_user(
+            self.env,
+            login="c2p_und_act_clerk_2",
+            groups="c2p_property_lease.group_property_user",
+            name="Second Activation Clerk",
+        )
+        with self.assertRaises(UserError) as caught:
+            lease.with_user(clerk).action_generate_expected_cheques()
+        self.assertIn("already has instruments", str(caught.exception))
+
     def test_a_direct_state_write_is_refused_before_br_046_is_reached(self):
         """Not BR-046's doing, and worth pinning so the next reader knows.
 

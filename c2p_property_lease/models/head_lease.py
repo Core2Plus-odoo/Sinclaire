@@ -210,13 +210,17 @@ class HeadLease(models.Model):
     )
 
     payment_ids = fields.One2many("account.payment", "head_lease_id", string="Landlord Cheques")
-    cheque_count_issued = fields.Integer(compute="_compute_cheque_position")
+    # compute_sudo on all three: a Leasing User may read a head lease and holds
+    # no permission on account.payment, and in Odoo 20 would read every figure
+    # here as zero. See c2p.lease.pdc_count.
+    cheque_count_issued = fields.Integer(compute="_compute_cheque_position", compute_sudo=True)
     outstanding_amount = fields.Monetary(
         compute="_compute_cheque_position",
+        compute_sudo=True,
         string="Still to Clear",
         help="Cheques issued to the landlord that have not yet cleared.",
     )
-    paid_amount = fields.Monetary(compute="_compute_cheque_position", string="Cleared")
+    paid_amount = fields.Monetary(compute="_compute_cheque_position", compute_sudo=True, string="Cleared")
 
     # --- the numbers that decide whether the deal works ---
     potential_rent = fields.Monetary(related="building_id.potential_rent", string="Market Rent of All Units")

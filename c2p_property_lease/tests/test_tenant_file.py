@@ -13,8 +13,6 @@ on a tenant's line, because a control that holds on one parent and not the
 other is the gap a shared model can open.
 """
 
-import base64
-
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 from odoo.tests import tagged
@@ -32,8 +30,11 @@ class TestTenantFile(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.landlord = cls.env["res.partner"].create({"name": "File Landlord"})
-        cls.person = cls.env["res.partner"].create({"name": "File Person", "is_company": False})
-        cls.firm = cls.env["res.partner"].create({"name": "File Trading LLC", "is_company": True})
+        cls.person = cls.env["res.partner"].create({"name": "File Person"})
+        # A Tax ID is what makes a contact a company from Odoo 20 on;
+        # `is_company` is computed from it and can no longer be set.
+        cls.firm = cls.env["res.partner"].create({"name": "File Trading LLC", "vat": "100000000000003"})
+        cls.unregistered_firm = cls.env["res.partner"].create({"name": "File Small Trading LLC"})
         plan = cls.env["account.analytic.plan"].create({"name": "File Properties"})
         cls.building = cls.env["c2p.building"].create(
             {
@@ -87,7 +88,7 @@ class TestTenantFile(TransactionCase):
 
     def _attach(self, line):
         attachment = self.env["ir.attachment"].create(
-            {"name": "copy.pdf", "datas": base64.b64encode(b"%PDF-1.4 copy"), "mimetype": "application/pdf"}
+            {"name": "copy.pdf", "raw": b"%PDF-1.4 copy", "mimetype": "application/pdf"}
         )
         line.sudo().attachment_ids = [(4, attachment.id)]
 
@@ -107,6 +108,32 @@ class TestTenantFile(TransactionCase):
         codes = self._codes(self._lease("FIL-102", self.firm))
         self.assertLessEqual(COMPANY_ONLY | EVERY_TENANT_AT_APPLICATION, codes)
         self.assertFalse(codes & INDIVIDUAL_ONLY)
+
+    def test_a_company_with_no_tax_number_is_still_filed_as_a_company(self):
+        """Odoo 20 computes `is_company` from the Tax ID, so a company below
+        the VAT threshold reads as a person and - when the file followed the
+        contact - was asked for a passport instead of a trade licence. The
+        tenancy says what the tenant is; the contact only proposes it."""
+        self.assertFalse(self.unregistered_firm.is_company, "the fixture must be the case Odoo 20 gets wrong")
+        lease = self._lease("FIL-110", self.unregistered_firm)
+        self.assertEqual(lease.tenant_kind, "individual", "proposed from the contact")
+        lease.tenant_kind = "company"
+        codes = self._codes(lease)
+        self.assertLessEqual(COMPANY_ONLY | EVERY_TENANT_AT_APPLICATION, codes)
+        self.assertFalse(codes & INDIVIDUAL_ONLY)
+
+    def test_a_tax_number_added_later_does_not_rewrite_the_tenancy(self):
+        """The kind is a default taken when the tenant is chosen. If it
+        followed the contact, registering an individual landlord-tenant for
+        VAT would silently swap a file somebody had already corrected."""
+        lease = self._lease("FIL-111", self.unregistered_firm)
+        lease.tenant_kind = "company"
+        self.person.vat = "100000000000011"
+        other = self._lease("FIL-112", self.env["res.partner"].create({"name": "File Later"}))
+        other.tenant_id.vat = "100000000000029"
+        self.env.flush_all()
+        self.assertEqual(other.tenant_kind, "individual")
+        self.assertEqual(lease.tenant_kind, "company")
 
     def test_a_property_checklist_carries_no_tenant_documents(self):
         """The owner's checklist builds from every shared requirement it can

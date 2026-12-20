@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decide which of this repo's addons CI can actually install.
 
-The public `odoo:19.0` image ships Community only, so a module depending on an
+The public `odoo:20.0` image ships Community only, so a module depending on an
 Enterprise app (sale_subscription, account_accountant, documents, ...) cannot be
 installed there. Rather than failing the whole job, resolve each addon's
 dependency tree against the addons paths that are present and report which

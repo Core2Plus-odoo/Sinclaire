@@ -2,8 +2,8 @@
 
 Odoo customisations for Sinclaire, maintained by C2P Consultants.
 
-- **Odoo series:** 19.0 (Enterprise)
-- **Python:** 3.12 in CI (Odoo 19.0 itself requires >= 3.10 — `MIN_PY_VERSION` in `odoo/release.py`)
+- **Odoo series:** 20.0 (Enterprise) — moved from 19.0 on 2026-12-20, see `docs/project/NS-006_ODOO20_PORT.md`
+- **Python:** 3.12 in CI
 - **Custom addons live at the repository root** — Odoo.sh puts the repo root on the addons path
 
 ## Repository layout
@@ -75,7 +75,7 @@ credentials out of the repository.
 
 1. Copy `docs/module_template/` to `sinclaire_<feature>/` at the repository root.
 2. Fill in `__manifest__.py`; keep `"depends": ["sinclaire_base", ...]`.
-3. Version strings are `19.0.<major>.<minor>.<patch>` — the series prefix is
+3. Version strings are `20.0.<major>.<minor>.<patch>` — the series prefix is
    enforced by CI.
 4. Declare every data file in the manifest; CI fails if a listed path is missing.
 5. Add tests under `tests/` and import them from `tests/__init__.py`.
@@ -91,12 +91,12 @@ credentials out of the repository.
 
 Every pull request runs both workflows: the fast lint job, and **Odoo tests**,
 which installs each addon into a throwaway database and runs *our* test suites
-against the `odoo:19.0` image (scoped with `--test-tags=/<module>`; the core
+against the `odoo:20.0` image (scoped with `--test-tags=/<module>`; the core
 suite of every dependency is not our gate to keep green). The lint job cannot see an install failure — a
 field renamed between series passes every static check and still breaks `-i` —
 so the integration job is the gate that decides whether a change is releasable.
 
-The public `odoo:19.0` image is Community only, so a module depending on an
+The public `odoo:20.0` image is Community only, so a module depending on an
 Enterprise app cannot be installed there. `tools/ci_addons.py` resolves each
 addon's dependency tree and skips those, naming them in the job log rather than
 failing the run — **so a skipped module's install is never verified by CI.**

@@ -368,7 +368,7 @@ class TestTheCostBase(TransactionCase):
         """
         bank = self.env["res.partner.bank"].search([("partner_id", "=", self.landlord.id)], limit=1) or self.env[
             "res.partner.bank"
-        ].create({"acc_number": "AE070331000000000222", "partner_id": self.landlord.id})
+        ].create({"account_number": "AE070331000000000222", "partner_id": self.landlord.id})
         today = fields.Date.context_today(self.env.user)
         lease = self.env["c2p.head.lease"].create(
             {

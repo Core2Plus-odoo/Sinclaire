@@ -148,7 +148,9 @@ class C2pLeaseMoveout(models.Model):
     accounting_posted = fields.Boolean(string="Credit Notes And Charges Posted", tracking=True)
     refund_settled = fields.Boolean(string="Refund Paid Or Balance Collected", tracking=True)
     tenant_acknowledged = fields.Boolean(string="Tenant Acknowledgement Received", tracking=True)
-    completion_blockers = fields.Char(compute="_compute_completion_blockers", string="Still Open")
+    # compute_sudo, and sudo in _unresolved_cheques: the same list has to come
+    # back whoever opens the case. See the note there.
+    completion_blockers = fields.Char(compute="_compute_completion_blockers", compute_sudo=True, string="Still Open")
     completed_by_id = fields.Many2one("res.users", string="Closed By", readonly=True, copy=False)
     completed_on = fields.Datetime(readonly=True, copy=False)
 
@@ -183,7 +185,12 @@ class C2pLeaseMoveout(models.Model):
         def due(p):
             return p.maturity_date or p.date
 
-        return self.lease_id.payment_ids.filtered(
+        # sudo: from Odoo 20 a user with no permission on account.payment
+        # reads this relation as empty. The agent who closes the case is such
+        # a user, so the check passed with a cheque still in the drawer -
+        # test_a_cheque_for_after_the_move_out_blocks_closing went green on 19
+        # and red on 20 on this line alone.
+        return self.sudo().lease_id.payment_ids.filtered(
             lambda p: p.pdc_state in ("expected", "held") and due(p) and due(p) > self.move_out_date
         )
 

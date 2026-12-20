@@ -63,7 +63,7 @@ related record, add the One2many you need in order to declare the dependency
 properly rather than omitting it. A *non-stored* compute cannot appear in a
 search domain or filter at all; give it `store=True` or a `search=` method.
 
-**Versions.** `19.0.<major>.<minor>.<patch>`. Bump the last segment for fixes,
+**Versions.** `20.0.<major>.<minor>.<patch>`. Bump the last segment for fixes,
 the middle one for new behaviour, and add a migration script when the change
 needs one.
 

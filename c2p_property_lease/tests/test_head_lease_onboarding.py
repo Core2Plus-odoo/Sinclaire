@@ -61,7 +61,7 @@ class OnboardingCase(TransactionCase):
             "res.partner.bank"
         ].create(
             {
-                "acc_number": f"AE070331{partner.id:012d}",
+                "account_number": f"AE070331{partner.id:012d}",
                 "partner_id": partner.id,
             }
         )

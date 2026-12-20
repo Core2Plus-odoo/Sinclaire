@@ -94,6 +94,8 @@
                     <group>
                         <group string="Tenancy">
                             <field name="tenant_id"/>
+                            <field name="tenant_kind" widget="radio" options="{'horizontal': true}"
+                                   readonly="state not in ('draft', 'pending_approval')"/>
                             <field name="unit_id"/>
                             <field name="building_id" readonly="1"/>
                             <field name="owner_id" readonly="1"/>

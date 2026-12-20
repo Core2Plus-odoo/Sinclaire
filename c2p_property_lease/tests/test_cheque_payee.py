@@ -337,7 +337,7 @@ class TestOwnerFundsCustody(ChequeCase):
         lease = self._lease(self._building("CUD", "owner_management"), "CUD-101")
         cheque = self._cheque(lease, cheque_no="900002")
         cheque.owner_deposit_bank_id = self.env["res.partner.bank"].create(
-            {"acc_number": "AE070331234567890123456", "partner_id": self.landlord.id}
+            {"account_number": "AE070331234567890123456", "partner_id": self.landlord.id}
         )
         cheque.action_pdc_deposit()
         cheque.action_pdc_clear()
@@ -354,7 +354,7 @@ class TestOwnerFundsCustody(ChequeCase):
         lease = self._lease(self._building("CUW", "owner_management"), "CUW-101")
         cheque = self._cheque(lease, cheque_no="900004")
         not_the_landlord = self.env["res.partner.bank"].create(
-            {"acc_number": "AE070339999999990123456", "partner_id": self.tenant.id}
+            {"account_number": "AE070339999999990123456", "partner_id": self.tenant.id}
         )
         with self.assertRaises(ValidationError):
             cheque.owner_deposit_bank_id = not_the_landlord
