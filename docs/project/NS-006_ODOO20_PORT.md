@@ -117,9 +117,11 @@ taken out, and all four fail there.
 Static gates, all run: `ruff check`, `ruff format --check`, the nine checkers
 and `unittest discover -s tools/tests` (124 tests, 116 before) pass.
 
-**NOT RUN:** the GitHub workflows on this branch at the time of writing; any
-install on Odoo Enterprise 20.0; any install on Odoo.sh; any upgrade of an
-existing 19.0 database.
+CI on the draft pull request (#53), `odoo:20.0` image: lint green; install and
+test green, 600 tests, 0 failed, 0 errors - the same figure as the local run.
+
+**NOT RUN:** any install on Odoo Enterprise 20.0; any install on Odoo.sh; any
+upgrade of an existing 19.0 database.
 
 ## 5. Reconciliation
 
@@ -151,7 +153,6 @@ existing 19.0 database.
 
 ## 7. Next action
 
-Open this as a draft pull request so the workflows run against `odoo:20.0`,
-and hold it there until decision 1 and 2 are made. The work after it — bringing
+Hold the draft pull request (#53) until decisions 1 and 2 are made. The work after it — bringing
 what was demonstrated on the trial into these modules — is planned separately
 and starts from this branch.
