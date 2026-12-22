@@ -30,6 +30,7 @@ from ..models.document_requirement import states_at_least
 from .common import attach_copy
 from .common import collect_documents
 from .common import verify_documents
+from .common import walk_to_details
 
 MODULE = "c2p_property_lease"
 
@@ -72,7 +73,7 @@ class TestOwnerDocumentChecklist(TransactionCase):
 
     def _opportunity(self):
         type(self)._seq += 1
-        return (
+        opp = (
             self.env["c2p.property.opportunity"]
             .with_user(self.bd)
             .create(
@@ -88,6 +89,9 @@ class TestOwnerDocumentChecklist(TransactionCase):
                 }
             )
         )
+        # Inspected and listed, so the next thing in its way is the checklist
+        # these tests are about and not the two stages in front of it.
+        return walk_to_details(opp, self.bd)
 
     def _line(self, opp, code):
         return opp.document_check_ids.filtered(lambda c: c.requirement_id.code == code)
@@ -183,7 +187,7 @@ class TestOwnerDocumentChecklist(TransactionCase):
         verify_documents(opp, self.admin)
         self.assertTrue(opp.documents_complete)
         opp.with_user(self.ceo).action_convert()
-        self.assertEqual(opp.state, "converted")
+        self.assertEqual(opp.state, "handover")
 
     def test_verification_records_who_verified_it(self):
         opp = self._to_with_admin()

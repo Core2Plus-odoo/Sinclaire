@@ -25,6 +25,7 @@ from odoo.tests.common import new_test_user
 
 from .common import collect_documents
 from .common import verify_documents
+from .common import walk_to_details
 
 MODULE = "c2p_property_lease"
 
@@ -51,7 +52,7 @@ class TestAcquisitionPipeline(TransactionCase):
 
     _seq = 0
 
-    def _opportunity(self, user=None, collect=True, **kw):
+    def _opportunity(self, user=None, collect=True, walk=True, **kw):
         type(self)._seq += 1
         values = {
             "name": f"Opportunity Tower {self._seq}",
@@ -74,6 +75,10 @@ class TestAcquisitionPipeline(TransactionCase):
             # The ownership documents Finance needs, as Business Development
             # would collect them. The gate is exercised, not bypassed.
             collect_documents(self.env, opp, self.bd, stage="sourcing")
+        if walk:
+            # Lead, site inspection, unit list: the three BDM stages in front
+            # of Finance. Most tests here are about what happens after them.
+            walk_to_details(opp, self.bd)
         return opp
 
     def _to_costed(self):
@@ -85,7 +90,7 @@ class TestAcquisitionPipeline(TransactionCase):
 
     # ----------------------------------------------------------- the record
     def test_it_opens_sourced_and_records_who_found_it(self):
-        opp = self._opportunity(user=self.bd, state="approved")
+        opp = self._opportunity(user=self.bd, walk=False, state="approved")
         self.assertEqual(opp.state, "sourced")
         self.assertEqual(opp.sourced_by_id, self.bd)
 
@@ -200,7 +205,7 @@ class TestAcquisitionPipeline(TransactionCase):
     def test_conversion_creates_the_building_and_the_head_lease(self):
         opp = self._to_with_admin()
         opp.with_user(self.ceo).action_convert()
-        self.assertEqual(opp.state, "converted")
+        self.assertEqual(opp.state, "handover")
         self.assertTrue(opp.building_id)
         self.assertTrue(opp.head_lease_id)
         self.assertEqual(opp.building_id.owner_id, self.landlord)

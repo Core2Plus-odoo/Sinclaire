@@ -1,5 +1,6 @@
 from . import account_move
 from . import account_payment
+from . import acquisition_inventory
 from . import bank_facility
 from . import building
 from . import cheque_custody_event

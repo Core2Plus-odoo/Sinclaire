@@ -62,6 +62,23 @@
         <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
+    <!-- Both hang off an opportunity and carry its company. Without their
+         own rows they would be readable across companies even though the
+         opportunity they belong to is not. -->
+    <record id="rule_opportunity_unit_company" model="ir.access">
+        <field name="name">Opportunity unit list: multi-company</field>
+        <field name="model_id" ref="model_c2p_property_opportunity_unit"/>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
+    </record>
+
+    <record id="rule_handover_snag_company" model="ir.access">
+        <field name="name">Handover snag: multi-company</field>
+        <field name="model_id" ref="model_c2p_handover_snag"/>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
+    </record>
+
     <record id="rule_unit_company" model="ir.access">
         <field name="name">Unit: multi-company</field>
         <field name="model_id" ref="model_c2p_unit"/>
