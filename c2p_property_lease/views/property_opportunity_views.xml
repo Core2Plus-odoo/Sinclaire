@@ -170,6 +170,9 @@
                                     <field name="proposed_annual_cost" string="Building Lease Cost"
                                            readonly="state not in ('with_finance','costed')"/>
                                     <field name="annual_operating_cost" string="Operating Expenses"/>
+                                    <field name="landlord_deposit_pct" string="Security Cheque %"
+                                           readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
+                                    <field name="landlord_deposit_amount" string="Security Cheque (returnable)"/>
                                     <field name="costed_by_id"/>
                                     <field name="costed_on"/>
                                 </group>
@@ -185,6 +188,10 @@
                             <!-- BR-122. The half of the cost base break-even used to
                                  ignore. Finance fills this in at the costing stage;
                                  the figures above move as it does. -->
+                            <button name="action_list_every_cost_line" type="object"
+                                    string="List Every Cost Line" class="btn-secondary mb-2"
+                                    help="Adds each cost line the client's documents name, at zero, so none is forgotten. Lines already entered are kept."
+                                    invisible="state not in ('sourced','inspection','details','with_finance','costed')"/>
                             <group string="What it costs to run (per year)">
                                 <field name="operating_cost_ids" nolabel="1"
                                        readonly="state not in ('sourced','inspection','details','with_finance','costed')">

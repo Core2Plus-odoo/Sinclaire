@@ -50,6 +50,7 @@ from odoo.exceptions import ValidationError
 
 from .document_requirement import COLLECTED
 from .document_requirement import SATISFIED
+from .operating_cost import DEFAULT_LANDLORD_DEPOSIT_PCT
 from .operating_cost import breakeven_occupancy
 from .operating_cost import suggested_annual_rent
 
@@ -275,6 +276,28 @@ class C2pPropertyOpportunity(models.Model):
     costed_by_id = fields.Many2one("res.users", string="Costed By", readonly=True)
     costed_on = fields.Datetime(readonly=True)
     cost_note = fields.Text(string="Finance's Recommendation")
+    # Not a cost - it comes back - and for that reason kept out of the cost
+    # base and out of break-even. It is still money the building ties up from
+    # the day it is signed, and "confirm rent, deposit and other agreed
+    # payments" is a line of the client's own finalization checklist that the
+    # record had nowhere to answer.
+    landlord_deposit_pct = fields.Float(
+        string="Security Cheque % of Annual Rent",
+        default=DEFAULT_LANDLORD_DEPOSIT_PCT,
+        help="The undated guarantee cheque the head lease asks for, as a percentage of the annual rent. "
+        "5% in the client's agreement.",
+    )
+    landlord_deposit_amount = fields.Monetary(
+        compute="_compute_landlord_deposit",
+        store=True,
+        string="Security Cheque to Landlord",
+        help="Returnable, so not part of the cost. Carried to the head lease at conversion.",
+    )
+
+    @api.depends("proposed_annual_cost", "landlord_deposit_pct")
+    def _compute_landlord_deposit(self):
+        for rec in self:
+            rec.landlord_deposit_amount = rec.proposed_annual_cost * (rec.landlord_deposit_pct or 0.0) / 100.0
 
     # The underwriting question, answered before the money is committed rather
     # than after. Same arithmetic the head lease uses, so a deal that looks
@@ -915,6 +938,7 @@ class C2pPropertyOpportunity(models.Model):
                     "date_start": fields.Date.context_today(rec),
                     "date_end": fields.Date.add(fields.Date.context_today(rec), years=3),
                     "annual_amount": rec.proposed_annual_cost,
+                    "security_deposit": rec.landlord_deposit_amount,
                     "company_id": rec.company_id.id,
                 }
             )

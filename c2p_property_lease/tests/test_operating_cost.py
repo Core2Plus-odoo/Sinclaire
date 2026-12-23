@@ -24,6 +24,7 @@ from datetime import timedelta
 from psycopg2 import IntegrityError
 
 from odoo import fields
+from odoo.addons.c2p_property_lease.models.operating_cost import COST_CATEGORIES
 from odoo.addons.c2p_property_lease.models.operating_cost import DEFAULT_TARGET_MARGIN_PCT
 from odoo.addons.c2p_property_lease.models.operating_cost import breakeven_occupancy
 from odoo.addons.c2p_property_lease.models.operating_cost import expected_cash_gap
@@ -52,6 +53,104 @@ COST_BASE = [
     ("general", 5_000.0),
     ("sourcing_commission", 5_000.0),
 ]
+
+
+# What the costing workbook's EXPENSES sheet lists, by our keys. Typed here on
+# purpose: it is the page the code is being checked against.
+WORKBOOK_EXPENSE_LINES = [key for key, _amount in COST_BASE]
+
+# Named in the client's other documents and not on that sheet - the head lease
+# agreement, the Accounts workflow, the fund-flow sheets, the Building
+# Finalization workflow. Found on 23 December 2026 when the client said the
+# costing had fewer lines than their documents do.
+OTHER_DOCUMENT_EXPENSE_LINES = [
+    "maintenance",
+    "fire_alarm",
+    "internet",
+    "gas",
+    "marketing",
+    "legal",
+    "ejari_government",
+    "air_conditioning",
+    "pool",
+    "parking",
+    "cctv",
+    "furnishing",
+    "dewa_units",
+]
+
+
+@tagged("post_install", "-at_install")
+class TestTheCostLinesAreTheClients(TransactionCase):
+    def test_every_line_the_documents_name_can_be_entered(self):
+        """The list was first taken from one sheet of one workbook. A cost the
+        client pays and cannot enter is a cost left out of break-even, and it
+        errs the way every earlier defect on this figure erred: optimistic."""
+        offered = [key for key, _label in COST_CATEGORIES]
+        self.assertEqual(offered[: len(WORKBOOK_EXPENSE_LINES)], WORKBOOK_EXPENSE_LINES, "the workbook's own order")
+        self.assertLessEqual(set(OTHER_DOCUMENT_EXPENSE_LINES), set(offered))
+        self.assertEqual(offered[-1], "other", "a line for what nobody listed, last")
+        self.assertEqual(len(offered), len(set(offered)))
+
+    def test_a_line_from_the_other_documents_counts_towards_break_even(self):
+        landlord = self.env["res.partner"].create({"name": "Cost Line Owner"})
+        opp = self.env["c2p.property.opportunity"].create(
+            {
+                "name": "Cost Line Tower",
+                "landlord_id": landlord.id,
+                "indicative_annual_rent": 1_000_000.0,
+                "proposed_annual_cost": 500_000.0,
+            }
+        )
+        before = opp.breakeven_occupancy
+        self.env["c2p.operating.cost.line"].create(
+            {"category": "maintenance", "annual_amount": 100_000.0, "opportunity_id": opp.id}
+        )
+        self.assertAlmostEqual(opp.breakeven_occupancy - before, 10.0, places=6)
+
+    def test_listing_every_line_fills_the_gaps_and_touches_nothing_else(self):
+        """The workbook is a fixed sheet; a blank line there is visible. The
+        button gives the record the same property without overwriting a
+        figure Finance has typed or moving any total."""
+        landlord = self.env["res.partner"].create({"name": "Checklist Owner"})
+        opp = self.env["c2p.property.opportunity"].create(
+            {
+                "name": "Checklist Tower",
+                "landlord_id": landlord.id,
+                "indicative_annual_rent": 1_000_000.0,
+                "proposed_annual_cost": 500_000.0,
+            }
+        )
+        self.env["c2p.operating.cost.line"].create(
+            {"category": "dewa", "annual_amount": 40_000.0, "opportunity_id": opp.id}
+        )
+        total_before = opp.annual_operating_cost
+        opp.action_list_every_cost_line()
+        by_key = {line.category: line.annual_amount for line in opp.operating_cost_ids}
+        self.assertEqual(set(by_key), {key for key, _label in COST_CATEGORIES} - {"other"})
+        self.assertEqual(by_key["dewa"], 40_000.0, "a figure already typed is kept")
+        self.assertEqual(opp.annual_operating_cost, total_before)
+        opp.action_list_every_cost_line()
+        self.assertEqual(len(opp.operating_cost_ids), len(by_key), "pressing it twice adds nothing")
+
+    def test_the_security_cheque_is_five_per_cent_and_is_not_a_cost(self):
+        """Head Lease Art. 18. Returnable, so it must not move break-even -
+        and it must reach the head lease, which has had a field for it since
+        before anything filled it in."""
+        landlord = self.env["res.partner"].create({"name": "Deposit Owner"})
+        opp = self.env["c2p.property.opportunity"].create(
+            {
+                "name": "Deposit Tower",
+                "landlord_id": landlord.id,
+                "indicative_annual_rent": 1_000_000.0,
+                "proposed_annual_cost": 600_000.0,
+            }
+        )
+        self.assertAlmostEqual(opp.landlord_deposit_amount, 30_000.0, places=2)
+        self.assertAlmostEqual(opp.breakeven_occupancy, 60.0, places=6)
+        opp.landlord_deposit_pct = 10.0
+        self.assertAlmostEqual(opp.landlord_deposit_amount, 60_000.0, places=2)
+        self.assertAlmostEqual(opp.breakeven_occupancy, 60.0, places=6)
 
 
 @tagged("post_install", "-at_install")
