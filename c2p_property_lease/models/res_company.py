@@ -12,6 +12,14 @@ class ResCompany(models.Model):
     # company holds the three defaults and the opportunity copies them when it
     # is created. Each stays a field on the opportunity, so one building can
     # still go to somebody else.
+    # The account is finance's to choose: the UAE chart ships none for tenants'
+    # deposits, and a code invented here would be a guess in their ledger.
+    c2p_tenant_deposit_account_id = fields.Many2one(
+        "account.account",
+        string="Tenant Deposits Account",
+        domain="[('account_type', 'in', ('liability_current', 'liability_non_current'))]",
+        help="Security deposits held for tenants. A liability: the money is owed back.",
+    )
     c2p_acquisition_finance_user_id = fields.Many2one(
         "res.users",
         string="Default Finance Reviewer",
@@ -32,6 +40,7 @@ class ResCompany(models.Model):
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
+    c2p_tenant_deposit_account_id = fields.Many2one(related="company_id.c2p_tenant_deposit_account_id", readonly=False)
     c2p_acquisition_finance_user_id = fields.Many2one(
         related="company_id.c2p_acquisition_finance_user_id", readonly=False
     )

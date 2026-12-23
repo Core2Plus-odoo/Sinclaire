@@ -15,6 +15,7 @@ from datetime import timedelta
 from lxml import etree
 
 from odoo import fields
+from odoo.addons.c2p_property_lease.tests.common import confirm_by_bank
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 
@@ -145,7 +146,7 @@ class TestBuckets(CollectionsCase):
         lease = self._lease(self._building("CBC"), "CBC-101")
         cheque = self._cheque(lease, "100009", days=-5)
         cheque.action_pdc_deposit()
-        cheque.action_pdc_clear()
+        confirm_by_bank(cheque)
         self.assertEqual(cheque.collection_bucket, "settled")
         self.assertFalse(cheque.collection_alert)
 
@@ -262,7 +263,7 @@ class TestTheFilters(CollectionsCase):
         open_one = self._cheque(lease, "320001", days=3)
         cleared = self._cheque(lease, "320002", days=-3)
         cleared.action_pdc_deposit()
-        cleared.action_pdc_clear()
+        confirm_by_bank(cleared)
         found = self.env["account.payment"].search([("collection_bucket", "not in", ("settled", "closed"))])
         self.assertIn(open_one, found)
         self.assertNotIn(cleared, found)

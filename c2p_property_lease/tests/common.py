@@ -185,3 +185,55 @@ def complete_tenant_file(lease, *stages):
             attach_copy(env, line, collector)
         line.with_user(verifier).action_verify()
     return lines
+
+
+def confirm_by_bank(cheques):
+    """The bank statement line for each deposited cheque, matched to it.
+
+    BR-118: a cheque clears because the bank says so. This does what matching
+    the statement does on screen, so a fixture cannot reach Cleared by a door
+    a user does not have.
+    """
+    env = cheques.env
+    for cheque in cheques:
+        account = cheque.outstanding_account_id
+        statement_line = env["account.bank.statement.line"].create(
+            {
+                "journal_id": cheque.journal_id.id,
+                "date": cheque.date,
+                "payment_ref": f"Cheque {cheque.cheque_no}",
+                "partner_id": cheque.partner_id.id,
+                "amount": cheque.amount,
+                "counterpart_account_id": account.id,
+            }
+        )
+        (statement_line.move_id | cheque.move_id).line_ids.filtered(
+            lambda ln, a=account: ln.account_id == a
+        ).reconcile()
+    return cheques
+
+
+def deposit_account(env):
+    """The company's Tenant Deposits account, chosen as finance would."""
+    company = env.company
+    if not company.c2p_tenant_deposit_account_id:
+        company.c2p_tenant_deposit_account_id = env["account.account"].create(
+            {"name": "Tenant Deposits", "code": "239901", "account_type": "liability_current"}
+        )
+    return company.c2p_tenant_deposit_account_id
+
+
+def pay_invoice(invoice):
+    """Post an invoice and settle it in full by bank transfer."""
+    if invoice.state == "draft":
+        invoice.action_post()
+    invoice.env["account.payment.register"].with_context(active_model="account.move", active_ids=invoice.ids).create(
+        {}
+    )._create_payments()
+    return invoice
+
+
+def receive_deposit(lease):
+    """Bill the tenancy's deposit and have the tenant pay it."""
+    deposit_account(lease.env)
+    return pay_invoice(lease._raise_deposit_invoice())

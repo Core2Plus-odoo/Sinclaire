@@ -285,12 +285,6 @@ class AccountPayment(models.Model):
                 rec.payee_partner_id = rec.head_lease_id.landlord_id
                 rec.is_owner_funds = False
                 continue
-            model = rec.building_id.operating_model
-            if model == "owner_management":
-                rec.payee_partner_id = rec.building_id.owner_id
-                rec.is_owner_funds = True
-                continue
-
             # BR-022 / BRD §4.2.2: "...derived from the operating model AND
             # contract authority". The operating model was only ever half of
             # it. A head-lease agreement can authorise this company to sign
@@ -298,9 +292,10 @@ class AccountPayment(models.Model):
             # the landlord's name, and where it does, those cheques are the
             # landlord's money passing through our hands exactly as under
             # Owner Management - whatever the building's operating model says.
-            active = rec.building_id.head_lease_ids.filtered(lambda h: h.state == "active")[:1]
-            authority = active.collection_party
-            if model == "head_lease" and authority == "owner":
+            #
+            # The building answers it, because the rent invoice asks the same
+            # question: whoever a cheque is payable to is whose income it is.
+            if rec.building_id._rent_is_collected_for_owner():
                 rec.payee_partner_id = rec.building_id.owner_id
                 rec.is_owner_funds = True
                 continue
@@ -471,7 +466,9 @@ class AccountPayment(models.Model):
         self._pdc_move("held")
 
     def action_pdc_deposit(self):
+        """In Hand → Deposited, and the point a tenant's cheque is posted."""
         self._pdc_move("deposited")
+        self._post_deposit()
 
     def action_pdc_clear(self):
         """BR-116: owner funds clear into the landlord's account, not ours.
@@ -491,6 +488,7 @@ class AccountPayment(models.Model):
                         payee=rec.payee_partner_id.name or "the landlord",
                     )
                 )
+        self._check_bank_confirmation()
         self._pdc_move("cleared")
 
     def action_pdc_bounce(self):
@@ -505,6 +503,7 @@ class AccountPayment(models.Model):
         for rec in self:
             if not rec.has_bounced:
                 rec.write({"has_bounced": True, "bounced_date": today})
+        self._reverse_deposit()
 
     def action_pdc_cancel(self, reason=None):
         """Withdraw an instrument that was never banked (BR-114).

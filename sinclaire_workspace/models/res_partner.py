@@ -160,7 +160,7 @@ class ResPartner(models.Model):
     @api.depends(
         "tenant_lease_ids.state",
         "tenant_lease_ids.annual_rent",
-        "tenant_lease_ids.security_deposit",
+        "tenant_lease_ids.deposit_received",
         "tenant_lease_ids.cheque_shortfall",
     )
     def _compute_tenant_standing(self):
@@ -175,7 +175,7 @@ class ResPartner(models.Model):
         for rec in self:
             live = rec.tenant_lease_ids.filtered(lambda lease: lease.state in LIVE_STATES)
             rec.tenant_live_rent = sum(live.mapped("annual_rent"))
-            rec.tenant_deposit_held = sum(live.mapped("security_deposit"))
+            rec.tenant_deposit_held = sum(live.mapped("deposit_received"))
             rec.tenant_cheque_shortfall = sum(live.mapped("cheque_shortfall"))
 
     @api.depends(

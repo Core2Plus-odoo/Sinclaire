@@ -10,7 +10,7 @@ class LeaseTerminate(models.TransientModel):
     lease_id = fields.Many2one("c2p.lease", required=True, readonly=True)
     currency_id = fields.Many2one(related="lease_id.currency_id")
     date_termination = fields.Date(required=True, default=fields.Date.context_today)
-    deposit_held = fields.Monetary(related="lease_id.security_deposit", string="Deposit Held")
+    deposit_held = fields.Monetary(related="lease_id.deposit_received", string="Deposit Held")
     deduction = fields.Monetary(string="Deductions", help="Damages, unpaid utilities or cleaning charges.")
     deduction_reason = fields.Char()
     refund_amount = fields.Monetary(compute="_compute_refund")
@@ -28,6 +28,12 @@ class LeaseTerminate(models.TransientModel):
         if lease.subscription_id and "subscription_state" in lease.subscription_id._fields:
             lease.subscription_id.write({"subscription_state": "6_churn"})
         lease.unit_id._set_state("vacant", current_lease_id=False)
+        # A move-out case cannot be opened on a tenancy that has ended, so this
+        # is the only chance to give the deposit back through the system.
+        if lease._release_deposit() and self.deduction:
+            lease.message_post(
+                body=self.env._("The deductions still need an invoice. The credit note releases the whole deposit.")
+            )
         lease.message_post(
             body=(
                 f"Lease terminated on {self.date_termination}. Deposit held "

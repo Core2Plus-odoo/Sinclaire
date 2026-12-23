@@ -17,6 +17,7 @@ from odoo.tests.common import TransactionCase
 from odoo.tests.common import new_test_user
 
 from .common import complete_tenant_file
+from .common import receive_deposit
 
 
 @tagged("post_install", "-at_install")
@@ -233,6 +234,7 @@ class TestMoveout(TransactionCase):
     # --------------------------------------------------------- settlement
     def test_the_settlement_is_deposit_less_dues_penalty_and_charges(self):
         lease = self._lease("MOV-113")
+        receive_deposit(lease)
         case = self._request(lease)
         case.write({"penalty_amount": 1000.0, "penalty_reason": "Short notice, clause 7"})
         self._to_inspected(case, charges=500.0)
@@ -240,8 +242,17 @@ class TestMoveout(TransactionCase):
         self.assertEqual(case.deposit_held, 5000.0)
         self.assertAlmostEqual(case.settlement_amount, 5000.0 - 0.0 - 1000.0 - 500.0, places=2)
 
+    def test_a_deposit_never_recorded_is_pointed_out_before_anyone_approves(self):
+        """Settled silently at nil, the tenant would be refunded too little."""
+        lease = self._lease("MOV-131")
+        case = self._to_inspected(self._request(lease))
+        case.with_user(self.accounts).action_propose_settlement()
+        self.assertEqual(case.deposit_held, 0.0)
+        self.assertIn("Resolve the difference", " ".join(case.message_ids.mapped("body")))
+
     def test_charges_above_the_deposit_leave_a_balance_due(self):
         lease = self._lease("MOV-114")
+        receive_deposit(lease)
         case = self._to_inspected(self._request(lease), charges=7000.0)
         case.with_user(self.accounts).action_propose_settlement()
         self.assertAlmostEqual(case.settlement_amount, -2000.0, places=2)

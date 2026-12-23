@@ -537,8 +537,7 @@ class SamplePortfolio(models.AbstractModel):
             return
         company = leases[0].company_id
         journal = self.env["account.journal"].search([("type", "=", "sale"), ("company_id", "=", company.id)], limit=1)
-        rent_product = self._variant("product_residential_rent")
-        if not journal or not rent_product:
+        if not journal or not self._variant("product_residential_rent"):
             _logger.info("c2p.sample.portfolio: accounting not ready, skipping invoices")
             return
 
@@ -561,12 +560,14 @@ class SamplePortfolio(models.AbstractModel):
                     "journal_id": journal.id,
                     "invoice_date": invoice_date,
                     "ref": ref,
+                    "c2p_lease_id": lease.id,
+                    "c2p_building_id": lease.building_id.id,
                     "invoice_line_ids": [
                         (
                             0,
                             0,
                             {
-                                "product_id": rent_product.id,
+                                "product_id": lease._rent_product().id,
                                 "name": f"Rent - {lease.unit_id.display_name}",
                                 "quantity": 1,
                                 "price_unit": lease.instalment_amount,

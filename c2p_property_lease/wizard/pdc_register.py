@@ -1,11 +1,7 @@
-from dateutil.relativedelta import relativedelta
-
 from odoo import api
 from odoo import fields
 from odoo import models
 from odoo.exceptions import UserError
-
-from ..models.lease import CHEQUE_PLAN
 
 
 class PdcRegister(models.TransientModel):
@@ -39,7 +35,7 @@ class PdcRegister(models.TransientModel):
     def _compute_payee_hint(self):
         for rec in self:
             building = rec.lease_id.building_id
-            if building.operating_model == "owner_management":
+            if building._rent_is_collected_for_owner():
                 rec.payee_partner_id = building.owner_id
                 rec.payee_is_landlord = True
             else:
@@ -50,24 +46,23 @@ class PdcRegister(models.TransientModel):
     def _onchange_generate(self):
         if not (self.lease_id and self.first_maturity and self.first_cheque_no):
             return
-        # CHEQUE_PLAN, not a second copy of it. This wizard carried its own
-        # months-per-instalment map, and when the 3-cheque schedule was added
-        # to the lease the copy here never gained it - so registering cheques
-        # on a 3-cheque lease raised KeyError on a field the form offers.
-        step = CHEQUE_PLAN[int(self.lease_id.cheque_count)]
+        # The tenancy's own schedule, not a second copy of it. This wizard
+        # carried its own months-per-instalment map, and when the 3-cheque
+        # schedule was added to the lease the copy here never gained it - so
+        # registering cheques on a 3-cheque lease raised KeyError.
         try:
             base = int("".join(c for c in self.first_cheque_no if c.isdigit()))
         except ValueError:
             base = 0
         lines = []
-        for i in range(int(self.lease_id.cheque_count)):
+        for i, (maturity, amount) in enumerate(self.lease_id._cheque_schedule(self.first_maturity)):
             lines.append(
                 (
                     0,
                     0,
                     {
-                        "maturity_date": self.first_maturity + relativedelta(months=step * i),
-                        "amount": self.lease_id.instalment_amount,
+                        "maturity_date": maturity,
+                        "amount": amount,
                         "cheque_no": str(base + i) if base else self.first_cheque_no,
                         "bank_name": self.bank_name,
                         "drawer_partner_id": self.lease_id.tenant_id.id,

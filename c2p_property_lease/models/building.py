@@ -295,6 +295,19 @@ class C2pBuilding(models.Model):
             rec.vacancy_loss = sum(units.mapped("vacancy_loss")) if own else 0.0
             rec.never_let_count = len(units.filtered(lambda u: u.vacancy_basis == "never_let"))
 
+    def _rent_is_collected_for_owner(self):
+        """Whether tenants' rent here is the landlord's money, not ours.
+
+        Under Owner Management always; under a head lease when the agreement
+        in force says rent is collected in the landlord's name (BR-022). The
+        cheque's payee and the rent invoice both ask this, so they cannot
+        disagree about whose income it is.
+        """
+        if self.operating_model == "owner_management":
+            return True
+        active = self.head_lease_ids.filtered(lambda h: h.state == "active")[:1]
+        return self.operating_model == "head_lease" and active.collection_party == "owner"
+
     def action_view_units(self):
         self.ensure_one()
         return {

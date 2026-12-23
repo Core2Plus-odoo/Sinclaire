@@ -1,3 +1,4 @@
+from odoo import fields
 from odoo.addons.c2p_property_lease.models.unit import EMPTY_STATES
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
@@ -303,6 +304,46 @@ class TestCeoDashboard(TransactionCase):
         cheque.action_link_replacement(replacement)
         self.assertEqual(cheque.pdc_state, "replaced")
         self.assertAlmostEqual(self._dashboard().bounce_rate, before, places=6)
+
+    def test_what_we_pay_a_landlord_is_not_counted_as_received(self):
+        """The Cleared tile added landlords' cheques to tenants', so money going
+        out was reported as money that had come in."""
+        journal = self.env["account.journal"].search(
+            [("type", "=", "bank"), ("company_id", "=", self.env.company.id)], limit=1
+        )
+        head = self.env["c2p.head.lease"].search([("company_id", "=", self.env.company.id)], limit=1)
+        if not journal or not journal.outbound_payment_method_line_ids or not head:
+            self.skipTest("needs a bank journal and a head lease")
+        before = self._dashboard()
+        figures = (before.pdc_cleared_amount, before.pdc_cleared_count, before.bounce_rate)
+        self.env["account.payment"].create(
+            {
+                "payment_type": "outbound",
+                "partner_type": "supplier",
+                "partner_id": head.landlord_id.id,
+                "amount": 500000.0,
+                "journal_id": journal.id,
+                "payment_method_line_id": journal.outbound_payment_method_line_ids[0].id,
+                "head_lease_id": head.id,
+                "cheque_no": "990003",
+                "pdc_state": "cleared",
+            }
+        )
+        after = self._dashboard()
+        self.assertEqual((after.pdc_cleared_amount, after.pdc_cleared_count, after.bounce_rate), figures)
+
+    def test_a_tenant_s_deposit_is_not_reported_as_rent(self):
+        before = self._dashboard().rent_invoiced
+        self.env["account.move"].create(
+            {
+                "move_type": "out_invoice",
+                "partner_id": self.tenant.id,
+                "invoice_date": fields.Date.context_today(self.env.user),
+                "c2p_is_deposit": True,
+                "invoice_line_ids": [(0, 0, {"name": "Deposit", "quantity": 1, "price_unit": 5000.0, "tax_ids": []})],
+            }
+        ).action_post()
+        self.assertAlmostEqual(self._dashboard().rent_invoiced, before, places=2)
 
     def test_expected_cheques_are_reported_but_never_as_cash(self):
         dash = self._dashboard()

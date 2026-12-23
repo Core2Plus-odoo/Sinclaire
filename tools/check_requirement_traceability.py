@@ -59,7 +59,6 @@ BR_CITE = re.compile(r"\bBR-\d{3}\b")
 #           evidence it; it needs a configuration export instead.
 #   BR-015  wizard/landlord_cheque_register.py, action_issue
 #   BR-068  models/lease.py, _rent_product and the yearly default
-#   BR-076  models/lease.py, action_activate -> unit._set_state("occupied")
 #   BR-113  wizard/pdc_register.py, action_confirm
 #   BR-183  browser-based, mobile-responsive access - a property of Odoo,
 #           classified `Std`. It was never work and arguably should not sit in
@@ -70,7 +69,6 @@ KNOWN_UNTRACEABLE = {
     "BR-008",
     "BR-015",
     "BR-068",
-    "BR-076",
     "BR-113",
     "BR-183",
 }
@@ -101,7 +99,6 @@ KNOWN_UNCLAIMED = {
     "BR-036",
     "BR-099",
     "BR-116",
-    "BR-118",
     "BR-170",
 }
 

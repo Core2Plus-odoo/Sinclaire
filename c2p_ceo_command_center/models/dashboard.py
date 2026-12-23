@@ -249,7 +249,13 @@ class CeoDashboard(models.TransientModel):
     def _compute_cheques(self):
         Payment = self.env["account.payment"]
         for rec in self:
-            base = [("company_id", "=", rec.company_id.id), ("is_pdc", "=", True)]
+            # Tenants' cheques only. Without the third term the rent this company
+            # pays its landlords was added to the rent it had received.
+            base = [
+                ("company_id", "=", rec.company_id.id),
+                ("is_pdc", "=", True),
+                ("is_landlord_cheque", "=", False),
+            ]
             # One grouped query covers every cheque state.
             by_state = {
                 state: (count, amount or 0.0)
@@ -292,6 +298,8 @@ class CeoDashboard(models.TransientModel):
                 ("date", ">=", rec.date_from),
                 ("date", "<=", rec.date_to),
                 ("move_id.move_type", "=", "out_invoice"),
+                # A deposit is owed back to the tenant. It is not rent.
+                ("move_id.c2p_is_deposit", "=", False),
                 ("display_type", "=", "product"),
             ]
             rec.rent_invoiced = rec.currency_id.round(rec._sum(Line._read_group(period, [], ["price_subtotal:sum"])))
@@ -474,6 +482,7 @@ class CeoDashboard(models.TransientModel):
             [
                 ("company_id", "=", self.company_id.id),
                 ("is_pdc", "=", True),
+                ("is_landlord_cheque", "=", False),
                 ("pdc_state", "=", "bounced"),
             ],
         )
@@ -485,6 +494,7 @@ class CeoDashboard(models.TransientModel):
             [
                 ("company_id", "=", self.company_id.id),
                 ("is_pdc", "=", True),
+                ("is_landlord_cheque", "=", False),
                 ("pdc_state", "=", "held"),
             ],
         )

@@ -15,6 +15,8 @@ from odoo.addons.c2p_property_lease.models.account_payment import CUSTODY_STATES
 from odoo.addons.c2p_property_lease.models.account_payment import PDC_STATES
 from odoo.addons.c2p_property_lease.models.lease import RENEWAL_ALERT_DAYS
 from odoo.addons.c2p_property_lease.models.tenancy_event import EVENT_CATEGORIES
+from odoo.addons.c2p_property_lease.tests.common import confirm_by_bank
+from odoo.addons.c2p_property_lease.tests.common import receive_deposit
 from odoo.addons.sinclaire_workspace.models.res_partner import EXPIRING_SOON_DAYS
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
@@ -141,6 +143,7 @@ class TestStanding(Tenant360Case):
         """
         live = self._lease("TCA", "TCA-101", rent=120000.0, security_deposit=6000.0)
         live._activate_as_loaded()
+        receive_deposit(live)
         self._lease("TCB", "TCB-101", rent=90000.0, state="expired")
         self.tenant.invalidate_recordset()
         self.assertEqual(self.tenant.tenant_live_rent, 120000.0)
@@ -185,7 +188,7 @@ class TestTheChequeRegister(Tenant360Case):
         deposited.action_pdc_deposit()
         cleared = self._cheque(lease, "200003")
         cleared.action_pdc_deposit()
-        cleared.action_pdc_clear()
+        confirm_by_bank(cleared)
         self.assertEqual(self.tenant.tenant_custody_count, 2)
         self.assertEqual(self.tenant.tenant_custody_amount, held.amount + deposited.amount)
 
@@ -268,7 +271,7 @@ class TestTheBounceRate(Tenant360Case):
         bounced.action_pdc_bounce()
         cleared = self._cheque(lease, "300011")
         cleared.action_pdc_deposit()
-        cleared.action_pdc_clear()
+        confirm_by_bank(cleared)
         expected = self.env["account.payment"]._c2p_bounce_rate(
             self.tenant.tenant_ever_bounced_count, self.tenant.tenant_cleared_count
         )
