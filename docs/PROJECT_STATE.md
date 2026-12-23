@@ -19,7 +19,8 @@ is derived rather than observed, it says so.
 
 ## 1. What this is
 
-Odoo 19 **Enterprise** property-management modules for New Sinclair Property
+Odoo 20 **Enterprise** property-management modules (19 until 2026-12-20;
+`docs/project/NS-006_ODOO20_PORT.md`) for New Sinclair Property
 Management LLC, on Odoo.sh. Four addons in three layers:
 
 | Module | Layer | Licence | What it is |
@@ -318,7 +319,7 @@ writing v19 code; each line is a defect that happened here.
 The code does not depend on any instance existing. Odoo.sh pulls *from*
 GitHub; it never held the source.
 
-1. Create the Odoo.sh project (or any Odoo 19 Enterprise host) and point it at
+1. Create the Odoo.sh project (or any Odoo 20 Enterprise host) and point it at
    `Core2Plus-odoo/Sinclaire`, branch `main`.
 2. Install `sinclaire_base`, `c2p_property_lease`, `c2p_ceo_command_center`,
    `sinclaire_workspace`. **`account` must be configured first** — a chart of

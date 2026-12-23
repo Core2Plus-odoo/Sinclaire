@@ -6,6 +6,7 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .operating_cost import DAYS_PER_YEAR
 from .operating_cost import breakeven_occupancy
 from .operating_cost import grace_amortised_annual_cost
 
@@ -209,13 +210,17 @@ class HeadLease(models.Model):
     )
 
     payment_ids = fields.One2many("account.payment", "head_lease_id", string="Landlord Cheques")
-    cheque_count_issued = fields.Integer(compute="_compute_cheque_position")
+    # compute_sudo on all three: a Leasing User may read a head lease and holds
+    # no permission on account.payment, and in Odoo 20 would read every figure
+    # here as zero. See c2p.lease.pdc_count.
+    cheque_count_issued = fields.Integer(compute="_compute_cheque_position", compute_sudo=True)
     outstanding_amount = fields.Monetary(
         compute="_compute_cheque_position",
+        compute_sudo=True,
         string="Still to Clear",
         help="Cheques issued to the landlord that have not yet cleared.",
     )
-    paid_amount = fields.Monetary(compute="_compute_cheque_position", string="Cleared")
+    paid_amount = fields.Monetary(compute="_compute_cheque_position", compute_sudo=True, string="Cleared")
 
     # --- the numbers that decide whether the deal works ---
     potential_rent = fields.Monetary(related="building_id.potential_rent", string="Market Rent of All Units")
@@ -236,10 +241,11 @@ class HeadLease(models.Model):
         "the head lease. Compare it against actual occupancy.",
     )
 
-    # Days per month, for the BRD's days field only. The rent rolls prorate
-    # part periods as annual/365*days, so 365/12 is the client's own ratio
-    # rather than an arbitrary 30.
-    DAYS_PER_MONTH = 365.0 / 12.0
+    # Days per month, for the BRD's days field only. Derived from the shared
+    # year rather than typed as 365/12 a second time: operating_cost.py holds
+    # the client's divisor, and two constants that must agree about the length
+    # of a year is the defect this module keeps rediscovering.
+    DAYS_PER_MONTH = DAYS_PER_YEAR / 12.0
 
     @api.depends("grace_months")
     def _compute_free_period_days(self):

@@ -12,6 +12,14 @@ from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
 
+def _settle_tenant_file(lease):
+    """Signing waits for the tenant's application documents (BR-077). Tests
+    about something else set the file aside as superuser, which the checklist
+    allows for fixtures and migrations; the documents' own controls are tested
+    in test_tenant_file."""
+    lease.document_check_ids.sudo().write({"state": "not_applicable"})
+
+
 @tagged("post_install", "-at_install")
 class TestLease(TransactionCase):
     @classmethod
@@ -247,6 +255,7 @@ class TestLease(TransactionCase):
         lease.action_submit_for_approval()
         lease.action_approve()
         lease.action_send_for_signature()
+        _settle_tenant_file(lease)
         lease.action_mark_signed()
         return lease
 
@@ -1042,6 +1051,7 @@ class TestLeaseStates(TransactionCase):
         self.assertEqual(lease.state, "offered")
         lease.action_send_for_signature()
         self.assertEqual(lease.state, "awaiting_signature")
+        _settle_tenant_file(lease)
         lease.action_mark_signed()
         self.assertEqual(lease.state, "signed")
         lease.action_submit_registration()
@@ -1073,6 +1083,7 @@ class TestLeaseStates(TransactionCase):
         lease = self._lease("P3")
         lease.action_approve()
         lease.action_send_for_signature()
+        _settle_tenant_file(lease)
         lease.action_mark_signed()
         with self.assertRaises(UserError):
             lease.action_send_for_signature()
@@ -1119,6 +1130,7 @@ class TestLeaseStates(TransactionCase):
         lease = self._lease("LS-W1")
         lease.action_approve()
         lease.action_send_for_signature()
+        _settle_tenant_file(lease)
         lease.action_mark_signed()
         with self.assertRaises(UserError):
             lease.write({"state": "draft"})

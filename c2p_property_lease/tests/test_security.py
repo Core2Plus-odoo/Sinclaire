@@ -109,7 +109,7 @@ class TestCompanyScope(TransactionCase):
         cls.company_a = cls.env["res.company"].create({"name": "Scope Property LLC"})
         cls.company_b = cls.env["res.company"].create({"name": "Scope Brokers LLC"})
         cls.landlord = cls.env["res.partner"].create({"name": "Scope Landlord"})
-        cls.bank = cls.env["res.bank"].create({"name": "Scope Bank"})
+        cls.bank = cls.env["res.partner"].create({"name": "Scope Bank"})
 
         cls.user_a = cls.env["res.users"].create(
             {
@@ -171,7 +171,11 @@ class TestCompanyScope(TransactionCase):
         two companies hold data. This walks the registry instead of listing the
         models, so a model added later is covered without anybody remembering.
         """
-        Rule = self.env["ir.rule"]
+        # Odoo 20 folded `ir.rule` into `ir.access`. A row with no group is a
+        # restriction - it narrows everybody - which is what a company scope
+        # has to be: a domain on one group's permission row scopes that group
+        # and nobody else, so it does not count here.
+        Access = self.env["ir.access"]
         unscoped = []
         fieldless = []
         for name in sorted(self.env.registry):
@@ -189,8 +193,8 @@ class TestCompanyScope(TransactionCase):
                 # to maintain - a new model either carries it or fails here.
                 fieldless.append(name)
                 continue
-            rules = Rule.sudo().search([("model_id.model", "=", name)])
-            if not any("company_id" in (rule.domain_force or "") for rule in rules):
+            rules = Access.sudo().search([("model_id.model", "=", name), ("group_id", "=", False)])
+            if not any("company_id" in (rule.domain or "") for rule in rules):
                 unscoped.append(name)
         self.assertFalse(
             fieldless,
@@ -254,4 +258,5 @@ class TestCompanyScope(TransactionCase):
         ):
             with self.subTest(rule=xmlid):
                 rule = self.env.ref(f"c2p_property_lease.{xmlid}")
-                self.assertIn("company_id", rule.domain_force)
+                self.assertFalse(rule.group_id, "a company scope with a group on it scopes only that group")
+                self.assertIn("company_id", rule.domain)

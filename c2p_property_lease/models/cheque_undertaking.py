@@ -148,9 +148,12 @@ class C2pChequeUndertaking(models.Model):
     cheque_ids = fields.Many2many(
         "account.payment",
         compute="_compute_cheque_ids",
+        compute_sudo=True,
         string="Cheques Covered",
     )
-    cheque_count = fields.Integer(compute="_compute_cheque_ids")
+    # compute_sudo: the agent who records an undertaking has no accounting
+    # group, and in Odoo 20 would be told it covers no cheques.
+    cheque_count = fields.Integer(compute="_compute_cheque_ids", compute_sudo=True)
 
     def _compute_cheque_ids(self):
         """The instruments this undertaking entitles us to hold."""

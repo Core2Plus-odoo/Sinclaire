@@ -10,7 +10,7 @@ suite. Every other ``sinclaire_*`` module depends on this one so that common
 data, security groups and assets are loaded exactly once and in a predictable
 order.
 """,
-    "version": "19.0.1.1.2",
+    "version": "20.0.1.1.2",
     "category": "Technical",
     "author": "C2P Consultants",
     "website": "https://github.com/core2plus-odoo/sinclaire",
@@ -18,7 +18,7 @@ order.
     "depends": ["base"],
     "data": [
         "security/sinclaire_security.xml",
-        "security/ir.model.access.csv",
+        "security/ir.access.csv",
     ],
     # The design system loads here rather than in c2p_property_lease on
     # purpose. This module is LGPL-3 and client-specific; the property module

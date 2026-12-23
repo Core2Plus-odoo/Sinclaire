@@ -94,6 +94,8 @@
                     <group>
                         <group string="Tenancy">
                             <field name="tenant_id"/>
+                            <field name="tenant_kind" widget="radio" options="{'horizontal': true}"
+                                   readonly="state not in ('draft', 'pending_approval')"/>
                             <field name="unit_id"/>
                             <field name="building_id" readonly="1"/>
                             <field name="owner_id" readonly="1"/>
@@ -133,6 +135,17 @@
                         </group>
                     </group>
                     <notebook>
+                        <!-- BR-077: the tenant's file. Signing waits for the
+                             application documents (gate on c2p.lease.write). -->
+                        <page string="Tenant File" name="tenant_file">
+                            <div class="alert alert-warning" role="status"
+                                 invisible="not documents_outstanding or state not in ('draft','pending_approval','offered','awaiting_signature')">
+                                Needed before signing: <field name="documents_outstanding" class="d-inline"/>
+                            </div>
+                            <button name="action_build_tenant_file" type="object" string="Refresh Checklist"
+                                    class="btn-link" icon="fa-refresh"/>
+                            <field name="document_check_ids" nolabel="1"/>
+                        </page>
                         <page string="Cheques" name="cheques">
                             <field name="payment_ids" readonly="1">
                                 <list>

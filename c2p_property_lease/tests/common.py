@@ -13,6 +13,8 @@ world as it is not.
 
 from datetime import date
 
+from odoo import fields
+
 
 def building_vals(env, code, name=None, **kw):
     """A building complete enough to carry an active head lease.
@@ -49,7 +51,7 @@ def head_lease_vals(env, building, landlord, **kw):
         "res.partner.bank"
     ].create(
         {
-            "acc_number": f"AE07 0331 {abs(hash((landlord.id, building.id))) % 10**12:012d}",
+            "account_number": f"AE07 0331 {abs(hash((landlord.id, building.id))) % 10**12:012d}",
             "partner_id": landlord.id,
         }
     )
@@ -73,3 +75,80 @@ def head_lease_vals(env, building, landlord, **kw):
     }
     vals.update(kw)
     return vals
+
+
+def attach_copy(env, line, user):
+    """A copy of the document, attached by `user`, as the checklist requires."""
+    attachment = (
+        env["ir.attachment"]
+        .with_user(user)
+        .create(
+            {
+                "name": f"{line.requirement_id.code}.pdf",
+                "raw": b"%PDF-1.4 test copy",
+                "mimetype": "application/pdf",
+                "res_model": line._name,
+                "res_id": line.id,
+            }
+        )
+    )
+    line.with_user(user).write({"attachment_ids": [(4, attachment.id)]})
+    return attachment
+
+
+def collect_documents(env, opportunity, user, stage=None):
+    """Business Development's lane: attach each mandatory copy and receive it.
+
+    BR-038. Through the same buttons a person uses, so a fixture cannot reach a
+    state the gates would refuse to a user.
+    """
+    lines = opportunity.document_check_ids.filtered(lambda c: c.mandatory and c.state == "required")
+    if stage:
+        lines = lines.filtered(lambda c: c.stage == stage)
+    for line in lines:
+        attach_copy(env, line, user)
+        line.with_user(user).action_receive()
+    return lines
+
+
+def verify_documents(opportunity, user):
+    """Admin / Property Management's lane: verify what was received."""
+    received = opportunity.document_check_ids.filtered(lambda c: c.state == "received")
+    received.with_user(user).action_verify()
+    return received
+
+
+def walk_to_details(opportunity, user):
+    """Stages 1 to 3 of the BDM workflow, through the buttons a person uses.
+
+    Leaves the opportunity in Building Details & Inventory with a unit list
+    that reconciles with its stated counts - the earliest point at which the
+    hand-off to Finance can be asked for. As with the documents, the gates are
+    exercised and not bypassed.
+    """
+    opp = opportunity.with_user(user)
+    opp.write(
+        {
+            "contact_name": "Fixture Agent",
+            "contact_phone": "+971 4 000 0000",
+            "location": opp.location or "Bur Dubai",
+        }
+    )
+    opp.action_start_inspection()
+    opp.write(
+        {
+            "inspection_date": fields.Date.context_today(opp),
+            "inspected_by_id": user.id,
+            "inspection_status": "suitable",
+        }
+    )
+    opp.action_record_inspection()
+    lines = [
+        {"name": f"A{number:03d}", "unit_type": "1br", "floor": "1", "area_sqft": 750.0}
+        for number in range(1, opp.apartment_count + 1)
+    ] + [
+        {"name": f"S{number:02d}", "unit_type": "shop", "floor": "G", "area_sqft": 400.0}
+        for number in range(1, opp.shop_count + 1)
+    ]
+    opp.write({"furnishing": "unfurnished", "unit_line_ids": [(0, 0, line) for line in lines]})
+    return opportunity

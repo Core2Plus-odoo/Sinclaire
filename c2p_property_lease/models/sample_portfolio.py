@@ -184,7 +184,7 @@ class SamplePortfolio(models.AbstractModel):
         for name, _index in LANDLORDS:
             partner = self.env["res.partner"].search([("name", "=", name)], limit=1)
             if not partner:
-                partner = self.env["res.partner"].create({"name": name, "is_company": True, "city": "Dubai"})
+                partner = self.env["res.partner"].create({"name": name, "city": "Dubai"})
             partners.append(partner)
         return partners
 
@@ -317,7 +317,6 @@ class SamplePortfolio(models.AbstractModel):
             tenant = self.env["res.partner"].create(
                 {
                     "name": who,
-                    "is_company": commercial,
                     "city": "Dubai",
                     "category_id": [(4, tag.id)],
                 }
@@ -330,6 +329,9 @@ class SamplePortfolio(models.AbstractModel):
         lease = self.env["c2p.lease"].create(
             {
                 "tenant_id": tenant.id,
+                # Said outright: the sample tenants carry no Tax ID, and in
+                # Odoo 20 that is the only thing that makes a contact a company.
+                "tenant_kind": self.env["c2p.lease"].TENANT_KINDS[commercial],
                 "unit_id": unit.id,
                 "date_start": start,
                 "date_end": start + relativedelta(years=1, days=-1),
@@ -368,7 +370,7 @@ class SamplePortfolio(models.AbstractModel):
                 [("partner_id", "=", building.owner_id.id)], limit=1
             ) or self.env["res.partner.bank"].create(
                 {
-                    "acc_number": f"AE07 0331 {abs(hash(code)) % 10**12:012d}",
+                    "account_number": f"AE07 0331 {abs(hash(code)) % 10**12:012d}",
                     "partner_id": building.owner_id.id,
                 }
             )
@@ -448,9 +450,10 @@ class SamplePortfolio(models.AbstractModel):
 
     def _facilities(self, created):
         company = self.env.company
-        bank = self.env["res.bank"].search([], limit=1)
+        Partner = self.env["res.partner"]
+        bank = Partner.search([("name", "=", "Emirates NBD")], limit=1)
         if not bank:
-            bank = self.env["res.bank"].create({"name": "Emirates NBD"})
+            bank = Partner.create({"name": "Emirates NBD"})
         specs = [
             ("Working Capital Overdraft", "overdraft", 5000000.0, 1850000.0),
             ("Cheque Discounting Line", "cheque_discounting", 3000000.0, 2400000.0),

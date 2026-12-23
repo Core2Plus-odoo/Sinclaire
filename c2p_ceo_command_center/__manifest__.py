@@ -1,6 +1,6 @@
 {
     "name": "C2P CEO Command Center",
-    "version": "19.0.1.2.7",
+    "version": "20.0.1.2.8",
     "category": "Services/Real Estate",
     "summary": "One screen of portfolio, cash and risk KPIs for the leadership team",
     "description": """
@@ -21,7 +21,7 @@ and invoices. That aggregation is all this module adds.
     "license": "OPL-1",
     "depends": ["c2p_property_lease"],
     "data": [
-        "security/ir.model.access.csv",
+        "security/ir.access.csv",
         "views/analysis_views.xml",
         "views/dashboard_views.xml",
         "views/menus.xml",

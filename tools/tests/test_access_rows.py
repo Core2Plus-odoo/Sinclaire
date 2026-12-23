@@ -1,7 +1,7 @@
 """Every model an addon declares has at least one access row.
 
-Odoo grants nothing by default: a model with no `ir.model.access` row is
-readable by the superuser and by nobody else, and that includes transient
+Odoo grants nothing by default: a model with no permission row in `ir.access`
+is readable by the superuser and by nobody else, and that includes transient
 wizards. The install succeeds, the button renders, and the first non-admin who
 clicks it gets an AccessError.
 
@@ -53,23 +53,32 @@ def declared_models(addon):
                     yield item.value.value, path.relative_to(REPO)
 
 
-def access_model_ids():
-    """Every model_id an access row in any addon refers to.
+def permission_models(rows):
+    """The models a set of `ir.access` rows lets somebody into.
+
+    Odoo 20 merged `ir.model.access` and `ir.rule` into `ir.access`, and the
+    two kinds are told apart by the group column alone: a row with a group is
+    a permission, a row without one is a restriction on everybody. Only the
+    first kind lets anyone in, so a row with an empty group is not counted -
+    a model whose only row is its company scope is still closed to every user.
+    """
+    return {row["model_id"] for row in rows if row["group_id/id"].strip()}
+
+
+def access_model_names():
+    """Every model a permission row in any addon grants something on.
 
     Any addon, not only the declaring one: a module may legitimately grant
-    access to a model another installed addon defines. The xmlid is matched
-    without its module prefix, which is how the rows in this repository are
-    written.
+    access to a model another installed addon defines.
     """
-    ids = set()
+    names = set()
     for addon in ADDONS:
-        path = addon / "security" / "ir.model.access.csv"
+        path = addon / "security" / "ir.access.csv"
         if not path.exists():
             continue
         with path.open(newline="") as handle:
-            for row in csv.DictReader(handle):
-                ids.add(row["model_id:id"].split(".")[-1])
-    return ids
+            names |= permission_models(csv.DictReader(handle))
+    return names
 
 
 class TestEveryModelHasAnAccessRow(unittest.TestCase):
@@ -78,16 +87,26 @@ class TestEveryModelHasAnAccessRow(unittest.TestCase):
         self.assertGreater(sum(1 for addon in ADDONS for _ in declared_models(addon)), 10)
 
     def test_every_declared_model_has_an_access_row(self):
-        granted = access_model_ids()
+        granted = access_model_names()
         for addon in ADDONS:
             for name, path in declared_models(addon):
                 with self.subTest(model=name):
                     self.assertIn(
-                        "model_" + name.replace(".", "_"),
+                        name,
                         granted,
-                        f"{name} ({path}) has no row in any security/ir.model.access.csv - "
+                        f"{name} ({path}) has no permission row in any security/ir.access.csv - "
                         "nobody but the superuser can use it",
                     )
+
+    def test_a_restriction_alone_does_not_count(self):
+        """Guards the reading of the group column. If a row without a group
+        were counted, a model could ship with only its company scope and this
+        file would call it covered."""
+        rows = [
+            {"model_id": "c2p.open", "group_id/id": "c2p_property_lease.group_property_user", "operation": "r"},
+            {"model_id": "c2p.closed", "group_id/id": "", "operation": "crud"},
+        ]
+        self.assertEqual(permission_models(rows), {"c2p.open"})
 
 
 if __name__ == "__main__":

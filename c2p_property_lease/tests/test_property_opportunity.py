@@ -23,6 +23,10 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.tests.common import new_test_user
 
+from .common import collect_documents
+from .common import verify_documents
+from .common import walk_to_details
+
 MODULE = "c2p_property_lease"
 
 
@@ -48,7 +52,7 @@ class TestAcquisitionPipeline(TransactionCase):
 
     _seq = 0
 
-    def _opportunity(self, user=None, **kw):
+    def _opportunity(self, user=None, collect=True, walk=True, **kw):
         type(self)._seq += 1
         values = {
             "name": f"Opportunity Tower {self._seq}",
@@ -58,7 +62,6 @@ class TestAcquisitionPipeline(TransactionCase):
             "apartment_count": 24,
             "shop_count": 4,
             "indicative_annual_rent": 1_200_000.0,
-            "documents_complete": True,
             "finance_user_id": self.finance.id,
             "approver_user_id": self.ceo.id,
             "admin_user_id": self.admin.id,
@@ -67,7 +70,16 @@ class TestAcquisitionPipeline(TransactionCase):
         model = self.env["c2p.property.opportunity"]
         if user:
             model = model.with_user(user)
-        return model.create(values)
+        opp = model.create(values)
+        if collect:
+            # The ownership documents Finance needs, as Business Development
+            # would collect them. The gate is exercised, not bypassed.
+            collect_documents(self.env, opp, self.bd, stage="sourcing")
+        if walk:
+            # Lead, site inspection, unit list: the three BDM stages in front
+            # of Finance. Most tests here are about what happens after them.
+            walk_to_details(opp, self.bd)
+        return opp
 
     def _to_costed(self):
         opp = self._opportunity(user=self.bd)
@@ -78,7 +90,7 @@ class TestAcquisitionPipeline(TransactionCase):
 
     # ----------------------------------------------------------- the record
     def test_it_opens_sourced_and_records_who_found_it(self):
-        opp = self._opportunity(user=self.bd, state="approved")
+        opp = self._opportunity(user=self.bd, walk=False, state="approved")
         self.assertEqual(opp.state, "sourced")
         self.assertEqual(opp.sourced_by_id, self.bd)
 
@@ -90,7 +102,7 @@ class TestAcquisitionPipeline(TransactionCase):
     # ------------------------------------------------- Business Development
     def test_finance_cannot_be_asked_to_cost_an_unverified_building(self):
         """Ownership and approvals are what the costing rests on."""
-        opp = self._opportunity(user=self.bd, documents_complete=False)
+        opp = self._opportunity(user=self.bd, collect=False)
         with self.assertRaises(UserError):
             opp.with_user(self.bd).action_send_to_finance()
 
@@ -175,6 +187,7 @@ class TestAcquisitionPipeline(TransactionCase):
         opp.with_user(self.ceo).action_approve()
         opp.with_user(self.bd).action_record_offer_sent()
         opp.with_user(self.bd).action_record_acceptance()
+        collect_documents(self.env, opp, self.bd)
         return opp
 
     def _to_with_admin(self):
@@ -186,12 +199,13 @@ class TestAcquisitionPipeline(TransactionCase):
         """
         opp = self._to_accepted()
         opp.with_user(self.bd).action_hand_to_admin()
+        verify_documents(opp, self.admin)
         return opp
 
     def test_conversion_creates_the_building_and_the_head_lease(self):
         opp = self._to_with_admin()
         opp.with_user(self.ceo).action_convert()
-        self.assertEqual(opp.state, "converted")
+        self.assertEqual(opp.state, "handover")
         self.assertTrue(opp.building_id)
         self.assertTrue(opp.head_lease_id)
         self.assertEqual(opp.building_id.owner_id, self.landlord)
@@ -303,13 +317,8 @@ class TestAcquisitionPipeline(TransactionCase):
     def test_conversion_records_who_verified_the_documents(self):
         """The second check has a name against it or it is not a check.
 
-        Deliberately cites no requirement id. The configurable document
-        checklist is a separate requirement and is not built; this records
-        who performed the Admin lane's verification, which is a different
-        and smaller thing. The traceability gate caught the loose citation -
-        and then caught the explanation too, because it scans for the id and
-        cannot tell a citation from a disclaimer. Naming the requirement in
-        words is the way out.
+        Who converted it. Who verified each document is on the checklist
+        line, and is tested with the checklist.
         """
         opp = self._to_with_admin()
         opp.with_user(self.ceo).action_convert()

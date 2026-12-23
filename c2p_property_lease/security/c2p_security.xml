@@ -44,74 +44,116 @@
         <field name="comment">Full access including buildings, head leases, bank facilities and terminations.</field>
     </record>
 
-    <record id="rule_building_company" model="ir.rule">
+    <record id="rule_building_company" model="ir.access">
         <field name="name">Building: multi-company</field>
         <field name="model_id" ref="model_c2p_building"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
     <!-- BR-122. c2p.operating.cost.line carries company_id, and
          test_every_company_scoped_model_has_a_record_rule refuses any model
          that does without a rule: its records would otherwise be readable
          across every company in the group. That test caught this one. -->
-    <record id="rule_operating_cost_company" model="ir.rule">
+    <record id="rule_operating_cost_company" model="ir.access">
         <field name="name">Operating cost: multi-company</field>
         <field name="model_id" ref="model_c2p_operating_cost_line"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_unit_company" model="ir.rule">
+    <!-- Both hang off an opportunity and carry its company. Without their
+         own rows they would be readable across companies even though the
+         opportunity they belong to is not. -->
+    <record id="rule_opportunity_unit_company" model="ir.access">
+        <field name="name">Opportunity unit list: multi-company</field>
+        <field name="model_id" ref="model_c2p_property_opportunity_unit"/>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
+    </record>
+
+    <record id="rule_handover_snag_company" model="ir.access">
+        <field name="name">Handover snag: multi-company</field>
+        <field name="model_id" ref="model_c2p_handover_snag"/>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
+    </record>
+
+    <record id="rule_unit_company" model="ir.access">
         <field name="name">Unit: multi-company</field>
         <field name="model_id" ref="model_c2p_unit"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_lease_company" model="ir.rule">
+    <record id="rule_lease_company" model="ir.access">
         <field name="name">Lease: multi-company</field>
         <field name="model_id" ref="model_c2p_lease"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_cheque_exception_company" model="ir.rule">
+    <record id="rule_cheque_exception_company" model="ir.access">
         <field name="name">Cheque exception: multi-company</field>
         <field name="model_id" ref="model_c2p_lease_cheque_exception"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_opportunity_company" model="ir.rule">
+    <record id="rule_opportunity_company" model="ir.access">
         <field name="name">Property opportunity: multi-company</field>
         <field name="model_id" ref="model_c2p_property_opportunity"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_cheque_custody_company" model="ir.rule">
+    <record id="rule_document_requirement_company" model="ir.access">
+        <field name="name">Owner document requirement: multi-company</field>
+        <field name="model_id" ref="model_c2p_document_requirement"/>
+        <field name="operation">crud</field>
+        <field name="domain">['|', ('company_id','=',False), ('company_id','in',company_ids)]</field>
+    </record>
+
+    <record id="rule_document_check_company" model="ir.access">
+        <field name="name">Owner document check: multi-company</field>
+        <field name="model_id" ref="model_c2p_document_check"/>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
+    </record>
+
+    <record id="rule_cheque_custody_company" model="ir.access">
         <field name="name">Cheque custody event: multi-company</field>
         <field name="model_id" ref="model_c2p_cheque_custody_event"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_cheque_undertaking_company" model="ir.rule">
+    <record id="rule_cheque_undertaking_company" model="ir.access">
         <field name="name">Cheque undertaking: multi-company</field>
         <field name="model_id" ref="model_c2p_cheque_undertaking"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_cheque_hold_company" model="ir.rule">
+    <record id="rule_cheque_hold_company" model="ir.access">
         <field name="name">Cheque hold request: multi-company</field>
         <field name="model_id" ref="model_c2p_cheque_hold_request"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_moveout_company" model="ir.rule">
+    <record id="rule_moveout_company" model="ir.access">
         <field name="name">Move-out: multi-company</field>
         <field name="model_id" ref="model_c2p_lease_moveout"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_tenancy_event_company" model="ir.rule">
+    <record id="rule_tenancy_event_company" model="ir.access">
         <field name="name">Tenancy event: multi-company</field>
         <field name="model_id" ref="model_c2p_tenancy_event"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
     <!--
@@ -244,15 +286,17 @@
       `test_security.TestCompanyScope.test_every_company_scoped_model_has_a_record_rule`
       now walks the registry so the next model cannot be missed the same way.
     -->
-    <record id="rule_head_lease_company" model="ir.rule">
+    <record id="rule_head_lease_company" model="ir.access">
         <field name="name">Head lease: multi-company</field>
         <field name="model_id" ref="model_c2p_head_lease"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 
-    <record id="rule_bank_facility_company" model="ir.rule">
+    <record id="rule_bank_facility_company" model="ir.access">
         <field name="name">Banking facility: multi-company</field>
         <field name="model_id" ref="model_c2p_bank_facility"/>
-        <field name="domain_force">[('company_id','in',company_ids)]</field>
+        <field name="operation">crud</field>
+        <field name="domain">[('company_id','in',company_ids)]</field>
     </record>
 </odoo>

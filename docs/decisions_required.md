@@ -330,22 +330,25 @@ approved hold is finished, so a tenant who needs more time raises a new
 request — and no limit is enforced, because a limit invented here would become
 the policy by default.
 
-### OD-13. The acquisition document checklist — Open, and blocking BR-038
+### OD-13. The acquisition document checklist — Answered 15 December 2026
 
-`Building Finalization 25.11.2026.pdf` §3 says "Collect the **17 documents**
-listed in the document checklist". The checklist itself was not attached to
-the email of 26 November.
+The client sent *Document Checklist From Owner After The Finalization Of The
+Building*: seventeen numbered items. It is seeded verbatim, in the client's
+order, by `c2p_property_lease/data/document_requirement_data.xml`, and BR-038
+is built against it for acquisitions.
 
-§4 of the same note names nine verification items — Title Deed and ownership
-details, owner identification, Building Completion Certificate, Civil Defense
-Certificate, approved drawings, unit details, DEWA Premise Numbers,
-advertisement NOC, Ejari NOC — and six of the attachments are themselves
-documents on the list. That is most of it, and reconstructing the rest would
-be guessing which two or three are missing.
+What the list changed against the reconstruction from the 26 November
+documents: it adds the **Floor Affection Plan**, the **AutoCAD file**,
+**cheque copies** and a catch-all **Other documents**; it makes the insurance
+certificate conditional ("if any"); it puts the **LOI – Head Lease Offer**
+first; and it treats the unit list and the DEWA premise numbers as **one
+item**. Two items are conditional and one is a catch-all; those three are
+optional and never block. The other fourteen are mandatory.
 
-BR-038 builds the mechanism either way: the requirement list is a table the
-client maintains, not code. What is seeded from these documents is marked as
-a starting set, and the module's data file says so.
+Still open, and registered separately because it is a different question: the
+list's title says it is collected *after* finalization, while the flow chart
+has some ownership documents collected *before* Finance costs the building.
+Which ones is OD-22.
 
 ---
 
@@ -432,6 +435,14 @@ count, but a figure that was decorative is now load-bearing. If the agreements
 state days, the stored unit should be days and the months derived; if months,
 it is already right.
 
+Evidence received 15 December: the Payment Schedule (Appendix 2) states the
+grace period as a **date range** - "Grace Period free of any rent [from] to
+[to]" - and the head lease's Article One has a blank "Grace Period" beside the
+contract period. A date range is the primary fact; both months and days derive
+from it. That points towards storing grace start and end dates and deriving
+`grace_months` from them, which would settle this question rather than pick a
+side of it.
+
 The mechanism is built either way and the direction of the derivation is a
 one-line change. Until this is answered, a converted figure on a pre-existing
 head lease is an estimate standing in for a fact, and new records should have
@@ -460,6 +471,181 @@ change than 19.0.1.30.0 and is registered rather than taken.
 Not blocking: `annual_amount` with `grace_months` produces the correct
 annualised cost today for every term length. This is about which figure a user
 is asked to type.
+
+---
+
+### OD-20. Should a never-let unit accrue vacancy loss — Open
+
+`c2p.unit.vacancy_loss` from 19.0.1.31.0 follows the client's vacancy register
+exactly: annual rent / 365 * days, counted from the date the last tenancy
+**expired**. A unit no tenancy has ever ended on has no expiry date, so by that
+formula its loss is zero.
+
+That is right for the register they keep, which lists units that fell vacant.
+It is wrong as an account of what a head-leased building costs. The company
+pays the landlord from the first instalment whether or not a single unit is
+let, so a newly acquired building's unlet stock is losing money from day one
+— and reporting zero for it is the optimistic direction to be wrong in, which
+is what the break-even corrections earlier this month were about.
+
+The build does not decide this. It reports such units as `never_let` on the
+unit, counts them as **Empty, Never Let** on the building and the board, and
+leaves their loss at zero, so the exclusion is visible rather than silent. The
+question for the client is whether those units should instead accrue from the
+head lease's start, or from the date the unit was released for letting, or
+stay out of the figure as their register keeps them.
+
+The obvious technical answer — accrue from the head lease start — needs the
+building's current head lease, which is a non-stored compute, and a stored
+field cannot safely depend through one. So the answer also decides whether
+that date has to be stored on the unit at release.
+
+---
+
+### OD-21. Vacancy loss at market rent or at the last tenancy's rent — Open
+
+The client's vacancy register carries an "Amount" per unit and computes loss
+from it, without saying which rent it is. 19.0.1.31.0 uses the unit's
+**market rent**, because that is the figure the rest of the module already
+treats as the cost of vacancy — the board's "vacant market rent" is defined on
+it — and because it is the rent the unit would earn if let now.
+
+The alternative is the rent the departing tenant paid. The two differ by
+whatever the renewal uplift would have been, which the rent rolls show running
+from about 3% to 13% per unit. On a building with a dozen units empty that is
+not a rounding difference.
+
+Not blocking: the formula is a one-argument change in `_compute_vacancy`. This
+is about which figure the client means.
+
+---
+
+---
+
+## Scope boundaries confirmed
+
+### Payroll is out of scope — confirmed 12 December 2026
+
+The Master Implementation Directive §11 held HR and payroll out of scope
+pending commercial confirmation. That confirmation is given: **payroll is not
+included.**
+
+This needs saying to the client rather than only recording here, because
+**their own process assumes the opposite.** §13 of the Accounts Department
+workflow they supplied on 26 November puts payroll inside the Accounts
+Department's process — monthly payroll from HR attendance, staff loans,
+salary advances and deductions — and describes it as part of the month-end
+cycle. Someone on their side is expecting it.
+
+Two consequences for the build:
+
+- Nothing in `BR-001`…`BR-187` covers payroll, so no requirement row changes
+  and no gate notices the omission. The silence is correct and is easy to
+  mistake for an oversight, which is why it is written down here.
+- The Accounts workflow's month-end sequence references payroll as an input.
+  Where a report or a close process depends on it, the dependency is on a
+  figure the client will produce outside this system, not on a module.
+
+Staff-cost figures already appear in the build as an **operating cost**
+category — `salary`, the watchman — because the Head Lease Agreement Article
+Four puts the watchman on New Sinclair and the costing workbook carries the
+line. That is a building's cost base, not payroll: an annual figure the
+client maintains per building, with no employee, attendance or deduction
+behind it. The two should not be conflated in a conversation with the client.
+
+### OD-22. Which owner's documents are needed before Finance costs a building — Open
+
+The owner's checklist (OD-13) is titled "after the finalization of the
+building", and the takeover workflow collects it at step 3, after the head
+lease offer is agreed. The flow chart, however, has Business Development
+"collect initial property and ownership documents" and "submit property
+details and documents for evaluation" **before** Finance reviews "proposed
+property and unit details".
+
+So some of the seventeen are needed earlier than the rest, and the client has
+not said which. The seed takes the three the flow chart's own words name —
+**Title Deed**, **Owner's Documents**, and the **List of Units with Sizes and
+DEWA Premise Numbers**, without which Finance has nothing to cost unit by
+unit — and holds the hand-off to Finance until those are collected. The rest
+are needed before the hand-off to Admin, and verified before any record is
+created.
+
+The stage is a field on each requirement, editable from Configuration, so the
+answer is a data change, not a code change. Until it is confirmed, the split is
+this document's reading of the flow chart and not the client's policy.
+
+---
+
+### OD-23. The owner's checklist for an owner-managed building, and the head-lease LOI — Open
+
+The pack sent on 15 December mixes two operating models. The checklist's file
+name says it is for "doing the head lease agreement", and item 1 is an
+"LOI – **Head Lease** Offer". But the only LOI template in the pack is the
+**Management** LOI: 3% management fee, tenancies in the owner's name, no rent
+paid to the owner. No head-lease LOI template has been supplied.
+
+Items 11, 13 and 14 (signed head lease, payment schedule, cheque copies) only
+exist under a head lease. Applied to an owner-managed building they would hold
+the acquisition up for ever on documents that will never be produced.
+
+The pipeline converts every opportunity into a head-lease building today, so
+the seeded list and the pipeline are consistent. They stop being consistent
+the day an owner-managed building goes through it. Owed by the client: the
+head-lease LOI template, and which of the seventeen an owner-managed building
+needs. The mechanism will be a per-requirement operating-model filter; the
+values are not invented here.
+
+---
+
+### OD-24. Site inspection: which statuses, and are photographs mandatory — Open
+
+The Business Development workflow received on 22 December 2026 lists
+"Inspection Status" and "Photos / Videos Upload" under Site Inspection and
+says nothing more about either.
+
+Built: three statuses — **Pending**, **Suitable**, **Not Suitable** — which is
+the least that lets the stage end one way or the other. A building cannot
+leave Site Inspection while Pending, and one found Not Suitable can only be
+declined. Photographs and videos can be attached and are counted, and **none
+is required**.
+
+Owed by the client: the statuses they actually use, and whether an inspection
+with no photograph should be allowed to move on. The statuses are a selection
+and the photograph rule would be one line in the gate; neither is guessed.
+
+---
+
+### OD-25. Does an open snag hold up a handover — Open
+
+The same workflow adds, in handwriting beside Building Handover, "Also add
+snag list". It does not say what the list is for at the moment of handover.
+
+Built: snags are recorded against the building, each with who raised it and
+who resolved it. A handover **can be completed with snags still open**; they
+are named in the handover log and stay on the building. It needs the handover
+date and the unit inventory confirmation, and nothing else.
+
+Owed by the client: whether any open snag — or a snag of some kind — should
+stop the handover, and whether the keys and access cards received must match
+a number stated somewhere. Both counts are recorded and neither is checked,
+because nothing supplied says what they should equal.
+
+---
+
+### OD-26. "Expected Revenue" beside "Expected Rental Income" — Open
+
+Building Calculation lists both, with Building Lease Cost, Operating Expenses
+and Profit Margin. Two figures called income and revenue on one screen are
+either the same number or one of them is net of something, and the document
+does not say.
+
+Built: Expected Rental Income is the indicative annual rent; Building Lease
+Cost and Operating Expenses are what they already were (BR-122); the margin is
+shown as an amount and, new, as a percentage of the rent. **No separate
+Expected Revenue figure has been added**, because the only candidates are the
+rent again or the margin again under a second name.
+
+Owed by the client: what Expected Revenue is, in terms of the other four.
 
 ---
 

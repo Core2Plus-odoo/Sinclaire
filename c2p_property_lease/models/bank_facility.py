@@ -15,7 +15,10 @@ class BankFacility(models.Model):
     name = fields.Char(required=True)
     company_id = fields.Many2one("res.company", required=True, default=lambda self: self.env.company)
     currency_id = fields.Many2one(related="company_id.currency_id")
-    bank_id = fields.Many2one("res.bank", string="Bank", required=True)
+    # A partner, not a bank record: Odoo 20 removed `res.bank` and keeps the
+    # bank's name on each account instead. The lender is a counterparty here -
+    # the party the facility agreement is with - which is what a partner is.
+    bank_id = fields.Many2one("res.partner", string="Bank", required=True)
     journal_id = fields.Many2one(
         "account.journal",
         domain="[('type', '=', 'bank'), ('company_id', '=', company_id)]",

@@ -6,7 +6,7 @@ stand*. This file is *how to work here*.
 
 ## What this is
 
-Odoo 19 Enterprise property-management modules for **New Sinclair Property
+Odoo 20 Enterprise property-management modules for **New Sinclair Property
 Management LLC**, built by C2P Consultants. Four addons, in three layers:
 
 | Module | Layer | What it is |
@@ -104,7 +104,52 @@ and are the **only** gate that catches an install failure — there is no Odoo i
 the dev container, so CI is the first execution of any Odoo test you write.
 Say so when you report, rather than implying you ran them.
 
+It is possible to stand one up for a session - Odoo Community from
+`github.com/odoo/odoo` beside a PostgreSQL taken from npm
+(`@embedded-postgres/linux-x64`, run as a non-root user) - and the 20.0 port
+was done that way, against a 19.0 baseline built the same way. It is not part
+of the container and does not survive it. If you did that, say that; if you
+did not, the answer is still `NOT RUN`.
+
+## Odoo 20 specifics that have bitten here
+
+The series moved from 19.0 to 20.0 on 2026-12-20
+(`docs/project/NS-006_ODOO20_PORT.md`). Every line below is a failure a real
+Odoo 20 produced against this code, in the order it produced them. The first
+two stop an install. The last three stop nothing, which is why they are here.
+
+- **`ir.model.access` and `ir.rule` are gone; both are `ir.access`.** One
+  model, one file: `security/ir.access.csv` with `id, name, model_id,
+  group_id/id, operation, domain`, where `operation` is a subset of `crud` and
+  `model_id` is the model's *name*. A row **with** a group is a permission; a
+  row **without** one is a restriction on everybody, which is what a global
+  record rule was. So a company scope must have no group - put one on it and
+  it scopes that group and nobody else.
+- **`res.bank` is gone.** The bank's name and BIC are fields on
+  `res.partner.bank` (`bank_name`, `bank_bic`), and `acc_number` is
+  `account_number`. Where the bank is a counterparty - a facility's lender -
+  it is a `res.partner`.
+- **`res.partner.is_company` is computed from the Tax ID** and can no longer
+  be set: `create({"is_company": True})` is discarded without an error. A Dubai
+  company below the VAT threshold therefore reads as a person. Anything that
+  must know what a party *is* holds that itself - `c2p.lease.tenant_kind` -
+  and takes the contact only as a proposal.
+- **An x2many into a model the user has no permission on reads as empty.** On
+  19 it returned records the user could not open; on 20 it returns nothing. A
+  leasing user has no accounting group on purpose, so `lease.payment_ids` was
+  empty for them, and every check that read it - uncovered third-party
+  cheques, cheques dated after a move-out, "a schedule already exists" -
+  **found nothing to object to and passed**. A control reads its evidence
+  with `sudo()`; a count shown on a form is `compute_sudo=True`. A many2one
+  is unchanged. One test caught this, and only because it happened to run as
+  an agent: the suite runs as the superuser, who sees everything.
+- **`ir.attachment` refuses `datas` together with `mimetype`.** Pass `raw`.
+
+`tools/validate_manifests.py` refuses the first three by name.
+
 ## Odoo 19 specifics that have bitten here
+
+Still true on 20 unless a line above replaces it.
 
 - `models.Constraint` replaces `_sql_constraints` — **v19 ignores the latter
   silently**, so a uniqueness rule written the old way lets duplicates through.

@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # top level. Everything else at that level is tooling, not an addon.
 ADDONS_DIR = REPO_ROOT
 NON_ADDON_DIRS = {".git", ".github", "conf", "docs", "tools", ".ruff_cache"}
-ODOO_SERIES = "19.0"
+ODOO_SERIES = "20.0"
 REQUIRED_KEYS = ("name", "version", "license", "depends")
 PATH_KEYS = ("data", "demo", "qweb")
 
@@ -84,6 +84,73 @@ def check_xml(errors: list[str]) -> None:
         check_removed_v19_fields(xml_file, tree, errors)
         check_search_view_groups(xml_file, tree, errors)
         check_renamed_v19_domain_fields(xml_file, tree, errors)
+        check_removed_v20_models(xml_file, tree, errors)
+
+
+# Models Odoo 20 removed outright, with what replaced them. Unlike a removed
+# field, a removed model fails at the first file that names it: the access CSV
+# is loaded with `env["ir.model.access"]`, which is a KeyError, and the install
+# stops on the first addon in the graph.
+REMOVED_V20_MODELS = {
+    "ir.model.access": (
+        "declare the row in security/ir.access.csv - columns id, name, model_id, "
+        "group_id/id, operation, domain - where operation is a subset of 'crud'"
+    ),
+    "ir.rule": (
+        'make it an <record model="ir.access"> with `operation` and `domain`; with '
+        "no group it is a restriction on everybody, which is what a global rule was"
+    ),
+    "res.bank": (
+        "the bank's name now lives on res.partner.bank (`bank_name`, `bank_bic`); "
+        "where the bank is a counterparty, point at res.partner"
+    ),
+}
+
+# Names a core model lost in 20, as they appear in Python - a dict key or a
+# comodel string. Nothing parses these until Odoo does.
+REMOVED_V20_PYTHON = {
+    r"""["']res\.bank["']""": REMOVED_V20_MODELS["res.bank"],
+    r"""["']ir\.rule["']""": "ir.rule no longer exists; search ir.access with group_id = False",
+    r"""["']ir\.model\.access["']""": "ir.model.access no longer exists; the model is ir.access",
+    r"""["']acc_number["']""": "res.partner.bank.acc_number was renamed account_number",
+    r"""["']is_company["']\s*:""": (
+        "res.partner.is_company is computed from the Tax ID in Odoo 20 and a value "
+        "passed to create() or write() is discarded without a word - give the "
+        "contact a `vat`, or say what the record is on your own model"
+    ),
+}
+
+
+def check_removed_v20_models(xml_file: Path, tree: ElementTree.ElementTree, errors: list[str]) -> None:
+    for record in tree.iter("record"):
+        remedy = REMOVED_V20_MODELS.get(record.get("model", ""))
+        if remedy:
+            errors.append(
+                f'{xml_file}: <record model="{record.get("model")}"> - Odoo 20 removed this model and '
+                f"the install fails on it. Instead: {remedy}."
+            )
+
+
+def check_v20_python(addon: Path, errors: list[str]) -> None:
+    """Ban what Odoo 20 removed or silently stopped honouring, in Python.
+
+    Written during the 19 -> 20 port on 2026-12-20, from the failures a real
+    Odoo 20 produced rather than from a changelog: the access CSV stopped the
+    install at the first addon, `res.bank` stopped it at the registry, and
+    `is_company` stopped nothing at all - a company tenant was simply asked
+    for a passport. That last kind is why this is a gate and not a note.
+    """
+    legacy = addon / "security" / "ir.model.access.csv"
+    if legacy.exists():
+        errors.append(f"{legacy}: Odoo 20 has no ir.model.access. {REMOVED_V20_MODELS['ir.model.access']}.")
+    for path in sorted(addon.rglob("*.py")):
+        if "migrations" in path.parts:
+            continue  # a migration script names the old schema by definition
+        text = path.read_text(encoding="utf-8")
+        for pattern, remedy in REMOVED_V20_PYTHON.items():
+            for match in re.finditer(pattern, text):
+                line = text.count("\n", 0, match.start()) + 1
+                errors.append(f"{path}:{line}: {match.group(0)} - {remedy}.")
 
 
 # Fields that v19 removed or renamed on a core model, with what to do instead.
@@ -237,6 +304,7 @@ def main() -> int:
     errors: list[str] = []
     for addon in addons:
         check_manifest(addon, errors)
+        check_v20_python(addon, errors)
     check_xml(errors)
 
     if errors:

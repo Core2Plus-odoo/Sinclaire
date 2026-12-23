@@ -60,7 +60,7 @@ class TestHeadLease(TransactionCase):
         """
         bank = self.env["res.partner.bank"].search([("partner_id", "=", self.landlord.id)], limit=1) or self.env[
             "res.partner.bank"
-        ].create({"acc_number": "AE070331000000000111", "partner_id": self.landlord.id})
+        ].create({"account_number": "AE070331000000000111", "partner_id": self.landlord.id})
         vals = {
             "building_id": self.building.id,
             "landlord_id": self.landlord.id,

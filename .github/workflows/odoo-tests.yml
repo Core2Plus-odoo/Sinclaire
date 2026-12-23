@@ -9,7 +9,7 @@
 # longer the default). Our demo files are shipped deliverables, so they have to
 # be exercised here or a broken one would sail through green.
 #
-# NOTE: the public `odoo:19.0` image ships Community only, so a module depending
+# NOTE: the public `odoo:20.0` image ships Community only, so a module depending
 # on an Enterprise app (sale_subscription, account_accountant, documents, ...)
 # cannot be installed here. tools/ci_addons.py resolves each addon's dependency
 # tree and skips those, naming them in the job log rather than failing the run.
@@ -30,7 +30,7 @@ jobs:
     name: Install & test addons
     runs-on: ubuntu-latest
     container:
-      image: odoo:19.0
+      image: odoo:20.0
       options: --user root
 
     services:
