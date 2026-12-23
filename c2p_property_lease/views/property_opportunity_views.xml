@@ -146,10 +146,14 @@
                                     <field name="has_parking" readonly="state in ('handover','handed_over')"/>
                                 </group>
                                 <group string="As stated, and as listed">
-                                    <field name="apartment_count"/>
-                                    <field name="listed_apartment_count" string="Apartments Listed"/>
-                                    <field name="shop_count"/>
-                                    <field name="listed_shop_count" string="Shops Listed"/>
+                                    <!-- "Stated" is what the owner says is there; "Listed"
+                                         counts the rows below. Offices count with shops. -->
+                                    <field name="apartment_count" string="Apartments Stated"/>
+                                    <field name="listed_apartment_count" string="Apartments Listed"
+                                           decoration-danger="listed_apartment_count != apartment_count"/>
+                                    <field name="shop_count" string="Shops &amp; Offices Stated"/>
+                                    <field name="listed_shop_count" string="Shops &amp; Offices Listed"
+                                           decoration-danger="listed_shop_count != shop_count"/>
                                     <field name="listed_area_sqft"/>
                                 </group>
                             </group>

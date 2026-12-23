@@ -865,7 +865,7 @@ class C2pPropertyOpportunity(models.Model):
             if (rec.listed_apartment_count, rec.listed_shop_count) != (rec.apartment_count, rec.shop_count):
                 raise UserError(
                     self.env._(
-                        "%(name)s is stated as %(apartments)s apartments and %(shops)s shops, and the unit "
+                        "%(name)s is stated as %(apartments)s apartments and %(shops)s shops and offices, and the unit "
                         "list has %(listed_apartments)s and %(listed_shops)s. Correct whichever is wrong.",
                         name=rec.display_name,
                         apartments=rec.apartment_count,
