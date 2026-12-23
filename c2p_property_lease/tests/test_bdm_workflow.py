@@ -488,3 +488,100 @@ class TestBdmWorkflow(TransactionCase):
         log = " ".join(opp.message_ids.mapped("body"))
         self.assertIn("Cracked tile in 101", log)
         self.assertIn("Keys: 8", log)
+
+
+@tagged("post_install", "-at_install")
+class TestAcquisitionApplication(TransactionCase):
+    """Property Acquisition is on the home screen, and a new building knows
+    who it goes to.
+
+    Both were asked for by the client in so many words, on the trial, and both
+    were missing from the modules: the pipeline sat two levels down under
+    Property > Operations, and the Finance reviewer and approver were blank on
+    every new record until somebody remembered to fill them in.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.bd = new_test_user(cls.env, login="c2p_app_bd", groups=f"{MODULE}.group_brokerage_manager", name="App BD")
+        cls.finance = new_test_user(cls.env, login="c2p_app_fin", groups=f"{MODULE}.group_finance", name="App Finance")
+        cls.ceo = new_test_user(cls.env, login="c2p_app_ceo", groups=f"{MODULE}.group_ceo", name="App CEO")
+        cls.admin = new_test_user(
+            cls.env, login="c2p_app_admin", groups=f"{MODULE}.group_property_administrator", name="App Admin"
+        )
+        cls.landlord = cls.env["res.partner"].create({"name": "App Owner"})
+        cls.root = cls.env.ref(f"{MODULE}.menu_acquisition_root")
+
+    def _roots(self, user):
+        # get_user_roots, not search: see TestMenuVisibility in test_security.
+        return self.env["ir.ui.menu"].with_user(user).get_user_roots()
+
+    def test_acquisition_is_an_application_business_development_can_see(self):
+        self.assertFalse(self.root.parent_id, "an application is a menu with no parent")
+        self.assertTrue(self.root.web_icon, "without an icon it is a blank tile on the home screen")
+        self.assertIn(self.root, self._roots(self.bd))
+        self.assertIn(self.root, self._roots(self.env.ref("base.user_admin")))
+
+    def test_a_plain_employee_does_not_see_it(self):
+        plain = self.env["res.users"].create(
+            {
+                "name": "Plain Acquisition Employee",
+                "login": "plain_acquisition_employee",
+                "group_ids": [(4, self.env.ref("base.group_user").id)],
+            }
+        )
+        self.assertNotIn(self.root, self._roots(plain))
+
+    def test_the_pipeline_was_moved_and_not_copied(self):
+        """Two menus onto one screen is how the second one goes stale. The
+        pipeline's menu keeps its id and has exactly one home."""
+        pipeline = self.env.ref(f"{MODULE}.menu_property_opportunity")
+        self.assertEqual(pipeline.parent_id, self.root)
+        action = self.env.ref(f"{MODULE}.action_property_opportunity")
+        menus = self.env["ir.ui.menu"].search([("action", "=", f"ir.actions.act_window,{action.id}")])
+        self.assertEqual(menus, pipeline)
+
+    def _create(self, **kw):
+        values = {"name": "Default Tower", "landlord_id": self.landlord.id}
+        values.update(kw)
+        return self.env["c2p.property.opportunity"].with_user(self.bd).create(values)
+
+    def test_a_new_building_is_given_the_companys_reviewers(self):
+        self.env.company.write(
+            {
+                "c2p_acquisition_finance_user_id": self.finance.id,
+                "c2p_acquisition_approver_user_id": self.ceo.id,
+                "c2p_acquisition_admin_user_id": self.admin.id,
+            }
+        )
+        opp = self._create()
+        self.assertEqual(opp.finance_user_id, self.finance)
+        self.assertEqual(opp.approver_user_id, self.ceo)
+        self.assertEqual(opp.admin_user_id, self.admin)
+
+    def test_a_reviewer_named_on_the_record_is_not_overridden(self):
+        self.env.company.c2p_acquisition_finance_user_id = self.finance
+        other = new_test_user(self.env, login="c2p_app_fin2", groups=f"{MODULE}.group_finance", name="Other Finance")
+        opp = self._create(finance_user_id=other.id)
+        self.assertEqual(opp.finance_user_id, other)
+
+    def test_with_no_default_the_field_is_left_for_somebody_to_fill(self):
+        self.env.company.write(
+            {
+                "c2p_acquisition_finance_user_id": False,
+                "c2p_acquisition_approver_user_id": False,
+                "c2p_acquisition_admin_user_id": False,
+            }
+        )
+        opp = self._create()
+        self.assertFalse(opp.finance_user_id)
+        self.assertFalse(opp.approver_user_id)
+
+    def test_the_form_shows_the_default_before_it_is_saved(self):
+        """`default_get`, not `create`: whoever opens the form sees who the
+        building will go to and can change it. Applied after saving, nobody
+        would know there was anything to correct."""
+        self.env.company.c2p_acquisition_approver_user_id = self.ceo
+        defaults = self.env["c2p.property.opportunity"].with_user(self.bd).default_get(["approver_user_id"])
+        self.assertEqual(defaults.get("approver_user_id"), self.ceo.id)

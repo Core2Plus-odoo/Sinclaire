@@ -461,6 +461,28 @@ class C2pPropertyOpportunity(models.Model):
                 total=len(mandatory),
             )
 
+    # The opportunity's own field, and the company default it is proposed from.
+    COMPANY_DEFAULTS = {
+        "finance_user_id": "c2p_acquisition_finance_user_id",
+        "approver_user_id": "c2p_acquisition_approver_user_id",
+        "admin_user_id": "c2p_acquisition_admin_user_id",
+    }
+
+    @api.model
+    def default_get(self, fields_list):
+        """Propose the company's three reviewers on a new record.
+
+        Here and not in `create`, so the person opening the form sees who it
+        will go to and can change it before saving - a default applied
+        silently after the fact is one nobody knew to correct.
+        """
+        defaults = super().default_get(fields_list)
+        company = self.env["res.company"].browse(defaults.get("company_id")) or self.env.company
+        for name, source in self.COMPANY_DEFAULTS.items():
+            if name in fields_list and not defaults.get(name) and company[source]:
+                defaults[name] = company[source].id
+        return defaults
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:

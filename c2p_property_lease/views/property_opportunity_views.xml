@@ -373,4 +373,112 @@
         </field>
     </record>
 
+    <!-- Two cuts of the same pipeline, for the two people who do not need the
+         whole of it: whoever is out inspecting, and whoever is taking the keys. -->
+    <record id="action_acquisition_inspection" model="ir.actions.act_window">
+        <field name="name">Site Inspections</field>
+        <field name="res_model">c2p.property.opportunity</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state', '=', 'inspection')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing is waiting to be inspected</p>
+            <p>A lead arrives here when Business Development starts its site inspection.</p>
+        </field>
+    </record>
+
+    <record id="action_acquisition_handover" model="ir.actions.act_window">
+        <field name="name">Buildings Being Handed Over</field>
+        <field name="res_model">c2p.property.opportunity</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state', '=', 'handover')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No building is being handed over</p>
+            <p>A building arrives here when it is converted, and leaves when its handover is completed.</p>
+        </field>
+    </record>
+
+    <record id="view_handover_snag_list" model="ir.ui.view">
+        <field name="name">c2p.handover.snag.list</field>
+        <field name="model">c2p.handover.snag</field>
+        <field name="arch" type="xml">
+            <list create="false" decoration-muted="state == 'resolved'">
+                <field name="building_id"/>
+                <field name="unit_id"/>
+                <field name="name"/>
+                <field name="location"/>
+                <field name="raised_by_id"/>
+                <field name="raised_on"/>
+                <field name="state" widget="badge"
+                       decoration-warning="state == 'open'" decoration-success="state == 'resolved'"/>
+                <field name="resolution_note" optional="show"/>
+                <field name="resolved_on" optional="show"/>
+                <button name="action_resolve" type="object" string="Resolved" invisible="state != 'open'"/>
+                <button name="action_reopen" type="object" string="Reopen" invisible="state != 'resolved'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_handover_snag_search" model="ir.ui.view">
+        <field name="name">c2p.handover.snag.search</field>
+        <field name="model">c2p.handover.snag</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="building_id"/>
+                <field name="unit_id"/>
+                <filter name="open" string="Open" domain="[('state', '=', 'open')]"/>
+                <filter name="resolved" string="Resolved" domain="[('state', '=', 'resolved')]"/>
+                <group>
+                    <filter name="group_building" string="Building" context="{'group_by': 'building_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Raised from the building's own handover page, where the building is
+         already known. This list is for working through them afterwards. -->
+    <record id="action_handover_snag" model="ir.actions.act_window">
+        <field name="name">Snag List</field>
+        <field name="res_model">c2p.handover.snag</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_open': 1, 'search_default_group_building': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No open snags</p>
+            <p>Snags are raised on a building's handover page and worked through here.</p>
+        </field>
+    </record>
+
+    <record id="res_config_settings_view_form_acquisition" model="ir.ui.view">
+        <field name="name">res.config.settings.form.c2p.acquisition</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="Property Acquisition" string="Property Acquisition" name="c2p_property_lease"
+                     logo="/c2p_property_lease/static/description/acquisition_icon.png">
+                    <block title="Who a new building goes to">
+                        <setting help="Proposed as the Finance reviewer on every new property opportunity.">
+                            <field name="c2p_acquisition_finance_user_id"
+                                   domain="[('group_ids', 'in', [%(c2p_property_lease.group_finance)d])]"/>
+                        </setting>
+                        <setting help="Proposed as the Senior Management approver.">
+                            <field name="c2p_acquisition_approver_user_id"
+                                   domain="[('group_ids', 'in', [%(c2p_property_lease.group_ceo)d])]"/>
+                        </setting>
+                        <setting help="Proposed as the Admin / Property Management owner.">
+                            <field name="c2p_acquisition_admin_user_id"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_acquisition_settings" model="ir.actions.act_window">
+        <field name="name">Settings</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+        <field name="context">{'module': 'c2p_property_lease', 'bin_size': False}</field>
+    </record>
 </odoo>

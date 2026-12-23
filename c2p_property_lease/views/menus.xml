@@ -8,13 +8,44 @@
     <menuitem id="menu_lease_expiring" name="Expiring Leases" parent="menu_property_operations"
               action="action_lease_expiring" sequence="20"/>
     <menuitem id="menu_unit" name="Units" parent="menu_property_operations" action="action_unit" sequence="30"/>
-    <menuitem id="menu_property_opportunity" name="Property Opportunities"
-              parent="menu_property_operations"
-              action="action_property_opportunity" sequence="1"/>
+    <!-- Property Acquisition, as an application of its own. It was two lines
+         under Property > Operations, between Leases and Units, and the client
+         looked at the home screen and said there was no acquisition module.
+         They were right in the way that matters: Business Development does
+         not run tenancies, and a pipeline you have to know where to look for
+         is not one anybody opens in the morning. Same module, same records,
+         same ids - the two menus are moved, not copied. -->
+    <menuitem id="menu_acquisition_root" name="Property Acquisition"
+              web_icon="c2p_property_lease,static/description/acquisition_icon.png"
+              sequence="14" groups="group_property_user"/>
 
-    <menuitem id="menu_document_check_to_verify" name="Owner's Documents to Verify"
-              parent="menu_property_operations" action="action_document_check_to_verify" sequence="2"
+    <menuitem id="menu_property_opportunity" name="Pipeline"
+              parent="menu_acquisition_root"
+              action="action_property_opportunity" sequence="10"/>
+    <menuitem id="menu_acquisition_inspection" name="Site Inspections"
+              parent="menu_acquisition_root"
+              action="action_acquisition_inspection" sequence="20"/>
+    <menuitem id="menu_document_check_to_verify" name="Documents to Verify"
+              parent="menu_acquisition_root" action="action_document_check_to_verify" sequence="30"
               groups="group_property_administrator"/>
+    <menuitem id="menu_acquisition_handover" name="Handovers"
+              parent="menu_acquisition_root" sequence="40"/>
+    <menuitem id="menu_acquisition_handover_open" name="Buildings Being Handed Over"
+              parent="menu_acquisition_handover"
+              action="action_acquisition_handover" sequence="10"/>
+    <menuitem id="menu_handover_snag" name="Snag List"
+              parent="menu_acquisition_handover"
+              action="action_handover_snag" sequence="20"/>
+    <menuitem id="menu_acquisition_config" name="Configuration"
+              parent="menu_acquisition_root" sequence="90"
+              groups="group_property_manager"/>
+    <menuitem id="menu_acquisition_document_requirement" name="Document Requirements"
+              parent="menu_acquisition_config"
+              action="action_document_requirement" sequence="10"/>
+    <menuitem id="menu_acquisition_settings" name="Default Reviewers"
+              parent="menu_acquisition_config"
+              action="action_acquisition_settings" sequence="20"
+              groups="base.group_system"/>
     <menuitem id="menu_head_lease" name="Head Leases" parent="menu_property_operations"
               action="action_head_lease" sequence="5"
               groups="group_property_manager"/>
