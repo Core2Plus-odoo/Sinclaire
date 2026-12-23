@@ -38,6 +38,7 @@ access_handover_snag_user,handover snag user,c2p.handover.snag,group_property_us
 access_handover_snag_manager,handover snag manager,c2p.handover.snag,group_property_manager,crud,
 access_operating_cost_user,operating cost user,c2p.operating.cost.line,group_property_user,r,
 access_operating_cost_finance,operating cost finance,c2p.operating.cost.line,group_finance,crud,
+access_operating_cost_bd,operating cost business development before finance,c2p.operating.cost.line,group_brokerage_manager,cud,"[('opportunity_id.state', 'in', ('sourced', 'inspection', 'details'))]"
 access_operating_cost_manager,operating cost manager,c2p.operating.cost.line,group_property_manager,crud,
 access_document_requirement_user,owner document requirement user,c2p.document.requirement,group_property_user,r,
 access_document_requirement_manager,owner document requirement manager,c2p.document.requirement,group_property_manager,crud,
