@@ -79,16 +79,14 @@ WAIVER_STATES = ("waived",)
 # and by nothing else.
 STAMP_FIELDS = ("received_by_id", "received_on", "verified_by_id", "verified_on", "waiver_approved_by_id")
 
-# When a document is due, which is which hand-off it holds up.
+# When a document is due, which is the step it holds up. The label is what the
+# checklist shows under "Needed By", so it names that step.
 #
-# The client's list is titled "after the finalization of the building", and
-# the takeover workflow collects it at step 3, after the head lease offer is
-# agreed. The flow chart nonetheless has Business Development "collect initial
-# property and ownership documents" before Finance reviews "property and unit
-# details". Which of the seventeen are the initial ones the client has not
-# said; the seed's answer is OD-22 and the stage is editable per requirement.
+# Owner documents (OD-22): three are needed before the BDM workflow's Building
+# Calculation; the rest are collected and verified during Documentation, the
+# stage the client's workflow puts them in, and hold up the Handover.
 #
-# BR-077 adds the tenant's file, in the BRD's five stages (§5.1.1), on the same
+# BR-077 adds the tenant's file, in the swimlane's stages, on the same
 # checklist: the seven states, the copy-before-receipt rule and the
 # collector-is-not-verifier rule are the same controls whoever the document is
 # from. Whose document it is follows from the stage, so it is one column of
@@ -97,13 +95,14 @@ OWNER = "owner"
 TENANT = "tenant"
 SUBJECTS = [(OWNER, "Building owner"), (TENANT, "Tenant")]
 STAGE_TABLE = [
-    ("sourcing", "Before costing — collected by Business Development", OWNER),
-    ("takeover", "After finalization — collected, then verified by Admin", OWNER),
-    ("tenant_application", "Tenant: sales and application", TENANT),
-    ("tenant_accounts", "Tenant: accounts and payments", TENANT),
-    ("tenant_contract", "Tenant: contract and registration", TENANT),
-    ("tenant_move_in", "Tenant: move-in", TENANT),
-    ("tenant_review", "Tenant: review and approval", TENANT),
+    ("sourcing", "Before Building Calculation", OWNER),
+    ("takeover", "Documentation: verified before Handover", OWNER),
+    ("tenant_application", "Application: before signing", TENANT),
+    ("tenant_accounts", "Accounts and payments (not enforced)", TENANT),
+    ("tenant_contract", "Contract: before activation", TENANT),
+    ("tenant_move_in", "Move-in: before keys", TENANT),
+    ("tenant_review", "Review and approval (not enforced)", TENANT),
+    ("tenant_move_out", "Move-out: before closing", TENANT),
 ]
 STAGES = [(key, label) for key, label, _subject in STAGE_TABLE]
 STAGE_SUBJECT = {key: subject for key, _label, subject in STAGE_TABLE}
@@ -134,7 +133,7 @@ class DocumentRequirement(models.Model):
     )
     sequence = fields.Integer(default=10, help="The client's numbering on the owner's checklist.")
     active = fields.Boolean(default=True)
-    stage = fields.Selection(STAGES, required=True, default="takeover")
+    stage = fields.Selection(STAGES, string="Needed By", required=True, default="takeover")
     subject = fields.Selection(
         SUBJECTS,
         compute="_compute_subject",
@@ -274,6 +273,19 @@ class DocumentCheck(models.Model):
         """
         if self.env.su:
             return super().write(vals)
+        if "attachment_ids" in vals and "state" not in vals:
+            # Uploading the copy is receiving it: one step, not two. The move
+            # below is judged and stamped exactly as the button's is.
+            before = {rec.id: rec.sudo().attachment_ids.ids for rec in self}
+            result = super().write(vals)
+            # Only a copy that was added: removing one must not receive anything.
+            self.filtered(
+                lambda c: (
+                    c.state in ("required", "rejected", "expired")
+                    and set(c.sudo().attachment_ids.ids) - set(before[c.id])
+                )
+            ).write({"state": "received"})
+            return result
         vals = dict(vals)
         for stamp in STAMP_FIELDS:
             vals.pop(stamp, None)

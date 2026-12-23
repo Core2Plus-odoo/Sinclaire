@@ -17,3 +17,4 @@ from . import res_company
 from . import sample_portfolio
 from . import tenancy_event
 from . import unit
+from . import unit_enquiry

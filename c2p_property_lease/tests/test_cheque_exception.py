@@ -19,6 +19,8 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.tests.common import new_test_user
 
+from .common import complete_tenant_file
+
 
 @tagged("post_install", "-at_install")
 class TestChequeException(TransactionCase):
@@ -79,7 +81,9 @@ class TestChequeException(TransactionCase):
             "cheque_count": "4",
         }
         vals.update(kw)
-        return self.env["c2p.lease"].create(vals)
+        lease = self.env["c2p.lease"].create(vals)
+        complete_tenant_file(lease)
+        return lease
 
     def _request(self, lease, requested_by=None):
         values = {

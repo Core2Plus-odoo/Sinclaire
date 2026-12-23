@@ -243,7 +243,7 @@ Company: trade licence, and the owner's passport, visa and Emirates ID copy.</fi
     <record id="doc_req_t_financials" model="c2p.document.requirement">
         <field name="sequence">108</field>
         <field name="code">T_FINANCIALS</field>
-        <field name="name">Bank Statements or Salary Certificate</field>
+        <field name="name">Bank Statements, Salary Certificate or Labour Contract</field>
         <field name="category">Financial</field>
         <field name="stage">tenant_application</field>
         <field name="applies_to">all</field>
@@ -319,6 +319,72 @@ Company: trade licence, and the owner's passport, visa and Emirates ID copy.</fi
         <field name="category">Move-in</field>
         <field name="stage">tenant_move_in</field>
         <field name="applies_to">all</field>
+    </record>
+
+
+    <!-- Swimlane stage 5, and the one stage 1 item that was missing. -->
+    <record id="doc_req_t_name_approval" model="c2p.document.requirement">
+        <field name="sequence">100</field>
+        <field name="code">T_NAME_APPROVAL</field>
+        <field name="name">Initial Name Approval Certificate</field>
+        <field name="category">Company</field>
+        <field name="stage">tenant_application</field>
+        <field name="applies_to">company</field>
+    </record>
+
+    <record id="doc_req_t_mo_form" model="c2p.document.requirement">
+        <field name="sequence">141</field>
+        <field name="code">T_MO_FORM</field>
+        <field name="name">Move-Out Request Form</field>
+        <field name="category">Move-out</field>
+        <field name="stage">tenant_move_out</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_mo_permit" model="c2p.document.requirement">
+        <field name="sequence">142</field>
+        <field name="code">T_MO_PERMIT</field>
+        <field name="name">Move-Out Permit</field>
+        <field name="category">Move-out</field>
+        <field name="stage">tenant_move_out</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_mo_keys" model="c2p.document.requirement">
+        <field name="sequence">143</field>
+        <field name="code">T_MO_KEYS</field>
+        <field name="name">Move-Out Key Acknowledgement</field>
+        <field name="category">Move-out</field>
+        <field name="stage">tenant_move_out</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_mo_checklist" model="c2p.document.requirement">
+        <field name="sequence">144</field>
+        <field name="code">T_MO_CHECKLIST</field>
+        <field name="name">Move-Out Checklist</field>
+        <field name="category">Move-out</field>
+        <field name="stage">tenant_move_out</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_mo_dewa" model="c2p.document.requirement">
+        <field name="sequence">145</field>
+        <field name="code">T_MO_DEWA</field>
+        <field name="name">DEWA Clearance Certificate</field>
+        <field name="category">Utilities</field>
+        <field name="stage">tenant_move_out</field>
+        <field name="applies_to">all</field>
+    </record>
+
+    <record id="doc_req_t_mo_calc" model="c2p.document.requirement">
+        <field name="sequence">146</field>
+        <field name="code">T_MO_CALC</field>
+        <field name="name">Signed Final Calculation</field>
+        <field name="category">Move-out</field>
+        <field name="stage">tenant_move_out</field>
+        <field name="applies_to">all</field>
+        <field name="mandatory" eval="False"/>
     </record>
 
 </odoo>

@@ -158,15 +158,20 @@ class TestOwnerDocumentChecklist(TransactionCase):
         self.assertEqual(line.received_by_id, self.bd)
         self.assertEqual(line.level, COLLECTED)
 
-    def test_admin_refuses_the_handover_until_every_mandatory_document_is_collected(self):
+    def test_documentation_opens_without_the_documents_and_holds_the_records(self):
+        """The BDM workflow collects these during Documentation, so entering it
+        cannot ask for them (NS-016). Creating the records still does."""
         opp = self._to_accepted(self._opportunity_with_sourcing())
-        with self.assertRaisesRegex(UserError, "Head Lease Agreement"):
-            opp.with_user(self.bd).action_hand_to_admin()
-        collect_documents(self.env, opp, self.bd)
-        # Insurance, AutoCAD and "other" are still Required and do not block.
-        self.assertEqual(self._line(opp, "INSURANCE").state, "required")
         opp.with_user(self.bd).action_hand_to_admin()
         self.assertEqual(opp.state, "with_admin")
+        with self.assertRaisesRegex(UserError, "Head Lease Agreement"):
+            opp.with_user(self.ceo).action_convert()
+        collect_documents(self.env, opp, self.bd)
+        verify_documents(opp, self.admin)
+        # Insurance, AutoCAD and "other" are still Required and do not block.
+        self.assertEqual(self._line(opp, "INSURANCE").state, "required")
+        opp.with_user(self.ceo).action_convert()
+        self.assertEqual(opp.state, "handover")
 
     def _opportunity_with_sourcing(self):
         opp = self._opportunity()
@@ -208,12 +213,28 @@ class TestOwnerDocumentChecklist(TransactionCase):
         with self.assertRaises(UserError):
             line.with_user(self.admin).action_verify()
 
-    def test_a_document_is_received_before_it_is_verified(self):
+    def test_a_document_with_no_copy_cannot_be_verified(self):
+        opp = self._opportunity()
+        with self.assertRaises(UserError):
+            self._line(opp, "TITLE_DEED").with_user(self.admin).action_verify()
+
+    def test_uploading_the_copy_marks_it_received_by_the_uploader(self):
         opp = self._opportunity()
         line = self._line(opp, "TITLE_DEED")
         attach_copy(self.env, line, self.bd)
-        with self.assertRaises(UserError):
-            line.with_user(self.admin).action_verify()
+        self.assertEqual(line.state, "received")
+        self.assertEqual(line.received_by_id, self.bd)
+
+    def test_removing_a_copy_from_a_rejected_document_does_not_receive_it(self):
+        opp = self._opportunity()
+        line = self._line(opp, "TITLE_DEED")
+        attach_copy(self.env, line, self.bd)
+        attach_copy(self.env, line, self.bd)
+        line.with_user(self.admin).action_reject()
+        line.with_user(self.bd).write({"attachment_ids": [(3, line.sudo().attachment_ids[:1].id)]})
+        self.assertEqual(line.state, "rejected")
+        attach_copy(self.env, line, self.bd)
+        self.assertEqual(line.state, "received")
 
     def test_a_rejected_document_holds_the_handover_again(self):
         opp = self._to_with_admin()

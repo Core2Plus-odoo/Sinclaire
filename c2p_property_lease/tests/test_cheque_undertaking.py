@@ -31,6 +31,14 @@ from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.tests.common import new_test_user
+from odoo.tools.binary import BinaryBytes
+
+from .common import complete_tenant_file
+
+PAYER_IDS = {
+    name: BinaryBytes(b"%PDF-1.4 test copy", filename="id.pdf")
+    for name in ("payer_passport", "payer_visa", "payer_emirates_id")
+}
 
 
 @tagged("post_install", "-at_install")
@@ -97,7 +105,7 @@ class TestChequeUndertaking(TransactionCase):
     def _lease(self):
         """A tenancy to hang an undertaking on."""
         today = fields.Date.context_today(self.env.user)
-        return self.env["c2p.lease"].create(
+        lease = self.env["c2p.lease"].create(
             {
                 "tenant_id": self.tenant.id,
                 "unit_id": self._unit().id,
@@ -107,6 +115,8 @@ class TestChequeUndertaking(TransactionCase):
                 "cheque_count": "4",
             }
         )
+        complete_tenant_file(lease)
+        return lease
 
     def _undertaking(self, lease, user=None, payer=None, **kw):
         values = {
@@ -115,6 +125,7 @@ class TestChequeUndertaking(TransactionCase):
             "relationship": "employer",
             "undertaking_signed": True,
             "responsibility_accepted": True,
+            **PAYER_IDS,
         }
         values.update(kw)
         model = self.env["c2p.cheque.undertaking"]
@@ -187,6 +198,28 @@ class TestChequeUndertaking(TransactionCase):
         und.action_submit()
         with self.assertRaises(UserError):
             und.with_user(self.manager).action_approve()
+
+    def test_approval_waits_for_the_payers_identity_documents(self):
+        und = self._undertaking(self._lease(), payer_emirates_id=False)
+        und.action_submit()
+        with self.assertRaisesRegex(UserError, "Emirates ID"):
+            und.with_user(self.manager).action_approve()
+
+    def test_the_payers_documents_cannot_be_removed_after_approval(self):
+        und = self._undertaking(self._lease())
+        und.action_submit()
+        und.with_user(self.manager).action_approve()
+        with self.assertRaises(UserError):
+            und.with_user(self.manager).write({"payer_passport": False})
+
+    def test_a_company_payer_has_no_personal_identity_documents(self):
+        company = self.env["res.partner"].create({"name": "Paying Employer LLC", "vat": "100000000000003"})
+        und = self._undertaking(
+            self._lease(), payer=company, payer_passport=False, payer_visa=False, payer_emirates_id=False
+        )
+        und.action_submit()
+        und.with_user(self.manager).action_approve()
+        self.assertEqual(und.state, "approved")
 
     def test_another_manager_can(self):
         lease = self._lease()
@@ -298,6 +331,7 @@ class TestActivationNeedsAnUndertaking(TransactionCase):
                 "cheque_count": "1",
             }
         )
+        complete_tenant_file(lease)
         payment = self.env["account.payment"].create(
             {
                 "partner_id": self.tenant.id,
@@ -407,6 +441,7 @@ class TestActivationNeedsAnUndertaking(TransactionCase):
                 "relationship": "employer",
                 "undertaking_signed": True,
                 "responsibility_accepted": True,
+                **PAYER_IDS,
             }
         )
         und.action_submit()
@@ -437,6 +472,7 @@ class TestActivationNeedsAnUndertaking(TransactionCase):
                 "relationship": "family",
                 "undertaking_signed": True,
                 "responsibility_accepted": True,
+                **PAYER_IDS,
             }
         )
         und.action_submit()

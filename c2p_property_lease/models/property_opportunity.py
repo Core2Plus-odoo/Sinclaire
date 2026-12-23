@@ -1022,15 +1022,14 @@ class C2pPropertyOpportunity(models.Model):
         The chart has Admin "Receive approved offer and property
         documentation" and then "Verify required documents and agreement" -
         a second check, by the department that will own the building, on the
-        pack Business Development collected at sourcing. The old flow went
+        pack collected for it. The old flow went
         from Accepted straight to creating records, which skipped the lane
         entirely.
         """
         self._require("accepted")
-        # "Coordinate final agreement and documentation" precedes Admin's
-        # "Receive approved offer and property documentation": the whole pack
-        # travels, not part of it.
-        self._refuse_unless_documents_reach(COLLECTED, self.env._("to Admin"))
+        # The BDM workflow's Documentation stage is where the agreement, the
+        # letter, the schedule and the NOCs are gathered, so entering it asks
+        # for none of them. Conversion (action_convert) asks for all, verified.
         for rec in self:
             if not rec.admin_user_id:
                 raise UserError(self.env._("Name who in Admin is taking %s before handing it over.", rec.name))

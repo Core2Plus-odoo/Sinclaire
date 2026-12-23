@@ -194,6 +194,8 @@ class C2pLease(models.Model):
     # BR-077. copy=False: a renewal is a new tenancy and collects its own file,
     # since IDs and visas expire between terms.
     document_check_ids = fields.One2many("c2p.document.check", "lease_id", string="Tenant File", copy=False)
+    keys_handed_over_on = fields.Date(string="Keys Handed Over", readonly=True, copy=False, tracking=True)
+    keys_handed_over_by_id = fields.Many2one("res.users", string="Keys Handed Over By", readonly=True, copy=False)
     documents_outstanding = fields.Char(compute="_compute_documents_outstanding")
     moveout_count = fields.Integer(compute="_compute_moveout_count")
     subscriptions_available = fields.Boolean(compute="_compute_subscriptions_available")
@@ -417,6 +419,9 @@ class C2pLease(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
+            # A tenancy is never born with its keys out: that is action_hand_over_keys.
+            vals.pop("keys_handed_over_on", None)
+            vals.pop("keys_handed_over_by_id", None)
             if vals.get("name", "New") == "New":
                 vals["name"] = self.env["ir.sequence"].next_by_code("c2p.lease") or "New"
         records = super().create(vals_list)
@@ -465,9 +470,38 @@ class C2pLease(models.Model):
             short = rec._tenant_documents_short_of("tenant_application")
             rec.documents_outstanding = ", ".join(short.mapped("requirement_id.name"))
 
-    def _tenant_documents_short_of(self, stage):
+    def _tenant_documents_short_of(self, *stages):
         self.ensure_one()
-        return self.document_check_ids.filtered(lambda c: c.mandatory and c.stage == stage and c.level < SATISFIED)
+        return self.document_check_ids.filtered(lambda c: c.mandatory and c.stage in stages and c.level < SATISFIED)
+
+    def _refuse_unless_tenant_documents(self, what, *stages):
+        """BR-077's gate, for every step that has documents. Lines are brought
+        up to date first, so a requirement added after the tenancy was created
+        is asked for rather than silently absent."""
+        for rec in self:
+            rec.action_build_tenant_file()
+            short = rec._tenant_documents_short_of(*stages)
+            if short:
+                raise UserError(
+                    self.env._(
+                        "%(lease)s cannot %(what)s until these documents are verified, waived "
+                        "or set aside: %(missing)s.",
+                        lease=rec.display_name,
+                        what=what,
+                        missing=", ".join(short.mapped("requirement_id.name")),
+                    )
+                )
+
+    def action_hand_over_keys(self):
+        """The swimlane's stage 4: keys go out once the move-in file is complete."""
+        for rec in self:
+            if rec.state != "active":
+                raise UserError(self.env._("Keys are handed over on an active tenancy."))
+            if rec.keys_handed_over_on:
+                raise UserError(self.env._("The keys for %s have already been handed over.", rec.display_name))
+        self.with_context(**{self.KEYS_CONTEXT_KEY: True}).write(
+            {"keys_handed_over_on": fields.Date.context_today(self), "keys_handed_over_by_id": self.env.uid}
+        )
 
     # The context key `_activate_as_loaded` sets. Writing it by hand is
     # possible, which is the point of naming it after what it means: a caller
@@ -480,6 +514,7 @@ class C2pLease(models.Model):
     # who already hold write access - not a privilege. BR-075 is still checked
     # below on a move into Active whoever sets it.
     STATE_CONTEXT_KEY = "c2p_lease_state_recorded"
+    KEYS_CONTEXT_KEY = "c2p_lease_keys_handed_over"
 
     def write(self, vals):
         """Refuse a state change that does not come through a transition.
@@ -524,25 +559,16 @@ class C2pLease(models.Model):
                         )
                     )
         if vals.get("state") == "signed" and not self.env.context.get(self.LOADED_CONTEXT_KEY):
-            for rec in self:
-                if rec.state == "signed":
-                    continue
-                # BR-038 / BR-077: "contracting blocked where mandatory items
-                # incomplete". Here, on the transition, not in the Mark Signed
-                # button, because `state` is writable. Read from the lines, not
-                # from `documents_outstanding`, which is only a display.
-                if not rec.document_check_ids:
-                    rec.action_build_tenant_file()
-                short = rec._tenant_documents_short_of("tenant_application")
-                if short:
-                    raise UserError(
-                        self.env._(
-                            "%(lease)s cannot be signed until the tenant's application documents "
-                            "are verified, waived or set aside. Still outstanding: %(missing)s.",
-                            lease=rec.display_name,
-                            missing=", ".join(short.mapped("requirement_id.name")),
-                        )
-                    )
+            # BR-038 / BR-077: "contracting blocked where mandatory items
+            # incomplete". Here, on the transition, not in the Mark Signed
+            # button, because `state` is writable.
+            self.filtered(lambda r: r.state != "signed")._refuse_unless_tenant_documents(
+                self.env._("be signed"), "tenant_application"
+            )
+        if {"keys_handed_over_on", "keys_handed_over_by_id"} & set(vals):
+            if not self.env.context.get(self.KEYS_CONTEXT_KEY):
+                raise UserError(self.env._("Use Hand Over Keys, which checks the move-in documents."))
+            self._refuse_unless_tenant_documents(self.env._("have its keys handed over"), "tenant_move_in")
         if vals.get("state") == "active":
             for rec in self:
                 # Under Notice -> Active is a withdrawn notice: the tenancy
@@ -575,6 +601,11 @@ class C2pLease(models.Model):
                             count=len(uncovered),
                         )
                     )
+                # A tenancy activated straight from draft never passes the
+                # signing gate, so the application documents are asked again.
+                rec._refuse_unless_tenant_documents(
+                    self.env._("be made Active"), "tenant_application", "tenant_contract"
+                )
         result = super().write(vals)
         if "tenant_id" in vals or "tenant_kind" in vals:
             # An individual corrected to a company asks for a different file.

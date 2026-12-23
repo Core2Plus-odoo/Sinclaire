@@ -33,6 +33,8 @@
                     <button name="action_activate" type="object" string="Activate"
                             class="btn-primary"
                             invisible="state in ('active','notice','renewed','expired','terminated','cancelled')"/>
+                    <button name="action_hand_over_keys" type="object" string="Hand Over Keys" class="btn-primary"
+                            invisible="state != 'active' or keys_handed_over_on"/>
                     <button name="action_submit_for_approval" type="object" string="Submit for Approval"
                             invisible="state != 'draft'"/>
                     <button name="action_approve" type="object" string="Approve"
@@ -70,6 +72,11 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
+                        <button name="action_view_enquiry" type="object" class="oe_stat_button" icon="fa-handshake-o"
+                                groups="sales_team.group_sale_salesman" invisible="not lead_id">
+                            <div class="o_stat_info"><span class="o_stat_text">Enquiry</span></div>
+                        </button>
+                        <field name="lead_id" invisible="1" groups="sales_team.group_sale_salesman"/>
                         <button name="action_view_pdcs" type="object" class="oe_stat_button" icon="fa-money">
                             <field name="pdc_count" widget="statinfo" string="Cheques"/>
                         </button>
@@ -128,6 +135,8 @@
                             <field name="dewa_no"/>
                         </group>
                         <group string="Links">
+                            <field name="keys_handed_over_on" invisible="not keys_handed_over_on"/>
+                            <field name="keys_handed_over_by_id" invisible="not keys_handed_over_on"/>
                             <field name="subscriptions_available" invisible="1"/>
                             <field name="subscription_id" readonly="1"/>
                             <field name="renewed_from_id" readonly="1" invisible="not renewed_from_id"/>

@@ -162,12 +162,15 @@ class C2pLeaseMoveout(models.Model):
     @api.depends(
         *(f for f, _ in COMPLETION_CHECKS),
         "lease_id.payment_ids.pdc_state",
+        "lease_id.document_check_ids.level",
         "lease_id.payment_ids.maturity_date",
         "move_out_date",
     )
     def _compute_completion_blockers(self):
         for rec in self:
             missing = [label for field, label in COMPLETION_CHECKS if not rec[field]]
+            short = rec.lease_id.sudo()._tenant_documents_short_of("tenant_move_out")
+            missing += short.mapped("requirement_id.name")
             cheques = rec._unresolved_cheques()
             if cheques:
                 missing.append(
@@ -372,6 +375,17 @@ class C2pLeaseMoveout(models.Model):
                 }
             )
 
+    def action_view_documents(self):
+        self.ensure_one()
+        self.lease_id.action_build_tenant_file()
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Move-Out Documents"),
+            "res_model": "c2p.document.check",
+            "view_mode": "list,form",
+            "domain": [("lease_id", "=", self.lease_id.id), ("stage", "=", "tenant_move_out")],
+        }
+
     def action_complete(self):
         """Step 7. Closes the case, the tenancy and the unit's occupation.
 
@@ -382,6 +396,10 @@ class C2pLeaseMoveout(models.Model):
         """
         self._require("settlement_approved")
         for rec in self:
+            # A tenancy older than the move-out list has no lines to be short
+            # of until they are built.
+            rec.lease_id.action_build_tenant_file()
+            rec.invalidate_recordset(["completion_blockers"])
             if rec.completion_blockers:
                 raise UserError(
                     self.env._(

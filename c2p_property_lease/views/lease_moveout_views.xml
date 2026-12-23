@@ -27,6 +27,8 @@
         <field name="arch" type="xml">
             <form>
                 <header>
+                    <button name="action_view_documents" type="object" string="Move-Out Documents"
+                            invisible="state == 'cancelled'"/>
                     <button name="action_calculate_dues" type="object" string="Calculate Dues"
                             class="btn-primary" invisible="state != 'requested'"/>
                     <button name="action_calculate_dues" type="object" string="Recalculate Dues"

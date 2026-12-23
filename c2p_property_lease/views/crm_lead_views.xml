@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="crm_lead_view_form_inherit_property" model="ir.ui.view">
+        <field name="name">crm.lead.form.c2p.property</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_create_tenancy" type="object" string="Create Tenancy" class="btn-primary"
+                        groups="c2p_property_lease.group_property_user"
+                        invisible="type != 'opportunity' or not c2p_unit_id or c2p_lease_count"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_tenancies" type="object" class="oe_stat_button" icon="fa-key"
+                        groups="c2p_property_lease.group_property_user"
+                        invisible="not c2p_lease_count">
+                    <field name="c2p_lease_count" widget="statinfo" string="Tenancy"/>
+                </button>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <group string="Property" groups="c2p_property_lease.group_property_user"
+                       invisible="type != 'opportunity'">
+                    <group>
+                        <field name="c2p_unit_id"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>
