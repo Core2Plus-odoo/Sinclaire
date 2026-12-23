@@ -11,6 +11,7 @@ from . import test_document_stages
 from . import test_head_lease
 from . import test_head_lease_onboarding
 from . import test_invoice_idempotency
+from . import test_lead_to_tenancy
 from . import test_lease
 from . import test_lease_moveout
 from . import test_operating_cost
