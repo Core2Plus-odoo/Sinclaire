@@ -1,0 +1,115 @@
+"""NS-011 - the unit list written from counts.
+
+Asked for on the first building entered on production (23 December 2026): the
+stated counts were 80 apartments and 12 shops, and the list wanted ninety-two
+rows typed one at a time. The numbers below are invented.
+"""
+
+from odoo.exceptions import UserError
+from odoo.exceptions import ValidationError
+from odoo.tests import tagged
+
+from ..models.unit import UNIT_TYPES
+from ..wizard.opportunity_unit_generate import unit_numbers
+from .test_bdm_workflow import BdmWorkflowCase
+
+
+@tagged("post_install", "-at_install")
+class TestUnitListFromCounts(BdmWorkflowCase):
+    def _wizard(self, opp, **quantities):
+        """The wizard as Business Development opens it, with `type=(how many,
+        area)` filled in on the rows it arrives with."""
+        wizard = (
+            self.env["c2p.opportunity.unit.generate"]
+            .with_user(self.bd)
+            .with_context(default_opportunity_id=opp.id)
+            .create({})
+        )
+        for line in wizard.line_ids:
+            if line.unit_type in quantities:
+                quantity, area = quantities[line.unit_type]
+                line.write({"quantity": quantity, "area_sqft": area})
+        return wizard
+
+    def test_numbers_keep_the_width_they_were_typed_in(self):
+        self.assertEqual(unit_numbers("F-", "101", 3), ["F-101", "F-102", "F-103"])
+        self.assertEqual(unit_numbers("", "09", 3), ["09", "10", "11"])
+        with self.assertRaises(ValueError):
+            unit_numbers("", "G01", 2)
+
+    def test_it_opens_with_a_row_for_every_unit_type(self):
+        """Derived from the unit's own list of types, so a type added there
+        appears here without anybody remembering to add it."""
+        wizard = self._wizard(self._inspected())
+        self.assertEqual(wizard.line_ids.mapped("unit_type"), [key for key, _label in UNIT_TYPES])
+        self.assertEqual(set(wizard.line_ids.mapped("quantity")), {0})
+
+    def test_ninety_two_rows_from_four_numbers(self):
+        opp = self._inspected(apartment_count=80, shop_count=12)
+        wizard = self._wizard(
+            opp, **{"studio": (30, 400.0), "1br": (40, 650.0), "2br": (10, 900.0), "shop": (12, 500.0)}
+        )
+        self.assertEqual((wizard.adding_residential, wizard.adding_commercial), (80, 12))
+        wizard.action_generate()
+        lines = opp.unit_line_ids
+        self.assertEqual(len(lines), 92)
+        self.assertEqual((opp.listed_apartment_count, opp.listed_shop_count), (80, 12))
+        self.assertEqual(len(lines.filtered(lambda line: line.unit_type == "studio")), 30)
+        self.assertEqual(set(lines.filtered(lambda line: line.unit_type == "2br").mapped("area_sqft")), {900.0})
+        # 30 x 400 + 40 x 650 + 10 x 900 + 12 x 500
+        self.assertEqual(opp.listed_area_sqft, 53_000.0)
+        names = lines.mapped("name")
+        self.assertEqual((names[0], names[79], names[80], names[91]), ("001", "080", "S01", "S12"))
+        self.assertEqual(len(set(names)), 92)
+
+    def test_the_list_it_writes_passes_the_gate_before_finance(self):
+        """The point of the list is the reconciliation with the stated counts
+        (BR-016). A generated list has to satisfy it like a typed one."""
+        opp = self._inspected(apartment_count=5, shop_count=1)
+        self._wizard(opp, **{"1br": (5, 700.0), "shop": (1, 300.0)}).action_generate()
+        opp.furnishing = "unfurnished"
+        opp._refuse_unless_the_inventory_is_complete()
+
+    def test_a_second_run_carries_on_from_the_first(self):
+        opp = self._inspected(apartment_count=5, shop_count=1)
+        self._wizard(opp, **{"1br": (3, 700.0)}).action_generate()
+        self._wizard(opp, **{"studio": (2, 400.0), "shop": (1, 300.0)}).action_generate()
+        self.assertEqual(opp.unit_line_ids.mapped("name"), ["001", "002", "003", "004", "005", "S01"])
+
+    def test_a_building_numbered_by_floor_keeps_its_own_numbers(self):
+        opp = self._inspected()
+        wizard = self._wizard(opp, **{"1br": (3, 700.0)})
+        wizard.line_ids.filtered(lambda line: line.unit_type == "1br").write({"prefix": "F-", "first_number": "101"})
+        wizard.action_generate()
+        self.assertEqual(opp.unit_line_ids.mapped("name"), ["F-101", "F-102", "F-103"])
+
+    def test_a_number_already_on_the_list_is_refused_and_nothing_is_written(self):
+        opp = self._inspected()
+        self._wizard(opp, **{"1br": (3, 700.0)}).action_generate()
+        wizard = self._wizard(opp, **{"studio": (2, 400.0)})
+        wizard.line_ids.filtered(lambda line: line.unit_type == "studio").first_number = "003"
+        with self.assertRaises(UserError):
+            wizard.action_generate()
+        self.assertEqual(len(opp.unit_line_ids), 3)
+
+    def test_letters_in_the_first_number_are_refused(self):
+        wizard = self._wizard(self._inspected(), **{"1br": (2, 700.0)})
+        wizard.line_ids.filtered(lambda line: line.unit_type == "1br").first_number = "G01"
+        with self.assertRaises(UserError):
+            wizard.action_generate()
+
+    def test_nothing_entered_writes_nothing(self):
+        with self.assertRaises(UserError):
+            self._wizard(self._inspected()).action_generate()
+
+    def test_a_negative_count_is_refused(self):
+        wizard = self._wizard(self._inspected())
+        with self.assertRaises(ValidationError):
+            wizard.line_ids[0].quantity = -1
+
+    def test_it_cannot_add_to_a_list_that_has_become_units(self):
+        """The list is closed once the units exist. The wizard writes through
+        the list, so the list's rule holds here without a second copy of it."""
+        opp = self._in_handover()
+        with self.assertRaises(UserError):
+            self._wizard(opp, **{"1br": (1, 700.0)}).action_generate()

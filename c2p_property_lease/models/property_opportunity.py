@@ -115,6 +115,10 @@ CLOSED_STATES = ("handed_over", "declined", "withdrawn")
 
 # The building and its units exist. There is nothing left to decline or
 # withdraw: what is wrong from here on is a snag, or a matter for the head lease.
+# While the figures are still being worked out: the steps in which the costing
+# can be changed, on the screen and by an uploaded workbook alike.
+COSTING_OPEN_STATES = ("sourced", "inspection", "details", "with_finance", "costed")
+
 RECORDS_EXIST_STATES = ("handover", "handed_over")
 
 INSPECTION_STATUSES = [
