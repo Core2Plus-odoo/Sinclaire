@@ -4,6 +4,8 @@ from odoo import api
 from odoo import fields
 from odoo import models
 
+from ..models.document_requirement import SATISFIED
+
 
 class LeaseRenew(models.TransientModel):
     _name = "c2p.lease.renew"
@@ -55,6 +57,34 @@ class LeaseRenew(models.TransientModel):
                     msg = f"Within the RERA cap of {cap}% for this unit."
             rec.rera_warning = msg
 
+    def _carry_documents(self, old, new):
+        """The same tenant's verified application papers, where still in date,
+        go onto the renewal. Contract and move-in papers are the new term's.
+        Whether an ID must be re-verified at renewal is OD-31."""
+        Check = self.env["c2p.document.check"].sudo()
+        done = {
+            line.requirement_id: line
+            for line in old.sudo().document_check_ids
+            if line.stage == "tenant_application"
+            and line.level == SATISFIED
+            and (not line.expires_on or line.expires_on >= new.date_start)
+        }
+        for line in Check.search([("lease_id", "=", new.id), ("requirement_id", "in", [r.id for r in done])]):
+            source = done[line.requirement_id]
+            line.write(
+                {
+                    "state": source.state,
+                    "attachment_ids": [(6, 0, source.attachment_ids.ids)],
+                    "expires_on": source.expires_on,
+                    "received_by_id": source.received_by_id.id,
+                    "received_on": source.received_on,
+                    "verified_by_id": source.verified_by_id.id,
+                    "verified_on": source.verified_on,
+                    "waiver_reason": source.waiver_reason,
+                    "waiver_approved_by_id": source.waiver_approved_by_id.id,
+                }
+            )
+
     def action_renew(self):
         self.ensure_one()
         old = self.lease_id
@@ -83,7 +113,8 @@ class LeaseRenew(models.TransientModel):
         # that has not started has not taken over, so the outgoing tenancy stays
         # running until it does - closing it on the strength of a draft renewal
         # would leave the unit occupied by a tenancy the system calls finished.
-        if new.cheques_complete:
+        self._carry_documents(old, new)
+        if new.cheques_complete and not new._tenant_documents_short_of("tenant_application", "tenant_contract"):
             # Activation closes `old` as Renewed: it is the successor taking
             # over, and doing it there covers the later, manual activation of
             # a renewal drafted below as well as this one.
@@ -91,8 +122,9 @@ class LeaseRenew(models.TransientModel):
         else:
             new.message_post(
                 body=self.env._(
-                    "Renewal drafted from %(old)s. Register the renewal cheques and activate it, "
-                    "or request a cheque exception (BRD §5.1). %(old)s stays running until this "
+                    "Renewal drafted from %(old)s. Register the renewal cheques (or request a cheque "
+                    "exception, BRD §5.1), complete the new contract documents and activate it. "
+                    "%(old)s stays running until this "
                     "tenancy starts.",
                     old=old.name,
                 )

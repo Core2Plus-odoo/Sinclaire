@@ -14,6 +14,7 @@ world as it is not.
 from datetime import date
 
 from odoo import fields
+from odoo.tests.common import new_test_user
 
 
 def building_vals(env, code, name=None, **kw):
@@ -152,3 +153,35 @@ def walk_to_details(opportunity, user):
     ]
     opp.write({"furnishing": "unfurnished", "unit_line_ids": [(0, 0, line) for line in lines]})
     return opportunity
+
+
+def document_clerks(env):
+    """The two people a tenant's file needs: one to collect, another to verify."""
+    users = []
+    for login, groups in (
+        ("c2p_clerk_collect", "c2p_property_lease.group_property_user"),
+        (
+            "c2p_clerk_verify",
+            "c2p_property_lease.group_property_user,c2p_property_lease.group_property_administrator",
+        ),
+    ):
+        user = env["res.users"].search([("login", "=", login)])
+        users.append(user or new_test_user(env, login=login, groups=groups, name=login))
+    return users
+
+
+def complete_tenant_file(lease, *stages):
+    """Collect and verify a tenancy's mandatory documents through the buttons.
+
+    BR-077. By default the two sets activation asks for.
+    """
+    env = lease.env
+    collector, verifier = document_clerks(env)
+    lease.sudo().action_build_tenant_file()
+    wanted = stages or ("tenant_application", "tenant_contract")
+    lines = lease.sudo().document_check_ids.filtered(lambda c: c.mandatory and c.stage in wanted and c.level < 2)
+    for line in lines.sudo(False):
+        if line.state != "received":
+            attach_copy(env, line, collector)
+        line.with_user(verifier).action_verify()
+    return lines

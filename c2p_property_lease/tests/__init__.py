@@ -7,6 +7,7 @@ from . import test_cheque_undertaking
 from . import test_costing_before_finance
 from . import test_costing_workbook
 from . import test_document_checklist
+from . import test_document_stages
 from . import test_head_lease
 from . import test_head_lease_onboarding
 from . import test_invoice_idempotency

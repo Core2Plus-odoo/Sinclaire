@@ -16,6 +16,8 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.tests.common import new_test_user
 
+from .common import complete_tenant_file
+
 
 @tagged("post_install", "-at_install")
 class TestMoveout(TransactionCase):
@@ -77,6 +79,7 @@ class TestMoveout(TransactionCase):
     def _request(self, lease, **kw):
         vals = {"lease_id": lease.id, "move_out_date": "2026-10-31", "request_channel": "email"}
         vals.update(kw)
+        complete_tenant_file(lease, "tenant_move_out")
         return self.env["c2p.lease.moveout"].with_user(self.agent).create(vals)
 
     def _to_inspected(self, case, charges=0.0):
@@ -261,6 +264,22 @@ class TestMoveout(TransactionCase):
         message = str(caught.exception)
         for words in ("keys", "DEWA", "acknowledgement"):
             self.assertIn(words, message)
+
+    def test_closing_waits_for_the_move_out_documents(self):
+        """NS-016: ticks alone once closed a case with no paper behind them."""
+        lease = self._lease("MOV-130")
+        case = (
+            self.env["c2p.lease.moveout"]
+            .with_user(self.agent)
+            .create({"lease_id": lease.id, "move_out_date": "2026-10-31", "request_channel": "email"})
+        )
+        self._to_approved(case)
+        self._tick_everything(case)
+        with self.assertRaisesRegex(UserError, "DEWA Clearance Certificate"):
+            case.action_complete()
+        complete_tenant_file(lease, "tenant_move_out")
+        case.action_complete()
+        self.assertEqual(case.state, "done")
 
     def test_closing_early_terminates_the_tenancy_and_vacates_the_unit(self):
         lease = self._lease("MOV-117")

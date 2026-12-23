@@ -11,6 +11,8 @@ from odoo.tests.common import TransactionCase
 from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
+from .common import complete_tenant_file
+
 
 def _settle_tenant_file(lease):
     """Signing waits for the tenant's application documents (BR-077). Tests
@@ -116,6 +118,7 @@ class TestLease(TransactionCase):
                 "responsible_user_id": self.env.uid,
             }
         ).with_user(self._exception_approver()).action_approve()
+        complete_tenant_file(lease)
         lease.action_activate()
         return lease
 
@@ -253,6 +256,7 @@ class TestLease(TransactionCase):
 
     def _sign(self, lease):
         lease.action_submit_for_approval()
+        complete_tenant_file(lease)
         lease.action_approve()
         lease.action_send_for_signature()
         _settle_tenant_file(lease)
@@ -991,6 +995,7 @@ class TestLeaseStates(TransactionCase):
                 "responsible_user_id": self.env.uid,
             }
         ).with_user(self._exception_approver()).action_approve()
+        complete_tenant_file(lease)
         lease.action_activate()
         return lease
 
@@ -1047,6 +1052,7 @@ class TestLeaseStates(TransactionCase):
         lease = self._lease("P1")
         lease.action_submit_for_approval()
         self.assertEqual(lease.state, "pending_approval")
+        complete_tenant_file(lease)
         lease.action_approve()
         self.assertEqual(lease.state, "offered")
         lease.action_send_for_signature()
@@ -1081,6 +1087,7 @@ class TestLeaseStates(TransactionCase):
         """BRD §5.1.2: the signed document is immutable. Correction is an
         amendment version, not a reversal."""
         lease = self._lease("P3")
+        complete_tenant_file(lease)
         lease.action_approve()
         lease.action_send_for_signature()
         _settle_tenant_file(lease)
@@ -1128,6 +1135,7 @@ class TestLeaseStates(TransactionCase):
         """§5.1.2: Signed has no way back. action_mark_signed was the only
         thing saying so, and a write went round it."""
         lease = self._lease("LS-W1")
+        complete_tenant_file(lease)
         lease.action_approve()
         lease.action_send_for_signature()
         _settle_tenant_file(lease)

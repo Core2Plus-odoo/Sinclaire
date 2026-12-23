@@ -57,7 +57,9 @@ STATE_MOVE_CONTEXT_KEY = "c2p_undertaking_state_recorded"
 # Evidence. Once approved these are what the approval was given against, so
 # they stop being editable - the fault found in the exception model, where an
 # approved record could be re-pointed at a different payer afterwards.
-FROZEN_FIELDS = ("lease_id", "drawer_partner_id", "submitted_by_id")
+PAYER_ID_FIELDS = ("payer_passport", "payer_visa", "payer_emirates_id")
+
+FROZEN_FIELDS = ("lease_id", "drawer_partner_id", "submitted_by_id", *PAYER_ID_FIELDS)
 
 DECISION_FIELDS = ("approved_by_id", "decision_date")
 
@@ -121,6 +123,11 @@ class C2pChequeUndertaking(models.Model):
         groups="c2p_property_lease.group_property_manager",
     )
 
+    # The swimlane's four for somebody else's cheque: these three and the
+    # signed undertaking.
+    payer_passport = fields.Binary(string="Payer's Passport", attachment=True, copy=False)
+    payer_visa = fields.Binary(string="Payer's UAE Visa", attachment=True, copy=False)
+    payer_emirates_id = fields.Binary(string="Payer's Emirates ID", attachment=True, copy=False)
     responsibility_accepted = fields.Boolean(
         string="Responsibility Accepted",
         help="The payer has accepted responsibility for the instruments they sign. "
@@ -306,15 +313,26 @@ class C2pChequeUndertaking(models.Model):
                 missing.append(self.env._("the signed undertaking"))
             if not rec.responsibility_accepted:
                 missing.append(self.env._("the payer's acceptance of responsibility"))
+            # A company has no passport; its papers are not listed by the client.
+            # Odoo 20 counts a contact as a company when it carries a TRN.
+            identity = []
+            if not rec.drawer_partner_id.is_company:
+                identity = [
+                    rec._fields[name]._description_string(self.env)
+                    for name in PAYER_ID_FIELDS
+                    if not rec.sudo().with_context(bin_size=True)[name]
+                ]
+                missing += identity
             if missing:
-                raise UserError(
-                    self.env._(
-                        "%(payer)s's undertaking is missing %(missing)s. §4.2.3 wants both "
-                        "before the cheque is accepted, not afterwards.",
-                        payer=rec.drawer_partner_id.name,
-                        missing=self.env._(" and ").join(missing),
-                    )
+                message = self.env._(
+                    "%(payer)s's undertaking is missing %(missing)s. §4.2.3 wants them "
+                    "before the cheque is accepted, not afterwards.",
+                    payer=rec.drawer_partner_id.name,
+                    missing=self.env._(" and ").join(missing),
                 )
+                if identity:
+                    message += " " + self.env._("If the payer is a company, record its TRN on the contact.")
+                raise UserError(message)
         self._set_state("approved", approved_by_id=self.env.uid, decision_date=fields.Datetime.now())
         for rec in self:
             rec.lease_id.message_post(

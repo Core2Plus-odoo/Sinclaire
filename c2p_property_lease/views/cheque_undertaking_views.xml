@@ -81,6 +81,11 @@
                         <field name="responsibility_accepted"/>
                         <field name="responsibility_note" placeholder="What the payer undertook, as written."/>
                     </group>
+                    <group string="The payer's identity documents">
+                        <field name="payer_passport" widget="binary"/>
+                        <field name="payer_visa" widget="binary"/>
+                        <field name="payer_emirates_id" widget="binary"/>
+                    </group>
                     <group string="Decision" invisible="state in ('draft','submitted')">
                         <field name="submitted_by_id"/>
                         <field name="approved_by_id"/>

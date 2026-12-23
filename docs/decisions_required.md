@@ -567,8 +567,9 @@ not said which. The seed takes the three the flow chart's own words name —
 **Title Deed**, **Owner's Documents**, and the **List of Units with Sizes and
 DEWA Premise Numbers**, without which Finance has nothing to cost unit by
 unit — and holds the hand-off to Finance until those are collected. The rest
-are needed before the hand-off to Admin, and verified before any record is
-created.
+are collected and verified during Documentation, the stage the client's BDM
+workflow puts them in, and hold up the creation of records and the Handover.
+(Until NS-016, 23 December 2026, they also held up entry to that stage.)
 
 The stage is a field on each requirement, editable from Configuration, so the
 answer is a data change, not a code change. Until it is confirmed, the split is
@@ -752,3 +753,14 @@ support and total cost of ownership.
 Those columns will be left empty in `requirement_response_matrix.md` with the
 functional classification complete. Effort and price are C2P commercial
 decisions, not inferences from a specification.
+
+### OD-31. When each tenant document is enforced, and at renewal — Open
+
+The swimlane lists the tenant's documents by stage and names no approval step.
+Built on 23 December 2026 at C2P's direction (NS-016): application documents
+before signing, application and contract documents before activation, move-in
+documents before keys are handed over, move-out documents before the case
+closes. A renewal keeps the verified application papers that are still in date
+and asks for the contract documents again. Sinclair to confirm each point, and
+whether an identity document must be verified afresh at renewal.
+
