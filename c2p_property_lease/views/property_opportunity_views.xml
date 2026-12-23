@@ -188,8 +188,10 @@
                                     <field name="finance_user_id"
                                            domain="[('group_ids','in',[%(c2p_property_lease.group_finance)d])]"/>
                                     <field name="indicative_annual_rent" string="Expected Rental Income"/>
+                                    <!-- Open from the lead: Business Development enters the
+                                         landlord's figure, Finance confirms it (OD-30). -->
                                     <field name="proposed_annual_cost" string="Building Lease Cost"
-                                           readonly="state not in ('with_finance','costed')"/>
+                                           readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
                                     <field name="annual_operating_cost" string="Operating Expenses"/>
                                     <field name="landlord_deposit_pct" string="Security Cheque %"
                                            readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>

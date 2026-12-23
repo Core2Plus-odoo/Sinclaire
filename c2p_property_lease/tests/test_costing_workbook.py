@@ -88,8 +88,9 @@ class TestCostingWorkbook(BdmWorkflowCase):
         """The file and the reader are written from the same labels. If they
         ever disagreed about a column, this is where it would show.
 
-        Uploaded by Business Development, who cannot edit cost lines: an
-        unchanged cost line is not a change, so their unit sheet goes in."""
+        Uploaded by Business Development. An unchanged cost line is not a
+        change, which mattered when they could not edit cost lines at all and
+        still matters once the building is with Finance."""
         opp = self._detailed()
         opp.unit_line_ids[0].write({"kitchen": "open", "market_rent": 55_000.0})
         self.env["c2p.operating.cost.line"].create(
@@ -104,15 +105,28 @@ class TestCostingWorkbook(BdmWorkflowCase):
         self.assertEqual((opp.unit_line_ids.read(fields_read), opp.annual_total_cost, opp.grace_months), before)
         self.assertEqual(len(opp.message_ids), notes, "nothing changed, so nothing is logged")
 
+    def test_business_development_uploads_their_costs_before_finance(self):
+        """Since OD-30 the costing is open to Business Development until the
+        hand-off, on the screen and in a file alike."""
+        opp = self._inspected()
+        wizard = self._wizard(opp)
+        book = self._book(wizard)
+        self._row(book[SHEET_EXPENSES], "DEWA")[1].value = 18_000
+        self._upload(wizard, book)
+        self.assertEqual(opp.operating_cost_ids.mapped("annual_amount"), [18_000.0])
+
     def test_business_development_cannot_upload_a_cost_they_cannot_type(self):
         """The upload runs as the person uploading. It is not a way to enter
-        a figure the screen would not let them enter."""
-        opp = self._inspected()
+        a figure the screen would not let them enter - which, once the
+        building is with Finance, is any cost at all."""
+        opp = self._detailed()
+        opp.with_user(self.bd).action_send_to_finance()
         wizard = self._wizard(opp)
         book = self._book(wizard)
         self._row(book[SHEET_EXPENSES], "DEWA")[1].value = 18_000
         with self.assertRaises(AccessError):
             self._upload(wizard, book)
+        self.assertFalse(opp.operating_cost_ids)
 
     def test_an_existing_unit_is_updated_and_none_is_removed(self):
         opp = self._detailed()

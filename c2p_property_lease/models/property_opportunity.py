@@ -118,6 +118,14 @@ CLOSED_STATES = ("handed_over", "declined", "withdrawn")
 # While the figures are still being worked out: the steps in which the costing
 # can be changed, on the screen and by an uploaded workbook alike.
 COSTING_OPEN_STATES = ("sourced", "inspection", "details", "with_finance", "costed")
+# Before the hand-off to Finance. Business Development may enter the costing
+# here - the landlord's figure and the running costs they were told on the
+# visit - so that Finance receives a building with numbers on it (decided
+# 23 December 2026, OD-30). From With Finance on, the costing is Finance's:
+# Business Development can read it and no longer change it. The access row
+# for cost lines in security/ir.access.csv carries the same states and
+# test_costing_before_finance.py holds the two together.
+BEFORE_FINANCE_STATES = tuple(state for state in COSTING_OPEN_STATES if state not in ("with_finance", "costed"))
 
 RECORDS_EXIST_STATES = ("handover", "handed_over")
 
@@ -279,7 +287,9 @@ class C2pPropertyOpportunity(models.Model):
     )
     proposed_annual_cost = fields.Monetary(
         string="Proposed Annual Cost",
-        help="What Finance recommends we commit to pay the owner each year.",
+        help="What we would commit to pay the owner each year. Business Development may enter the "
+        "landlord's figure before the building goes to Finance; from then on it is Finance's "
+        "to change, and Finance confirms it when the costing is returned.",
     )
     costed_by_id = fields.Many2one("res.users", string="Costed By", readonly=True)
     costed_on = fields.Datetime(readonly=True)
@@ -740,7 +750,25 @@ class C2pPropertyOpportunity(models.Model):
                     "is allowed, records who made it and tells the next person."
                 )
             )
+        if "proposed_annual_cost" in vals:
+            self._refuse_the_lease_cost_once_it_is_finances()
         return super().write(vals)
+
+    def _refuse_the_lease_cost_once_it_is_finances(self):
+        """On the write and not on the screen: the field's read-only state is
+        a courtesy, and until this existed nothing else stood behind it."""
+        if self.env.su or self.env.user.has_group(f"{MODULE}.group_finance"):
+            return
+        if self.env.user.has_group(f"{MODULE}.group_property_manager"):
+            return
+        held = self.filtered(lambda rec: rec.state not in BEFORE_FINANCE_STATES)
+        if held:
+            raise UserError(
+                self.env._(
+                    "%s is with Finance or past it. Its lease cost is Finance's to change from here.",
+                    held[0].display_name,
+                )
+            )
 
     def _set_state(self, target, **extra):
         self.with_context(**{STATE_MOVE_CONTEXT_KEY: True}).write({"state": target, **extra})

@@ -721,6 +721,25 @@ yearly or a one-off cost.
 
 ---
 
+### OD-30. Business Development enters the costing before Finance — Open
+
+The client's flow chart puts costing in Finance's lane, after the hand-off.
+On 23 December 2026 C2P decided, while entering the first building, that
+Business Development may enter the lease cost and the running costs from the
+lead, and that Finance confirms them (NS-013). That is a departure from the
+chart as drawn, made by the supplier, and it is the client's to confirm.
+
+Built so that either answer is a one-line change:
+
+- before the hand-off (New Building Lead, Site Inspection, Building Details &
+  Inventory) Business Development can enter and change the lease cost and the
+  cost lines;
+- from With Finance on they can read them and not change them;
+- "costed" is still a step only Finance can take.
+
+**Asked of the client:** should Business Development enter cost figures at
+all, or only the landlord's asking rent, with every cost left to Finance?
+
 ---
 
 ## Commercial columns are not a developer's to fill
