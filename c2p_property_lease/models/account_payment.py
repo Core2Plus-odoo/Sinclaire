@@ -412,7 +412,7 @@ class AccountPayment(models.Model):
             # CUSTODY_STATES, which a test already walks against PDC_STATES,
             # so there is no second list of what counts as custody.
             rec._record_custody_change(previous, target)
-            body = note or self.env._(
+            body = (note(rec) if callable(note) else note) or self.env._(
                 "Instrument status: %(old)s → %(new)s.",
                 old=labels.get(previous, previous),
                 new=labels[target],
@@ -499,7 +499,16 @@ class AccountPayment(models.Model):
         failed on.
         """
         today = fields.Date.context_today(self)
-        self._pdc_move("bounced", note=self.env._("Cheque returned unpaid. Follow up with the tenant."))
+        self._pdc_move(
+            "bounced",
+            # Per cheque, and still one call: _pdc_move checks the whole
+            # selection before it moves any of it.
+            note=lambda rec: (
+                rec.env._("Our cheque was returned unpaid. The landlord is unpaid: follow up with the bank.")
+                if rec.head_lease_id
+                else rec.env._("Cheque returned unpaid. Follow up with the tenant.")
+            ),
+        )
         for rec in self:
             if not rec.has_bounced:
                 rec.write({"has_bounced": True, "bounced_date": today})

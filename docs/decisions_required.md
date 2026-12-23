@@ -788,3 +788,57 @@ is the VAT collected on the same cheque, or on its own?
 Move-out dues include every instalment dated on or before the move-out date, in
 full. The BRD does not say whether the days after the tenant leaves are credited
 back, so nothing is calculated.
+
+### OD-35. How landlord rent is booked — Open
+
+Two of the client's own documents describe this differently.
+
+- **BRD §4.1.2 (BR-028), §6.4.1 (BR-139, BR-141):** contractual landlord bills,
+  and the rent "spread over the service period regardless of payment dates,
+  free periods, deposits or PDCs", leaving a prepaid or accrued balance.
+- **Accounts Department workflow §5.1–5.2:** "Record the total landlord rent
+  for the full contract period as advance rental expense", then move it to
+  rental expense monthly.
+
+Both charge the same cost to the same months. They differ in the balance sheet:
+under the workflow the whole unpaid contract is owed to the landlord, and held
+as an advance, from the first day.
+
+C2P chose the BRD's on 24 December 2026 and built NS-019 on it: one bill for
+each cheque date, so that what is owed is what has fallen due and any VAT sits
+on its own instalment. A landlord cheque enters the accounts when it is
+presented, as a tenant's does when it is deposited (OD-32).
+
+**Asked of the client:** which presentation Sinclair's finance team and its
+auditor want.
+
+### OD-36. Does a rent-free period delay the cost — Open
+
+BR-028 spreads the rent over the service period "regardless of ... free
+periods". The client's Landlord Rent and Lease Accounting workbook starts its
+recording period once the free period has ended, and divides the rent by those
+days alone. The client's management contract list does the opposite and spreads
+the contract over every month of the term, rent-free ones included, which is
+also what break-even and coverage are computed from here.
+
+Built: the rent is charged by day from the first day of the lease, the BRD's
+reading and the one the building's other figures already use. **Rent Charged
+From** on the head lease lets finance state a later date, and the same money is
+then spread over the days that remain.
+
+**Asked of the client:** which rule applies, and whether it is one rule or the
+auditor's choice per agreement.
+
+### OD-37. VAT on landlord rent — Open
+
+No VAT is put on a landlord bill. The client's schedules show one head lease
+where VAT on a commercial shop is inside the instalment cheque, and the
+portfolio mixes residential buildings, buildings with shops and single shops.
+Which head leases carry VAT, on what share of a mixed building, and whether the
+cheque is written with the VAT inside it, cannot be read off the agreement
+record. BR-134 already makes the apportionment method the client's.
+
+Until this is answered finance adds the VAT on the draft bill where the
+landlord charges it. A bill posted without it under-claims; it does not
+over-claim.
+

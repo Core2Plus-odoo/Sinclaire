@@ -1,12 +1,14 @@
-"""When a tenant's cheque reaches the ledger.
+"""When a cheque reaches the ledger.
 
-Until it is deposited a cheque is a promise, and the register is the only
-record of it. Depositing posts the standard Odoo payment; the bank statement
-clears it; a return reverses it and the rent is owed again.
+Until it is presented a cheque is a promise, and the register is the only
+record of it. That holds in both directions: a tenant's cheque this company
+deposits, and a cheque this company gave a landlord that the landlord
+presents. Presenting posts the standard Odoo payment; the bank statement
+clears it; a return reverses it and the money is owed again.
 
-Two kinds of cheque never pass through here. One payable to a landlord is not
-this company's money (BR-116), and one this company issues to a landlord
-belongs with landlord rent, which is not billed yet.
+One kind of cheque never passes through here. A tenant's cheque payable to a
+landlord is not this company's money (BR-116), so it is banked for the
+landlord and makes no entry in these books at any status.
 """
 
 from odoo import api
@@ -30,14 +32,23 @@ class ChequePosting(models.Model):
         self.ensure_one()
         return bool(self.is_pdc and self.lease_id and not self.head_lease_id)
 
-    def _posts_to_our_ledger(self):
+    def _is_register_cheque(self):
+        """A cheque the register owns, whichever way the money goes."""
         self.ensure_one()
-        return self._is_tenant_cheque() and not self.is_owner_funds
+        return self._is_tenant_cheque() or bool(self.head_lease_id)
+
+    def _posts_to_our_ledger(self):
+        """A cheque this company issued is always its own money going out. A
+        tenant's is its own money coming in unless it is payable to a landlord."""
+        self.ensure_one()
+        return bool(self.head_lease_id) or (self._is_tenant_cheque() and not self.is_owner_funds)
 
     # ----------------------------------------------------------------- deposit
     def _post_deposit(self):
-        """Dr outstanding receipts, Cr the tenant. The rent is settled; the
-        bank is not touched until its statement says so."""
+        """The cheque has been presented. A tenant's: Dr outstanding receipts,
+        Cr the tenant. One of ours: Dr the landlord, Cr outstanding payments.
+        Either way what was owed is settled, and the bank is not touched until
+        its statement says so."""
         today = fields.Date.context_today(self)
         for rec in self:
             if not rec._posts_to_our_ledger() or rec.move_id:
@@ -71,26 +82,46 @@ class ChequePosting(models.Model):
         return cheque
 
     def _paid_instalments(self):
-        """The invoices this cheque pays: its own, and those of any cheque it
-        was given to replace (BR-117)."""
+        """What this cheque pays, in the order it pays it: its own instalment,
+        and that of any cheque it was given to replace (BR-117).
+
+        A cheque to a landlord then goes on to the oldest bill still unpaid on
+        the same head lease. A landlord's cheques are replaced and re-dated
+        more than a tenant's are - a discount is given by swapping one cheque
+        for a smaller one - so a cheque whose date no longer matches a bill is
+        ordinary, and leaving it unapplied beside an unpaid bill would show the
+        landlord as both owed and overpaid.
+        """
         self.ensure_one()
         chain, frontier = self, self
         while frontier:
             frontier = self.search([("replacement_payment_id", "in", frontier.ids)]) - chain
             chain |= frontier
-        return chain.instalment_invoice_ids.filtered(lambda m: m.state == "posted")
+        own = chain.instalment_invoice_ids.filtered(lambda m: m.state == "posted")
+        if not self.head_lease_id:
+            return own
+        bills = (
+            self.head_lease_id.sudo()
+            .move_ids.filtered(lambda m: m.move_type == "in_invoice" and m.state == "posted" and m.c2p_instalment_date)
+            .sorted("c2p_instalment_date")
+        )
+        dates = {cheque.maturity_date or cheque.date for cheque in chain}
+        own |= bills.filtered(lambda m: m.c2p_instalment_date in dates)
+        return own | bills
 
     def _settle_instalment(self):
         for rec in self:
             if not (rec._posts_to_our_ledger() and rec.pdc_state in BANKED_STATES and rec.move_id.state == "posted"):
                 continue
             _liquidity, counterpart, _writeoff = rec._seek_for_lines()
-            for account in counterpart.account_id:
-                lines = counterpart.filtered(lambda ln, a=account: ln.account_id == a and not ln.reconciled)
-                owed = rec._paid_instalments().line_ids.filtered(
-                    lambda ln, a=account: ln.account_id == a and not ln.reconciled
+            for document in rec._paid_instalments():
+                lines = counterpart.filtered(lambda ln: not ln.reconciled)
+                if not lines:
+                    break
+                owed = document.line_ids.filtered(
+                    lambda ln, accounts=lines.account_id: ln.account_id in accounts and not ln.reconciled
                 )
-                if lines and owed:
+                if owed:
                     (lines | owed).reconcile()
 
     # ------------------------------------------------------------------- clear
@@ -131,10 +162,11 @@ class ChequePosting(models.Model):
 
     # ------------------------------------------------------------------ bounce
     def _reverse_deposit(self):
-        """BR-117: reopen the receivable.
+        """BR-117: reopen what was owed.
 
-        A reversal dated the day of the return, not a deletion: the deposit did
-        happen, and a period already reported must not change.
+        A reversal dated the day of the return, not a deletion: the cheque was
+        presented, and a period already reported must not change. For a cheque
+        of our own it is the landlord who is unpaid again.
         """
         today = fields.Date.context_today(self)
         for rec in self:
@@ -148,7 +180,7 @@ class ChequePosting(models.Model):
 
     # ------------------------------------------------------------------- guard
     def write(self, vals):
-        """A tenant's cheque is posted, cancelled or reset by the register only.
+        """A register cheque is posted, cancelled or reset by the register only.
 
         Odoo's own Confirm, Cancel and Reset to Draft are on the same form and
         would move the ledger while the register still said In Hand.
@@ -157,7 +189,7 @@ class ChequePosting(models.Model):
         if target and not self.env.context.get(self.LEDGER_CONTEXT_KEY):
             for rec in self:
                 settling = rec.move_id and {rec.state, target} <= {"paid", "reconciled"}
-                if rec.state != target and not settling and rec._is_tenant_cheque():
+                if rec.state != target and not settling and rec._is_register_cheque():
                     raise UserError(
                         self.env._(
                             "Cheque %(cheque)s is posted from the cheque register. Use Deposit, "
@@ -169,10 +201,10 @@ class ChequePosting(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_handed_over(self):
-        """BR-115: a cheque somebody handed us stays on the record. A slot
-        that was only ever expected can go."""
+        """BR-115: a cheque that changed hands stays on the record, whether it
+        was handed to us or by us. A slot that was only ever expected can go."""
         for rec in self:
-            if rec._is_tenant_cheque() and rec.pdc_state != "expected":
+            if rec._is_register_cheque() and rec.pdc_state != "expected":
                 raise UserError(
                     self.env._(
                         "Cheque %s cannot be deleted. Cancel it on the register instead.",

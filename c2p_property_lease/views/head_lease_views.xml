@@ -37,6 +37,12 @@
                             class="btn-primary" invisible="state != 'draft'"/>
                     <button name="action_issue_cheques" type="object" string="Issue Landlord Cheques"
                             class="btn-primary" invisible="state != 'active'"/>
+                    <button name="action_raise_landlord_bills" type="object" string="Create Landlord Bills"
+                            groups="account.group_account_invoice"
+                            invisible="state != 'active'"/>
+                    <button name="action_refresh_rent_entries" type="object" string="Update Rent Entries"
+                            groups="account.group_account_invoice"
+                            invisible="state != 'active' or not bill_count"/>
                     <button name="action_terminate" type="object" string="Terminate"
                             invisible="state not in ('active', 'draft')"
                             confirm="Terminate this head lease?"/>
@@ -60,6 +66,15 @@
                         <button name="action_view_cheques" type="object" class="oe_stat_button"
                                 icon="fa-money">
                             <field name="cheque_count_issued" widget="statinfo" string="Cheques"/>
+                        </button>
+                        <button name="action_view_bills" type="object" class="oe_stat_button" icon="fa-file-text-o"
+                                groups="account.group_account_readonly,account.group_account_invoice">
+                            <field name="bill_count" widget="statinfo" string="Bills"/>
+                        </button>
+                        <button name="action_view_rent_entries" type="object" class="oe_stat_button" icon="fa-calendar"
+                                groups="account.group_account_readonly,account.group_account_invoice"
+                                invisible="not rent_entry_count">
+                            <field name="rent_entry_count" widget="statinfo" string="Rent Entries"/>
                         </button>
                     </div>
                     <div class="oe_title">
@@ -97,6 +112,17 @@
                             <field name="escalation_pct"/>
                             <field name="paid_amount"/>
                             <field name="outstanding_amount"/>
+                            <!-- BR-028. What is owed follows the cheques; what
+                                 is a cost follows the calendar. These two are
+                                 the ledger's answer to the second. -->
+                            <field name="recognition_start" placeholder="From the first day of the lease"/>
+                            <field name="rent_recognised"/>
+                            <field name="prepaid_rent"/>
+                            <!-- Read by the header buttons. The stat button
+                                 that shows it is for accounting users only, so
+                                 it is stated here too. -->
+                            <field name="bill_count" invisible="1"/>
+                            <field name="rent_entry_count" invisible="1"/>
                             <field name="currency_id" invisible="1"/>
                             <field name="company_id" invisible="1"/>
                         </group>

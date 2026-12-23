@@ -188,22 +188,24 @@ def complete_tenant_file(lease, *stages):
 
 
 def confirm_by_bank(cheques):
-    """The bank statement line for each deposited cheque, matched to it.
+    """The bank statement line for each presented cheque, matched to it.
 
     BR-118: a cheque clears because the bank says so. This does what matching
     the statement does on screen, so a fixture cannot reach Cleared by a door
-    a user does not have.
+    a user does not have. Money in for a tenant's cheque, money out for one
+    this company issued.
     """
     env = cheques.env
     for cheque in cheques:
         account = cheque.outstanding_account_id
+        sign = 1 if cheque.payment_type == "inbound" else -1
         statement_line = env["account.bank.statement.line"].create(
             {
                 "journal_id": cheque.journal_id.id,
                 "date": cheque.date,
                 "payment_ref": f"Cheque {cheque.cheque_no}",
                 "partner_id": cheque.partner_id.id,
-                "amount": cheque.amount,
+                "amount": sign * cheque.amount,
                 "counterpart_account_id": account.id,
             }
         )
@@ -237,3 +239,28 @@ def receive_deposit(lease):
     """Bill the tenancy's deposit and have the tenant pay it."""
     deposit_account(lease.env)
     return pay_invoice(lease._raise_deposit_invoice())
+
+
+def landlord_rent_accounts(env):
+    """The three choices finance makes before landlord rent can be charged."""
+    company = env.company
+    if not company.c2p_landlord_prepaid_account_id:
+        Account = env["account.account"]
+        company.write(
+            {
+                "c2p_landlord_prepaid_account_id": Account.create(
+                    {"name": "Landlord Rent Paid Ahead", "code": "139901", "account_type": "asset_prepayments"}
+                ).id,
+                "c2p_landlord_rent_expense_account_id": Account.create(
+                    {"name": "Head Lease Rent", "code": "409901", "account_type": "expense_direct_cost"}
+                ).id,
+                "c2p_landlord_rent_journal_id": env["account.journal"]
+                .create({"name": "Landlord Rent", "code": "LRNT", "type": "general"})
+                .id,
+            }
+        )
+    return (
+        company.c2p_landlord_prepaid_account_id,
+        company.c2p_landlord_rent_expense_account_id,
+        company.c2p_landlord_rent_journal_id,
+    )

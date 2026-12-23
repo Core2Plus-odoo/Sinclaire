@@ -49,6 +49,22 @@ class AccountMove(models.Model):
         "on, so an invoice without it is not an instalment invoice and is not "
         "subject to that rule.",
     )
+    # BR-028 / BR-139. A landlord's bill, its credit note and the entries that
+    # charge the rent by day all belong to one head lease, and the paid-ahead
+    # balance is read off exactly these.
+    c2p_head_lease_id = fields.Many2one(
+        "c2p.head.lease",
+        string="Head Lease",
+        copy=False,
+        index="btree_not_null",
+        help="Set on a landlord's bill or credit note, and on the entries that charge that rent as a cost.",
+    )
+    c2p_rent_period_end = fields.Date(
+        string="Rent Charged To",
+        copy=False,
+        help="On an entry charging landlord rent as a cost: the last day it covers. "
+        "Set on those entries and on nothing else, so it is also what tells them apart.",
+    )
     c2p_is_deposit = fields.Boolean(
         string="Security Deposit",
         copy=False,
@@ -64,7 +80,7 @@ class AccountMove(models.Model):
         "linked; this is that link, read from the invoice.",
     )
 
-    @api.constrains("c2p_lease_id", "c2p_instalment_date", "state", "move_type")
+    @api.constrains("c2p_lease_id", "c2p_head_lease_id", "c2p_instalment_date", "state", "move_type")
     def _check_one_invoice_per_instalment(self):
         """BR-112: the same instalment cannot be billed twice.
 
@@ -73,18 +89,26 @@ class AccountMove(models.Model):
         invoices and only one of them goes through an action of ours. The
         lesson this module keeps relearning is that a guard which only sits in
         a button guards nothing (CLAUDE.md).
+
+        The same rule in both directions: a tenant's instalment invoiced once,
+        and a landlord's instalment billed once. One check and not two, so the
+        second cannot drift from the first.
         """
         for move in self:
-            if not (move.c2p_lease_id and move.c2p_instalment_date):
+            if not move.c2p_instalment_date or move.state not in LIVE_INVOICE_STATES:
                 continue
-            if move.move_type != "out_invoice" or move.state not in LIVE_INVOICE_STATES:
+            if move.move_type == "out_invoice" and move.c2p_lease_id:
+                field, holder = "c2p_lease_id", move.c2p_lease_id
+            elif move.move_type == "in_invoice" and move.c2p_head_lease_id:
+                field, holder = "c2p_head_lease_id", move.c2p_head_lease_id
+            else:
                 continue
             clash = self.search(
                 [
                     ("id", "!=", move.id),
-                    ("c2p_lease_id", "=", move.c2p_lease_id.id),
+                    (field, "=", holder.id),
                     ("c2p_instalment_date", "=", move.c2p_instalment_date),
-                    ("move_type", "=", "out_invoice"),
+                    ("move_type", "=", move.move_type),
                     ("state", "in", LIVE_INVOICE_STATES),
                 ],
                 limit=1,
@@ -92,18 +116,48 @@ class AccountMove(models.Model):
             if clash:
                 raise ValidationError(
                     self.env._(
-                        "The %(instalment)s instalment of %(lease)s is already invoiced on "
-                        "%(existing)s. Cancel that invoice before raising another, or credit "
-                        "it — two live invoices for one instalment would bill the tenant twice.",
+                        "The %(instalment)s instalment of %(lease)s is already billed on "
+                        "%(existing)s. Cancel that one before raising another, or credit "
+                        "it — two live documents for one instalment would charge it twice.",
                         instalment=move.c2p_instalment_date,
-                        lease=move.c2p_lease_id.display_name,
+                        lease=holder.display_name,
                         existing=clash.display_name,
                     )
                 )
 
-    @api.constrains("c2p_instrument_id", "c2p_lease_id")
+    @api.constrains("c2p_head_lease_id", "c2p_rent_period_end", "state")
+    def _check_one_rent_entry_per_period(self):
+        """BR-028: a period of landlord rent is charged once.
+
+        The entries are rebuilt from the day after the last posted one, so a
+        second entry for a period can only come from two rebuilds at once or
+        from somebody's copy. Either would charge a building twice for the
+        same days, in entries that post themselves.
+        """
+        for move in self:
+            if not (move.c2p_head_lease_id and move.c2p_rent_period_end) or move.state == "cancel":
+                continue
+            if self.search_count(
+                [
+                    ("id", "!=", move.id),
+                    ("c2p_head_lease_id", "=", move.c2p_head_lease_id.id),
+                    ("c2p_rent_period_end", "=", move.c2p_rent_period_end),
+                    ("state", "!=", "cancel"),
+                ],
+                limit=1,
+            ):
+                raise ValidationError(
+                    self.env._(
+                        "Landlord rent on %(lease)s is already charged for the period ending %(end)s.",
+                        lease=move.c2p_head_lease_id.display_name,
+                        end=move.c2p_rent_period_end,
+                    )
+                )
+
+    @api.constrains("c2p_instrument_id", "c2p_lease_id", "c2p_head_lease_id")
     def _check_the_instrument_matches_the_stamp(self):
-        """The cheque and the invoice must be the same tenancy's.
+        """The cheque and the invoice must be the same tenancy's, or the same
+        head lease's.
 
         This also used to refuse a cheque dated differently from the
         instalment. They are two facts and not one: the instalment is when the
@@ -121,6 +175,13 @@ class AccountMove(models.Model):
                         instrument=instrument.display_name,
                     )
                 )
+            if instrument.head_lease_id and instrument.head_lease_id != move.c2p_head_lease_id:
+                raise ValidationError(
+                    self.env._(
+                        "%(instrument)s belongs to a different head lease than this bill.",
+                        instrument=instrument.display_name,
+                    )
+                )
 
     def _post(self, soft=True):
         """A cheque banked before finance posted the invoice settles it now."""
@@ -129,20 +190,33 @@ class AccountMove(models.Model):
         rent.c2p_lease_id._link_instalment_cheques()
         for cheque in rent.c2p_instrument_id:
             cheque._latest_replacement()._settle_instalment()
+        # A landlord's bill, credit note or opening balance. Not the rent
+        # entries themselves: Odoo posts those one a month, and none of them
+        # changes what is still to be charged.
+        head_leases = posted._landlord_rent_changed()
+        head_leases._settle_presented_cheques()
+        head_leases._refresh_rent_entries()
         return posted
 
     def _reverse_moves(self, default_values_list=None, cancel=False):
-        """A credit note belongs to the tenancy of what it credits.
+        """A credit note belongs to the tenancy, or the head lease, of what it
+        credits.
 
         Unstamped, the credit counted for no tenancy, and a deposit invoice
-        cancelled by one went on reading as a deposit received.
+        cancelled by one went on reading as a deposit received. On a landlord's
+        bill it would leave the rent it takes back still waiting to be charged.
         """
         values_list = default_values_list or [{} for _move in self]
-        for move, values in zip(self, values_list, strict=True):
+        # Not strict: Odoo's own pairing of these two lists is not, and a
+        # stricter override would refuse a call the standard code accepts.
+        for move, values in zip(self, values_list, strict=False):
             if move.c2p_lease_id:
                 values.setdefault("c2p_lease_id", move.c2p_lease_id.id)
                 values.setdefault("c2p_building_id", move.c2p_building_id.id)
                 values.setdefault("c2p_is_deposit", move.c2p_is_deposit)
+            if move.c2p_head_lease_id:
+                values.setdefault("c2p_head_lease_id", move.c2p_head_lease_id.id)
+                values.setdefault("c2p_building_id", move.c2p_building_id.id)
         return super()._reverse_moves(values_list, cancel=cancel)
 
     def _refuse_if_cheque_entry(self):
@@ -152,7 +226,7 @@ class AccountMove(models.Model):
             return
         for move in self:
             cheque = move.origin_payment_id
-            if cheque and cheque.move_id == move and cheque._is_tenant_cheque():
+            if cheque and cheque.move_id == move and cheque._is_register_cheque():
                 raise UserError(
                     self.env._(
                         "This entry belongs to cheque %s. If it was returned, mark it Bounced on the register.",
@@ -160,10 +234,20 @@ class AccountMove(models.Model):
                     )
                 )
 
+    def _landlord_rent_changed(self):
+        """The head leases whose rent still to charge these moves can change."""
+        return self.filtered(lambda m: not m.c2p_rent_period_end).c2p_head_lease_id
+
     def button_draft(self):
         self._refuse_if_cheque_entry()
-        return super().button_draft()
+        head_leases = self._landlord_rent_changed()
+        result = super().button_draft()
+        head_leases._refresh_rent_entries()
+        return result
 
     def button_cancel(self):
         self._refuse_if_cheque_entry()
-        return super().button_cancel()
+        head_leases = self._landlord_rent_changed()
+        result = super().button_cancel()
+        head_leases._refresh_rent_entries()
+        return result

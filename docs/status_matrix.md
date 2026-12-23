@@ -190,8 +190,13 @@ cheque payable to this company: nothing until Deposited, which posts the receipt
 and settles its instalment; Cleared only when a bank statement line matches it;
 Bounced reverses the receipt on the day of the return. Odoo's own Confirm,
 Cancel, Reset to Draft and Delete are refused on these cheques. A landlord-name
-cheque makes no entry at any status. A cheque this company issues to a landlord
-still makes none either; that comes with landlord rent.
+cheque makes no entry at any status.
+
+A cheque this company issues to a landlord follows the same three rules from
+`20.0.1.46.0` (NS-019), with the money going the other way: nothing while the
+landlord holds it; Deposited, which here means presented, posts the payment and
+settles the instalment's bill; Cleared only from the bank statement; Bounced
+reverses it and the landlord is unpaid again.
 
 **Not yet as specified:** the reason the table above marks mandatory. A
 cancellation takes an optional reason, and the two reversals (In Hand →

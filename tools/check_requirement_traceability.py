@@ -57,7 +57,6 @@ BR_CITE = re.compile(r"\bBR-\d{3}\b")
 #   BR-008  no Odoo access for tenants and landlords - a negative property,
 #           enforced by creating no portal users. Nothing in the repository can
 #           evidence it; it needs a configuration export instead.
-#   BR-015  wizard/landlord_cheque_register.py, action_issue
 #   BR-068  models/lease.py, _rent_product and the yearly default
 #   BR-113  wizard/pdc_register.py, action_confirm
 #   BR-183  browser-based, mobile-responsive access - a property of Odoo,
@@ -67,7 +66,6 @@ BR_CITE = re.compile(r"\bBR-\d{3}\b")
 # This list may shrink. It may not grow.
 KNOWN_UNTRACEABLE = {
     "BR-008",
-    "BR-015",
     "BR-068",
     "BR-113",
     "BR-183",
