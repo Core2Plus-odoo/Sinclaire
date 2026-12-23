@@ -29,6 +29,17 @@ to be satisfied before the company is committed to anything.
 The handoffs are real. Each transition schedules an Odoo activity for the
 named person in the receiving role, so work arrives in somebody's list rather
 than in a conversation they have to remember to have.
+
+Since 22 December 2026 it also follows a second client document, the Business
+Development Manager's own workflow: New Building Lead, Site Inspection,
+Building Details & Inventory, Building Calculation, Building Finalization,
+Documentation, Building Handover, and then Building Handed Over. That
+document draws seven boxes and no lanes; the flow chart draws five lanes and
+no inspection or handover. They describe the same deal and neither replaces
+the other, so the record keeps both: `stage` is the box it is in, in the
+BDM's words, and `state` is the step inside that box, which is where the
+flow chart's hand-offs to Finance, Senior Management and Admin still happen.
+One table below says which step belongs to which box.
 """
 
 from odoo import api
@@ -42,31 +53,70 @@ from .document_requirement import SATISFIED
 from .operating_cost import breakeven_occupancy
 from .operating_cost import suggested_annual_rent
 
-OPPORTUNITY_STATES = [
-    ("sourced", "Sourced"),
-    ("with_finance", "With Finance"),
-    ("costed", "Costed"),
-    ("with_management", "With Management"),
-    ("approved", "Approved"),
-    ("offered", "Offer With Owner"),
+# The BDM workflow's boxes, in its order and its words. "Not Proceeding" is
+# ours: the document has no box for a building that was turned down, and a
+# pipeline with nowhere to put one shows it for ever in the stage it died in.
+OPPORTUNITY_STAGES = [
+    ("lead", "New Building Lead"),
+    ("inspection", "Site Inspection"),
+    ("details", "Building Details & Inventory"),
+    ("calculation", "Building Calculation"),
+    ("finalization", "Building Finalization"),
+    ("documentation", "Documentation"),
+    ("handover", "Building Handover"),
+    ("handed_over", "Building Handed Over"),
+    ("closed", "Not Proceeding"),
+]
+
+# (step, its label, the box it sits in). One table, because the states and the
+# stages are two structures that have to agree about a set of values and this
+# codebase has been bitten by exactly that ten times (CLAUDE.md). Both
+# selections and the mapping are read off it; a step added here without a box
+# does not load, and test_every_step_sits_in_a_stage_the_workflow_draws walks
+# the other direction.
+OPPORTUNITY_STATE_TABLE = [
+    ("sourced", "Sourced", "lead"),
+    ("inspection", "Being Inspected", "inspection"),
+    ("details", "Details & Inventory", "details"),
+    ("with_finance", "With Finance", "calculation"),
+    ("costed", "Costed", "calculation"),
+    ("with_management", "With Management", "finalization"),
+    ("approved", "Approved", "finalization"),
+    ("offered", "Offer With Owner", "finalization"),
     # The flow chart's "Owner accepts offer? -> No -> Negotiate revised terms
     # and resubmit", which loops back into the offer rather than ending. A
     # refused offer was terminal here, which made every owner who wanted a
     # better number look like a lost building.
-    ("negotiating", "Negotiating Revised Terms"),
-    ("accepted", "Accepted"),
+    ("negotiating", "Negotiating Revised Terms", "finalization"),
+    ("accepted", "Accepted", "finalization"),
     # Admin / Property Management, the fifth lane. The approved offer and the
     # documentation arrive here and are verified a second time - by a
     # different department from the one that collected them - before any
     # record is created. Converting straight from Accepted skipped that.
-    ("with_admin", "With Admin — Verification"),
-    ("converted", "Converted"),
-    ("declined", "Declined"),
-    ("withdrawn", "Withdrawn"),
+    ("with_admin", "With Admin — Verification", "documentation"),
+    # Was "converted", and the end of the record. The BDM workflow has a
+    # stage after the building exists: it has to be handed over, counted and
+    # snagged before it is "ready for property management operations".
+    ("handover", "Handover In Progress", "handover"),
+    ("handed_over", "Handed Over", "handed_over"),
+    ("declined", "Declined", "closed"),
+    ("withdrawn", "Withdrawn", "closed"),
 ]
+OPPORTUNITY_STATES = [(key, label) for key, label, _stage in OPPORTUNITY_STATE_TABLE]
+STAGE_OF_STATE = {key: stage for key, _label, stage in OPPORTUNITY_STATE_TABLE}
 
 # Nothing moves on from here; the opportunity is finished either way.
-CLOSED_STATES = ("converted", "declined", "withdrawn")
+CLOSED_STATES = ("handed_over", "declined", "withdrawn")
+
+# The building and its units exist. There is nothing left to decline or
+# withdraw: what is wrong from here on is a snag, or a matter for the head lease.
+RECORDS_EXIST_STATES = ("handover", "handed_over")
+
+INSPECTION_STATUSES = [
+    ("pending", "Pending"),
+    ("suitable", "Suitable"),
+    ("unsuitable", "Not Suitable"),
+]
 
 # Set by the transition methods. A convention for the audit trail and not a
 # boundary: every role check below ignores it, because a privileged act whose
@@ -91,6 +141,88 @@ class C2pPropertyOpportunity(models.Model):
     state = fields.Selection(OPPORTUNITY_STATES, default="sourced", required=True, tracking=True)
     company_id = fields.Many2one("res.company", required=True, default=lambda self: self.env.company, index=True)
     currency_id = fields.Many2one(related="company_id.currency_id", readonly=True)
+    stage = fields.Selection(
+        OPPORTUNITY_STAGES,
+        compute="_compute_stage",
+        store=True,
+        index=True,
+        group_expand="_group_expand_stage",
+        help="Where it is in the Business Development workflow. Follows from the step; it is never set.",
+    )
+
+    @api.depends("state")
+    def _compute_stage(self):
+        for rec in self:
+            rec.stage = STAGE_OF_STATE.get(rec.state)
+
+    @api.model
+    def _group_expand_stage(self, stages, domain):
+        """Every box is a column, including the empty ones: a pipeline that
+        hides Site Inspection because nothing is being inspected today no
+        longer looks like the workflow it follows."""
+        return [key for key, _label in OPPORTUNITY_STAGES]
+
+    # ------------------------------------------- Stage 1, New Building Lead
+    # "Agent / Owner Name" and "Contact Details". Plain text on purpose: a
+    # lead is often a name and a mobile number on a hoarding, and making
+    # somebody create a contact record for it is how leads end up in a
+    # notebook instead. `landlord_id` below is the owner as a party, and is
+    # only needed once there is a deal to put a name on.
+    contact_name = fields.Char(string="Agent / Owner Name", tracking=True)
+    contact_role = fields.Selection(
+        [("owner", "Owner"), ("agent", "Agent")],
+        string="Speaking To",
+        default="owner",
+    )
+    contact_phone = fields.Char(string="Phone")
+    contact_email = fields.Char(string="Email")
+
+    # ------------------------------------------------ Stage 2, Site Inspection
+    inspection_date = fields.Date(tracking=True)
+    inspected_by_id = fields.Many2one("res.users", string="Inspection By", tracking=True)
+    inspection_remarks = fields.Text()
+    inspection_media_ids = fields.Many2many(
+        "ir.attachment",
+        "c2p_opportunity_inspection_media_rel",
+        "opportunity_id",
+        "attachment_id",
+        string="Photos / Videos",
+    )
+    inspection_media_count = fields.Integer(
+        compute="_compute_inspection_media_count", string="Photos / Videos Attached"
+    )
+    # The workflow names the field and not its values. These three are the
+    # least that lets the stage end one way or the other; whether the client
+    # wants more of them is OD-24.
+    inspection_status = fields.Selection(INSPECTION_STATUSES, default="pending", required=True, tracking=True)
+
+    @api.depends("inspection_media_ids")
+    def _compute_inspection_media_count(self):
+        for rec in self:
+            rec.inspection_media_count = len(rec.sudo().inspection_media_ids)
+
+    # ------------------------------- Stage 3, Building Details & Inventory
+    furnishing = fields.Selection(
+        [("furnished", "Furnished"), ("unfurnished", "Unfurnished")],
+        tracking=True,
+    )
+    has_gym = fields.Boolean(string="Gym")
+    has_pool = fields.Boolean(string="Swimming Pool")
+    has_parking = fields.Boolean(string="Parking")
+    unit_line_ids = fields.One2many("c2p.property.opportunity.unit", "opportunity_id", string="Unit List")
+    unit_line_count = fields.Integer(compute="_compute_unit_list", store=True, string="Units Listed")
+    listed_apartment_count = fields.Integer(compute="_compute_unit_list", store=True)
+    listed_shop_count = fields.Integer(compute="_compute_unit_list", store=True)
+    listed_area_sqft = fields.Float(compute="_compute_unit_list", store=True, string="Total Area (sq ft)")
+
+    @api.depends("unit_line_ids.is_commercial", "unit_line_ids.area_sqft")
+    def _compute_unit_list(self):
+        for rec in self:
+            commercial = rec.unit_line_ids.filtered("is_commercial")
+            rec.unit_line_count = len(rec.unit_line_ids)
+            rec.listed_shop_count = len(commercial)
+            rec.listed_apartment_count = len(rec.unit_line_ids) - len(commercial)
+            rec.listed_area_sqft = sum(rec.unit_line_ids.mapped("area_sqft"))
 
     # ------------------------------------------------- Business Development
     sourced_by_id = fields.Many2one("res.users", string="Sourced By", readonly=True)
@@ -161,6 +293,14 @@ class C2pPropertyOpportunity(models.Model):
         help="Share of the indicative rent that must be let before the building covers its total cost.",
     )
     indicative_margin = fields.Monetary(compute="_compute_breakeven", store=True)
+    # Stage 4's "Profit Margin". A percentage of the rent, because that is the
+    # figure the costing workbook carries and the one a target is set against.
+    indicative_margin_pct = fields.Float(
+        compute="_compute_breakeven",
+        store=True,
+        string="Profit Margin %",
+        help="The margin as a share of the indicative rent.",
+    )
     suggested_annual_rent = fields.Monetary(
         compute="_compute_breakeven",
         store=True,
@@ -189,13 +329,40 @@ class C2pPropertyOpportunity(models.Model):
             rec.annual_total_cost = total
             rec.breakeven_occupancy = breakeven_occupancy(total, rent)
             rec.indicative_margin = rent - total
+            rec.indicative_margin_pct = (rent - total) / rent * 100.0 if rent else 0.0
             rec.suggested_annual_rent = suggested_annual_rent(total, rec.target_margin_pct)
 
     # ---------------------------------------------------------- Management
     approver_user_id = fields.Many2one("res.users", string="Approver", tracking=True)
     approved_by_id = fields.Many2one("res.users", string="Approved By", readonly=True)
     approved_on = fields.Datetime(readonly=True)
-    decision_note = fields.Text(help="The approver's note, and the reason when it is sent back or declined.")
+    decision_note = fields.Text(
+        string="Management Remarks",
+        help="The approver's note, and the reason when it is sent back or rejected.",
+    )
+    rejected_by_id = fields.Many2one("res.users", string="Rejected By", readonly=True, copy=False)
+    rejected_on = fields.Datetime(readonly=True, copy=False)
+    # Stage 5's three words - Approved, Rejected, Pending Approval. Derived:
+    # each is already a fact on the record, and a fourth field somebody sets
+    # would be free to disagree with all three.
+    approval_status = fields.Selection(
+        [("pending", "Pending Approval"), ("approved", "Approved"), ("rejected", "Rejected")],
+        compute="_compute_approval_status",
+        store=True,
+        string="Management Decision",
+    )
+
+    @api.depends("state", "approved_on", "rejected_on")
+    def _compute_approval_status(self):
+        for rec in self:
+            if rec.rejected_on:
+                rec.approval_status = "rejected"
+            elif rec.state == "with_management":
+                rec.approval_status = "pending"
+            elif rec.approved_on:
+                rec.approval_status = "approved"
+            else:
+                rec.approval_status = False
 
     # ---------------------------------------------- Admin / Property Management
     # The fifth lane of the flow chart. Named here so the hand-off has a
@@ -224,11 +391,60 @@ class C2pPropertyOpportunity(models.Model):
     building_id = fields.Many2one("c2p.building", readonly=True, copy=False)
     head_lease_id = fields.Many2one("c2p.head.lease", readonly=True, copy=False)
 
+    # ---------------------------------------------- Stage 7, Building Handover
+    handover_date = fields.Date(tracking=True, copy=False)
+    handover_document_ids = fields.Many2many(
+        "ir.attachment",
+        "c2p_opportunity_handover_document_rel",
+        "opportunity_id",
+        "attachment_id",
+        string="Handover Documents",
+        copy=False,
+    )
+    keys_received = fields.Integer(string="Keys Received", copy=False)
+    access_cards_received = fields.Integer(string="Access Cards Received", copy=False)
+    unit_inventory_confirmed = fields.Boolean(
+        readonly=True,
+        copy=False,
+        help="Somebody stood in the building and confirmed the units handed over are the units on the list.",
+    )
+    unit_inventory_confirmed_by_id = fields.Many2one(
+        "res.users", string="Inventory Confirmed By", readonly=True, copy=False
+    )
+    unit_inventory_confirmed_on = fields.Datetime(readonly=True, copy=False)
+    handover_remarks = fields.Text(copy=False)
+    snag_ids = fields.One2many("c2p.handover.snag", "opportunity_id", string="Snag List")
+    open_snag_count = fields.Integer(compute="_compute_open_snag_count", store=True, string="Open Snags")
+    handed_over_by_id = fields.Many2one("res.users", string="Handover Completed By", readonly=True, copy=False)
+    handed_over_on = fields.Datetime(string="Handover Completed On", readonly=True, copy=False)
+
+    @api.depends("snag_ids.state")
+    def _compute_open_snag_count(self):
+        for rec in self:
+            rec.open_snag_count = len(rec.snag_ids.filtered(lambda snag: snag.state == "open"))
+
     # --------------------------------------------------------------- guards
-    @api.constrains("apartment_count", "shop_count", "indicative_annual_rent", "proposed_annual_cost")
+    @api.constrains(
+        "apartment_count",
+        "shop_count",
+        "indicative_annual_rent",
+        "proposed_annual_cost",
+        "keys_received",
+        "access_cards_received",
+    )
     def _check_figures_are_not_negative(self):
         for rec in self:
-            if min(rec.apartment_count, rec.shop_count, rec.indicative_annual_rent, rec.proposed_annual_cost) < 0:
+            if (
+                min(
+                    rec.apartment_count,
+                    rec.shop_count,
+                    rec.indicative_annual_rent,
+                    rec.proposed_annual_cost,
+                    rec.keys_received,
+                    rec.access_cards_received,
+                )
+                < 0
+            ):
                 raise ValidationError(self.env._("Counts and amounts cannot be negative."))
 
     @api.depends("document_check_ids.level", "document_check_ids.mandatory")
@@ -308,6 +524,11 @@ class C2pPropertyOpportunity(models.Model):
         }
 
     def write(self, vals):
+        if "stage" in vals:
+            # A stored compute can still be written through the ORM. Nothing
+            # reads the stage to decide anything, so this opens no gate - but
+            # the pipeline would then show a building in a box it is not in.
+            raise UserError(self.env._("An opportunity's stage follows its step and is not set directly."))
         if "state" in vals and not self.env.context.get(STATE_MOVE_CONTEXT_KEY):
             raise UserError(
                 self.env._(
@@ -357,9 +578,103 @@ class C2pPropertyOpportunity(models.Model):
             )
 
     # ----------------------------------------------------------- the lanes
+    def action_start_inspection(self):
+        """Stage 1 to Stage 2. A lead is worth a visit once somebody can be
+        rung about it and it can be found."""
+        self._require("sourced")
+        for rec in self:
+            missing = [
+                label
+                for label, value in (
+                    (self.env._("who we are speaking to"), rec.contact_name),
+                    (self.env._("a phone number or an email"), rec.contact_phone or rec.contact_email),
+                    (self.env._("the area"), rec.location),
+                )
+                if not value
+            ]
+            if missing:
+                raise UserError(
+                    self.env._(
+                        "%(name)s is not ready for a site inspection. Still needed: %(missing)s.",
+                        name=rec.display_name,
+                        missing=", ".join(missing),
+                    )
+                )
+        self._set_state("inspection")
+        for rec in self:
+            rec._hand_to(rec.inspected_by_id, self.env._("Inspect the building and record what you find"))
+
+    def action_record_inspection(self):
+        """Stage 2 to Stage 3. The inspection happened, somebody is named as
+        having done it, and it did not rule the building out."""
+        self._require("inspection")
+        today = fields.Date.context_today(self)
+        for rec in self:
+            if not rec.inspection_date or not rec.inspected_by_id:
+                raise UserError(
+                    self.env._("Record when %s was inspected and by whom before moving it on.", rec.display_name)
+                )
+            if rec.inspection_date > today:
+                raise UserError(
+                    self.env._(
+                        "The inspection of %s is dated in the future. It moves on once it has happened.",
+                        rec.display_name,
+                    )
+                )
+            if rec.inspection_status == "pending":
+                raise UserError(self.env._("Set the inspection status of %s; it is still Pending.", rec.display_name))
+            if rec.inspection_status == "unsuitable":
+                raise UserError(
+                    self.env._(
+                        "%s was found not suitable on inspection. Decline it, or change the "
+                        "status if the inspection was repeated.",
+                        rec.display_name,
+                    )
+                )
+        self._set_state("details")
+
+    def _refuse_unless_the_inventory_is_complete(self):
+        """Stage 3's gate, and the reason the unit list exists.
+
+        `apartment_count` and `shop_count` are what the owner says is there;
+        the list is what was found. BR-016 reconciles the same two things on a
+        building after it is held. Here they are reconciled before Finance
+        costs it, because a costing built on 24 apartments is the wrong
+        costing if there are 22.
+        """
+        for rec in self:
+            if not rec.furnishing:
+                raise UserError(self.env._("Say whether %s is furnished or unfurnished.", rec.display_name))
+            if not rec.unit_line_ids:
+                raise UserError(
+                    self.env._("List the units of %s, with their sizes, before it is costed.", rec.display_name)
+                )
+            unsized = rec.unit_line_ids.filtered(lambda line: line.area_sqft <= 0)
+            if unsized:
+                raise UserError(
+                    self.env._(
+                        "%(name)s: these units have no size yet: %(units)s.",
+                        name=rec.display_name,
+                        units=", ".join(unsized.mapped("name")),
+                    )
+                )
+            if (rec.listed_apartment_count, rec.listed_shop_count) != (rec.apartment_count, rec.shop_count):
+                raise UserError(
+                    self.env._(
+                        "%(name)s is stated as %(apartments)s apartments and %(shops)s shops, and the unit "
+                        "list has %(listed_apartments)s and %(listed_shops)s. Correct whichever is wrong.",
+                        name=rec.display_name,
+                        apartments=rec.apartment_count,
+                        shops=rec.shop_count,
+                        listed_apartments=rec.listed_apartment_count,
+                        listed_shops=rec.listed_shop_count,
+                    )
+                )
+
     def action_send_to_finance(self):
         """Business Development hands over for costing."""
-        self._require("sourced", "with_management")
+        self._require("details", "with_management")
+        self._refuse_unless_the_inventory_is_complete()
         # Flow chart, Business Development lane: collect the initial property
         # and ownership documents, then submit for evaluation. Collected is
         # enough here; verifying them is Admin's lane, later.
@@ -417,6 +732,24 @@ class C2pPropertyOpportunity(models.Model):
         self._set_state("costed")
         for rec in self:
             rec._hand_to(rec.finance_user_id, self.env._("Terms sent back — revise the costing"))
+
+    def action_reject(self):
+        """Stage 5's "Rejected": Senior Management turns the building down.
+
+        Distinct from `action_decline`, which is the owner saying no or
+        Business Development letting it go. The workflow asks for the
+        management decision as a fact on the record, and a reason belongs
+        with a refusal - the next person to be offered this building will
+        want to know what was wrong with it last time.
+        """
+        self._require_group("group_ceo", "Rejecting an acquisition is a Senior Management action.")
+        self._require("with_management")
+        for rec in self:
+            if not (rec.decision_note or "").strip():
+                raise UserError(self.env._("Say in Management Remarks why %s is rejected.", rec.display_name))
+        self._set_state("declined", rejected_by_id=self.env.uid, rejected_on=fields.Datetime.now())
+        for rec in self:
+            rec._hand_to(rec.sourced_by_id, self.env._("Rejected by management — see the remarks"))
 
     def action_record_offer_sent(self):
         self._require("approved")
@@ -477,13 +810,31 @@ class C2pPropertyOpportunity(models.Model):
             )
 
     def action_decline(self):
-        self._require("sourced", "with_finance", "costed", "with_management", "approved", "offered", "negotiating")
+        self._require(
+            "sourced",
+            "inspection",
+            "details",
+            "with_finance",
+            "costed",
+            "with_management",
+            "approved",
+            "offered",
+            "negotiating",
+        )
         self._set_state("declined", owner_response_on=fields.Date.context_today(self))
 
     def action_withdraw(self):
         for rec in self:
             if rec.state in CLOSED_STATES:
                 raise UserError(self.env._("%s is already closed.", rec.name))
+            if rec.state in RECORDS_EXIST_STATES:
+                raise UserError(
+                    self.env._(
+                        "%s is already a building with units. It cannot be withdrawn from here; "
+                        "what happens to it now is a matter for its head lease.",
+                        rec.name,
+                    )
+                )
         self._set_state("withdrawn")
 
     # -------------------------------------------------------- the handover
@@ -516,7 +867,24 @@ class C2pPropertyOpportunity(models.Model):
                     "declared_residential_units": rec.apartment_count,
                     "declared_commercial_units": rec.shop_count,
                     "company_id": rec.company_id.id,
+                    **rec._building_details(),
                 }
+            )
+            # "Create property and unit records" - the flow chart's words, and
+            # until now only the first half happened. The list was reconciled
+            # with the stated counts before Finance costed it, so what is
+            # created here is what was costed and approved.
+            self.env["c2p.unit"].create(
+                [
+                    {
+                        "building_id": building.id,
+                        "name": line.name,
+                        "unit_type": line.unit_type,
+                        "floor": line.floor,
+                        "area_sqft": line.area_sqft,
+                    }
+                    for line in rec.unit_line_ids
+                ]
             )
             head_lease = self.env["c2p.head.lease"].create(
                 {
@@ -529,7 +897,7 @@ class C2pPropertyOpportunity(models.Model):
                 }
             )
             rec._set_state(
-                "converted",
+                "handover",
                 building_id=building.id,
                 head_lease_id=head_lease.id,
                 verified_by_id=self.env.uid,
@@ -537,10 +905,96 @@ class C2pPropertyOpportunity(models.Model):
             )
             rec.message_post(
                 body=self.env._(
-                    "Converted to building %(building)s and a draft head lease. Still outstanding "
-                    "before it can be activated: %(blockers)s",
+                    "Converted to building %(building)s with %(units)s units and a draft head lease. "
+                    "Still outstanding before it can be activated: %(blockers)s",
                     building=building.display_name,
+                    units=len(rec.unit_line_ids),
                     blockers=head_lease.activation_blockers or self.env._("nothing"),
+                )
+            )
+
+    AMENITY_FIELDS = ("has_gym", "has_pool", "has_parking")
+
+    def _building_details(self):
+        """Stage 3's answers, in the building's own fields.
+
+        `c2p.building.amenities` is prose, "as the agreement describes them".
+        The labels are read off the fields rather than typed again, so an
+        amenity added to this record reaches the building without a second
+        list to keep in step.
+        """
+        self.ensure_one()
+        present = [self._fields[name].string for name in self.AMENITY_FIELDS if self[name]]
+        details = {"amenities": ", ".join(present) or False}
+        # Unfurnished is not written across: the building's field asks shell
+        # or fitted, and nothing recorded here says which.
+        if self.furnishing == "furnished":
+            details["handover_condition"] = "furnished"
+        return details
+
+    def action_confirm_unit_inventory(self):
+        """Stage 7, "Unit Inventory Confirmation".
+
+        Refuses if the building no longer holds the units that were listed.
+        Somebody adding or deleting a unit between conversion and handover is
+        exactly what this step exists to notice, and a tick that could be
+        given over a different set of units would notice nothing.
+        """
+        self._require("handover")
+        for rec in self:
+            listed = sorted((line.name or "").strip().casefold() for line in rec.unit_line_ids)
+            held = sorted((unit.name or "").strip().casefold() for unit in rec.building_id.sudo().unit_ids)
+            if listed != held:
+                raise UserError(
+                    self.env._(
+                        "The units on %(building)s are no longer the units listed on %(name)s "
+                        "(%(held)s on the building, %(listed)s listed). Reconcile them first.",
+                        building=rec.building_id.display_name,
+                        name=rec.display_name,
+                        held=len(held),
+                        listed=len(listed),
+                    )
+                )
+        self.write(
+            {
+                "unit_inventory_confirmed": True,
+                "unit_inventory_confirmed_by_id": self.env.uid,
+                "unit_inventory_confirmed_on": fields.Datetime.now(),
+            }
+        )
+
+    def action_complete_handover(self):
+        """Stage 7 to "Building Handed Over - ready for property management operations".
+
+        Needs a date and the inventory confirmation. It does **not** wait for
+        the snag list to be empty: whether an open snag holds a handover up is
+        the client's to say (OD-25), and until they do the open ones are named
+        in the log and stay on the building.
+        """
+        self._require("handover")
+        today = fields.Date.context_today(self)
+        for rec in self:
+            if not rec.handover_date:
+                raise UserError(self.env._("Record the date %s was handed over.", rec.display_name))
+            if rec.handover_date > today:
+                raise UserError(self.env._("The handover of %s is dated in the future.", rec.display_name))
+            if not rec.unit_inventory_confirmed:
+                raise UserError(
+                    self.env._("Confirm the unit inventory of %s before completing the handover.", rec.display_name)
+                )
+        self._set_state("handed_over", handed_over_by_id=self.env.uid, handed_over_on=fields.Datetime.now())
+        for rec in self:
+            # The building has had a "Handed Over On" since before this record
+            # existed. One date, written once, from the place it is decided.
+            rec.building_id.sudo().handover_date = rec.handover_date
+            open_snags = rec.snag_ids.filtered(lambda snag: snag.state == "open")
+            rec.message_post(
+                body=self.env._(
+                    "Handed over on %(date)s. Keys: %(keys)s. Access cards: %(cards)s. Open snags: %(snags)s",
+                    date=rec.handover_date,
+                    keys=rec.keys_received,
+                    cards=rec.access_cards_received,
+                    snags=", ".join(open_snags.mapped("name")) or self.env._("none"),
                 )
             )
 

@@ -7,7 +7,7 @@
         <field name="arch" type="xml">
             <list string="Property Opportunities"
                   decoration-muted="state in ('declined','withdrawn')"
-                  decoration-success="state == 'converted'"
+                  decoration-success="state == 'handed_over'"
                   decoration-info="state in ('with_finance','with_management','with_admin')"
                   decoration-warning="state == 'negotiating'">
                 <field name="name"/>
@@ -21,7 +21,9 @@
                 <field name="documents_progress" optional="show"/>
                 <field name="finance_user_id" optional="hide"/>
                 <field name="approver_user_id" optional="hide"/>
-                <field name="state" widget="badge"/>
+                <field name="stage" widget="badge"/>
+                <field name="state" string="Step" optional="show"/>
+                <field name="open_snag_count" optional="hide"/>
                 <field name="currency_id" column_invisible="1"/>
             </list>
         </field>
@@ -37,8 +39,12 @@
                          stage it belongs to, so the screen reads as the flow
                          chart does. The role checks are in the methods; these
                          attributes only tidy the screen. -->
+                    <button name="action_start_inspection" type="object" string="Start Site Inspection"
+                            class="btn-primary" invisible="state != 'sourced'"/>
+                    <button name="action_record_inspection" type="object" string="Inspection Done"
+                            class="btn-primary" invisible="state != 'inspection'"/>
                     <button name="action_send_to_finance" type="object" string="Send to Finance"
-                            class="btn-primary" invisible="state not in ('sourced','with_management')"/>
+                            class="btn-primary" invisible="state not in ('details','with_management')"/>
                     <button name="action_return_costing" type="object" string="Return Costing"
                             class="btn-primary" invisible="state != 'with_finance'"
                             groups="c2p_property_lease.group_finance"/>
@@ -48,6 +54,9 @@
                             class="btn-primary" invisible="state != 'with_management'"
                             groups="c2p_property_lease.group_ceo"/>
                     <button name="action_request_revision" type="object" string="Send Back"
+                            invisible="state != 'with_management'"
+                            groups="c2p_property_lease.group_ceo"/>
+                    <button name="action_reject" type="object" string="Reject"
                             invisible="state != 'with_management'"
                             groups="c2p_property_lease.group_ceo"/>
                     <button name="action_record_offer_sent" type="object" string="Offer Sent"
@@ -62,12 +71,19 @@
                             class="btn-primary" invisible="state != 'accepted'"/>
                     <button name="action_convert" type="object" string="Verify &amp; Create Records"
                             class="btn-primary" invisible="state != 'with_admin'"/>
+                    <button name="action_confirm_unit_inventory" type="object" string="Confirm Unit Inventory"
+                            class="btn-primary" invisible="state != 'handover' or unit_inventory_confirmed"/>
+                    <button name="action_complete_handover" type="object" string="Complete Handover"
+                            class="btn-primary" invisible="state != 'handover' or not unit_inventory_confirmed"/>
                     <button name="action_decline" type="object" string="Declined"
-                            invisible="state in ('converted','declined','withdrawn')"/>
+                            invisible="state in ('handover','handed_over','declined','withdrawn')"/>
                     <button name="action_withdraw" type="object" string="Withdraw"
-                            invisible="state in ('converted','declined','withdrawn')"/>
-                    <field name="state" widget="statusbar"
-                           statusbar_visible="sourced,with_finance,costed,with_management,approved,offered,accepted,with_admin,converted"/>
+                            invisible="state in ('handover','handed_over','declined','withdrawn')"/>
+                    <!-- The BDM workflow's boxes. The step inside the box -
+                         who has it, in the flow chart's lanes - is the badge
+                         under the title. -->
+                    <field name="stage" widget="statusbar"
+                           statusbar_visible="lead,inspection,details,calculation,finalization,documentation,handover,handed_over"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -79,98 +95,202 @@
                         </button>
                     </div>
                     <div class="oe_title">
-                        <h1><field name="name" placeholder="How the building is referred to"/></h1>
+                        <h1><field name="name" placeholder="Building name"/></h1>
+                        <field name="state" widget="badge" readonly="1"/>
                     </div>
                     <group>
-                        <group string="Business Development">
-                            <field name="landlord_id"/>
-                            <field name="location"/>
-                            <field name="plot_no"/>
-                            <field name="building_configuration"/>
+                        <group string="1. New Building Lead">
+                            <field name="contact_name"/>
+                            <field name="contact_role" widget="radio" options="{'horizontal': true}"/>
+                            <field name="contact_phone" widget="phone"/>
+                            <field name="contact_email" widget="email"/>
+                            <field name="location" string="Area / Location"/>
                             <field name="sourced_by_id"/>
                             <field name="company_id" invisible="1"/>
                             <field name="currency_id" invisible="1"/>
                         </group>
-                        <group string="What is there">
-                            <field name="apartment_count"/>
-                            <field name="shop_count"/>
-                            <field name="indicative_annual_rent"/>
+                        <group string="The owner and the plot">
+                            <field name="landlord_id"/>
+                            <field name="plot_no"/>
+                            <field name="building_configuration"/>
                             <field name="documents_progress"/>
                         </group>
                     </group>
-                    <group>
-                        <group string="Finance">
-                            <field name="finance_user_id"
-                                   domain="[('group_ids','in',[%(c2p_property_lease.group_finance)d])]"/>
-                            <field name="proposed_annual_cost"
-                                   readonly="state not in ('with_finance','costed')"/>
-                            <field name="costed_by_id"/>
-                            <field name="costed_on"/>
-                        </group>
-                        <group string="The underwriting question">
-                            <field name="annual_total_cost"/>
-                            <field name="breakeven_occupancy" widget="float" digits="[6,1]"/>
-                            <field name="indicative_margin"/>
-                            <field name="target_margin_pct"/>
-                            <field name="suggested_annual_rent"/>
-                        </group>
-                    </group>
-                    <!-- BR-122. The half of the cost base break-even used to
-                         ignore. Finance fills this in at the costing stage;
-                         the figures above move as it does. -->
-                    <group string="What it costs to run (per year)">
-                        <field name="operating_cost_ids" nolabel="1"
-                               readonly="state not in ('sourced','with_finance','costed')">
-                            <list editable="bottom">
-                                <field name="category"/>
-                                <field name="note"/>
-                                <field name="annual_amount" sum="Total"/>
-                                <field name="currency_id" column_invisible="1"/>
-                            </list>
-                        </field>
-                        <field name="annual_operating_cost"/>
-                    </group>
-                    <!-- BR-038. The client's seventeen. Business Development
-                         attaches each copy and marks it Received; Admin
-                         verifies. The hand-offs above refuse until the
-                         documents their lane needs are there. -->
-                    <group string="Owner's documents">
-                        <field name="documents_outstanding" readonly="1"
-                               invisible="documents_complete"/>
-                        <button name="action_build_checklist" type="object"
-                                string="Add Missing Requirements" class="btn-link" colspan="2"
-                                invisible="state in ('converted','declined','withdrawn')"/>
-                    </group>
-                    <field name="document_check_ids" nolabel="1"/>
-                    <group string="Finance's recommendation">
-                        <field name="cost_note" nolabel="1"
-                               placeholder="What the figure assumes, and what it depends on."/>
-                    </group>
-                    <group>
-                        <group string="Senior Management">
-                            <field name="approver_user_id"
-                                   domain="[('group_ids','in',[%(c2p_property_lease.group_ceo)d])]"/>
-                            <field name="approved_by_id"/>
-                            <field name="approved_on"/>
-                        </group>
-                        <group string="Admin / Property Management">
-                            <field name="admin_user_id"/>
-                            <field name="verified_by_id"/>
-                            <field name="verified_on"/>
-                        </group>
-                    </group>
-                    <group>
-                        <group string="Outcome">
-                            <field name="negotiation_rounds"/>
-                            <field name="offer_sent_on"/>
-                            <field name="owner_response_on"/>
-                            <field name="building_id"/>
-                        </group>
-                    </group>
-                    <group string="Notes">
-                        <field name="decision_note" placeholder="The approver's note, or the reason it was sent back."/>
-                        <field name="source_note" placeholder="How the building came to us."/>
-                    </group>
+                    <notebook>
+                        <page string="2. Site Inspection" name="inspection">
+                            <group>
+                                <group>
+                                    <field name="inspection_date" readonly="state not in ('sourced','inspection')"/>
+                                    <field name="inspected_by_id" readonly="state not in ('sourced','inspection')"/>
+                                    <field name="inspection_status" widget="radio" options="{'horizontal': true}"
+                                           readonly="state != 'inspection'"/>
+                                </group>
+                                <group>
+                                    <field name="inspection_media_ids" widget="many2many_binary"/>
+                                </group>
+                            </group>
+                            <field name="inspection_remarks" placeholder="What was seen: condition, access, anything that changes the price."/>
+                        </page>
+                        <page string="3. Building Details &amp; Inventory" name="details">
+                            <group>
+                                <group string="The building">
+                                    <field name="furnishing" widget="radio" options="{'horizontal': true}"
+                                           readonly="state in ('handover','handed_over')"/>
+                                    <field name="has_gym" readonly="state in ('handover','handed_over')"/>
+                                    <field name="has_pool" readonly="state in ('handover','handed_over')"/>
+                                    <field name="has_parking" readonly="state in ('handover','handed_over')"/>
+                                </group>
+                                <group string="As stated, and as listed">
+                                    <field name="apartment_count"/>
+                                    <field name="listed_apartment_count" string="Apartments Listed"/>
+                                    <field name="shop_count"/>
+                                    <field name="listed_shop_count" string="Shops Listed"/>
+                                    <field name="listed_area_sqft"/>
+                                </group>
+                            </group>
+                            <!-- The list becomes the building's units at
+                                 conversion and is closed from then on. -->
+                            <field name="unit_line_ids" readonly="state in ('handover','handed_over','declined','withdrawn')">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="unit_type"/>
+                                    <field name="floor"/>
+                                    <field name="area_sqft" sum="Total"/>
+                                    <field name="note"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="4. Building Calculation" name="calculation">
+                            <group>
+                                <group string="Finance">
+                                    <field name="finance_user_id"
+                                           domain="[('group_ids','in',[%(c2p_property_lease.group_finance)d])]"/>
+                                    <field name="indicative_annual_rent" string="Expected Rental Income"/>
+                                    <field name="proposed_annual_cost" string="Building Lease Cost"
+                                           readonly="state not in ('with_finance','costed')"/>
+                                    <field name="annual_operating_cost" string="Operating Expenses"/>
+                                    <field name="costed_by_id"/>
+                                    <field name="costed_on"/>
+                                </group>
+                                <group string="The underwriting question">
+                                    <field name="annual_total_cost"/>
+                                    <field name="indicative_margin"/>
+                                    <field name="indicative_margin_pct" widget="float" digits="[6,1]"/>
+                                    <field name="breakeven_occupancy" widget="float" digits="[6,1]"/>
+                                    <field name="target_margin_pct"/>
+                                    <field name="suggested_annual_rent"/>
+                                </group>
+                            </group>
+                            <!-- BR-122. The half of the cost base break-even used to
+                                 ignore. Finance fills this in at the costing stage;
+                                 the figures above move as it does. -->
+                            <group string="What it costs to run (per year)">
+                                <field name="operating_cost_ids" nolabel="1"
+                                       readonly="state not in ('sourced','inspection','details','with_finance','costed')">
+                                    <list editable="bottom">
+                                        <field name="category"/>
+                                        <field name="note"/>
+                                        <field name="annual_amount" sum="Total"/>
+                                        <field name="currency_id" column_invisible="1"/>
+                                    </list>
+                                </field>
+                            </group>
+                            <group string="Finance's recommendation">
+                                <field name="cost_note" nolabel="1"
+                                       placeholder="What the figure assumes, and what it depends on."/>
+                            </group>
+                        </page>
+                        <page string="5. Building Finalization" name="finalization">
+                            <group>
+                                <group string="Management's decision">
+                                    <field name="approver_user_id"
+                                           domain="[('group_ids','in',[%(c2p_property_lease.group_ceo)d])]"/>
+                                    <field name="approval_status" widget="badge"
+                                           decoration-success="approval_status == 'approved'"
+                                           decoration-danger="approval_status == 'rejected'"
+                                           decoration-warning="approval_status == 'pending'"/>
+                                    <field name="approved_by_id"/>
+                                    <field name="approved_on"/>
+                                    <field name="rejected_by_id" invisible="not rejected_on"/>
+                                    <field name="rejected_on" invisible="not rejected_on"/>
+                                </group>
+                                <group string="The offer to the owner">
+                                    <field name="offer_sent_on"/>
+                                    <field name="owner_response_on"/>
+                                    <field name="negotiation_rounds"/>
+                                </group>
+                            </group>
+                            <field name="decision_note" placeholder="Management remarks: the approver's note, or why it was sent back or rejected."/>
+                        </page>
+                        <page string="6. Documentation" name="documentation">
+                            <!-- BR-038. The client's seventeen, which include the
+                                 five the BDM workflow names for this stage: head
+                                 lease agreement, management contract letter,
+                                 payment schedule and the two NOCs. Business
+                                 Development attaches each copy and marks it
+                                 Received; Admin verifies. -->
+                            <group>
+                                <group string="Admin / Property Management">
+                                    <field name="admin_user_id"/>
+                                    <field name="verified_by_id"/>
+                                    <field name="verified_on"/>
+                                </group>
+                                <group string="Owner's documents">
+                                    <field name="documents_outstanding" readonly="1"
+                                           invisible="documents_complete"/>
+                                    <button name="action_build_checklist" type="object"
+                                            string="Add Missing Requirements" class="btn-link" colspan="2"
+                                            invisible="state in ('handover','handed_over','declined','withdrawn')"/>
+                                </group>
+                            </group>
+                            <field name="document_check_ids" nolabel="1"/>
+                        </page>
+                        <page string="7. Building Handover" name="handover"
+                              invisible="state not in ('handover','handed_over')">
+                            <group>
+                                <group>
+                                    <field name="building_id"/>
+                                    <field name="handover_date" readonly="state != 'handover'"/>
+                                    <field name="keys_received" readonly="state != 'handover'"/>
+                                    <field name="access_cards_received" readonly="state != 'handover'"/>
+                                </group>
+                                <group>
+                                    <field name="unit_inventory_confirmed"/>
+                                    <field name="unit_inventory_confirmed_by_id" invisible="not unit_inventory_confirmed"/>
+                                    <field name="unit_inventory_confirmed_on" invisible="not unit_inventory_confirmed"/>
+                                    <field name="handed_over_by_id" invisible="state != 'handed_over'"/>
+                                    <field name="handed_over_on" invisible="state != 'handed_over'"/>
+                                    <field name="handover_document_ids" widget="many2many_binary"/>
+                                </group>
+                            </group>
+                            <field name="handover_remarks" placeholder="Handover remarks."
+                                   readonly="state != 'handover'"/>
+                            <separator string="Snag list"/>
+                            <field name="snag_ids">
+                                <list editable="bottom" decoration-muted="state == 'resolved'">
+                                    <field name="name"/>
+                                    <field name="unit_id"/>
+                                    <field name="location"/>
+                                    <field name="raised_by_id"/>
+                                    <field name="raised_on"/>
+                                    <field name="state" widget="badge" readonly="1"
+                                           decoration-warning="state == 'open'"
+                                           decoration-success="state == 'resolved'"/>
+                                    <field name="resolution_note"/>
+                                    <field name="resolved_on" optional="show"/>
+                                    <field name="building_id" column_invisible="1"/>
+                                    <button name="action_resolve" type="object" string="Resolved"
+                                            invisible="state != 'open'"/>
+                                    <button name="action_reopen" type="object" string="Reopen"
+                                            invisible="state != 'resolved'"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notes" name="notes">
+                            <field name="source_note" placeholder="How the building came to us."/>
+                        </page>
+                    </notebook>
                 </sheet>
                 <chatter/>
             </form>
@@ -186,34 +306,70 @@
                 <field name="landlord_id"/>
                 <field name="location"/>
                 <filter name="live" string="Live"
-                        domain="[('state','not in',['converted','declined','withdrawn'])]"/>
+                        domain="[('state','not in',['handed_over','declined','withdrawn'])]"/>
                 <filter name="mine_finance" string="Waiting on me (Finance)"
                         domain="[('state','=','with_finance'),('finance_user_id','=',uid)]"/>
                 <filter name="mine_approval" string="Waiting on me (Approval)"
                         domain="[('state','=','with_management'),('approver_user_id','=',uid)]"/>
                 <separator/>
                 <filter name="docs_waiting" string="Documents outstanding"
-                        domain="[('documents_complete','=',False),('state','not in',['converted','declined','withdrawn'])]"/>
+                        domain="[('documents_complete','=',False),('state','not in',['handed_over','declined','withdrawn'])]"/>
+                <filter name="snags_open" string="Open snags"
+                        domain="[('open_snag_count','&gt;',0)]"/>
                 <filter name="thin" string="Break-even above 80%"
                         domain="[('breakeven_occupancy','&gt;',80)]"/>
                 <group>
-                    <filter name="group_state" string="Stage" context="{'group_by': 'state'}"/>
+                    <filter name="group_stage" string="Stage" context="{'group_by': 'stage'}"/>
+                    <filter name="group_state" string="Step" context="{'group_by': 'state'}"/>
                     <filter name="group_owner" string="Owner" context="{'group_by': 'landlord_id'}"/>
                 </group>
             </search>
         </field>
     </record>
 
+    <!-- The pipeline as the BDM draws it: one column per box. Cards are not
+         draggable. A stage follows its step and a step follows its button,
+         which is where the gates and the hand-offs are; a card dropped into
+         Building Calculation would have costed nothing. -->
+    <record id="view_property_opportunity_kanban" model="ir.ui.view">
+        <field name="name">c2p.property.opportunity.kanban</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="stage" records_draggable="false" quick_create="false"
+                    group_create="false" group_delete="false" group_edit="false">
+                <field name="currency_id"/>
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold fs-5"/>
+                        <field name="location" class="text-muted"/>
+                        <field name="contact_name"/>
+                        <div class="d-flex justify-content-between align-items-center mt-1">
+                            <field name="state" widget="badge"/>
+                            <field name="indicative_annual_rent" widget="monetary"/>
+                        </div>
+                        <div class="text-muted small">
+                            <field name="documents_progress"/>
+                        </div>
+                        <div invisible="open_snag_count == 0" class="text-warning small">
+                            Open snags: <field name="open_snag_count"/>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
     <record id="action_property_opportunity" model="ir.actions.act_window">
         <field name="name">Property Opportunities</field>
         <field name="res_model">c2p.property.opportunity</field>
-        <field name="view_mode">list,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <field name="context">{'search_default_live': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">No properties under consideration</p>
             <p>A building being looked at, before it is one we hold. Business Development
-               sources it, Finance costs it, Senior Management approves the terms, and on
-               acceptance it becomes a building and a draft head lease.</p>
+               registers the lead, inspects it and lists its units; Finance costs it;
+               Senior Management approves the terms; and once the documents are verified
+               it becomes a building with its units and a draft head lease, and is handed over.</p>
         </field>
     </record>
 

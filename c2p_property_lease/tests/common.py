@@ -13,6 +13,8 @@ world as it is not.
 
 from datetime import date
 
+from odoo import fields
+
 
 def building_vals(env, code, name=None, **kw):
     """A building complete enough to carry an active head lease.
@@ -114,3 +116,39 @@ def verify_documents(opportunity, user):
     received = opportunity.document_check_ids.filtered(lambda c: c.state == "received")
     received.with_user(user).action_verify()
     return received
+
+
+def walk_to_details(opportunity, user):
+    """Stages 1 to 3 of the BDM workflow, through the buttons a person uses.
+
+    Leaves the opportunity in Building Details & Inventory with a unit list
+    that reconciles with its stated counts - the earliest point at which the
+    hand-off to Finance can be asked for. As with the documents, the gates are
+    exercised and not bypassed.
+    """
+    opp = opportunity.with_user(user)
+    opp.write(
+        {
+            "contact_name": "Fixture Agent",
+            "contact_phone": "+971 4 000 0000",
+            "location": opp.location or "Bur Dubai",
+        }
+    )
+    opp.action_start_inspection()
+    opp.write(
+        {
+            "inspection_date": fields.Date.context_today(opp),
+            "inspected_by_id": user.id,
+            "inspection_status": "suitable",
+        }
+    )
+    opp.action_record_inspection()
+    lines = [
+        {"name": f"A{number:03d}", "unit_type": "1br", "floor": "1", "area_sqft": 750.0}
+        for number in range(1, opp.apartment_count + 1)
+    ] + [
+        {"name": f"S{number:02d}", "unit_type": "shop", "floor": "G", "area_sqft": 400.0}
+        for number in range(1, opp.shop_count + 1)
+    ]
+    opp.write({"furnishing": "unfurnished", "unit_line_ids": [(0, 0, line) for line in lines]})
+    return opportunity

@@ -597,6 +597,58 @@ values are not invented here.
 
 ---
 
+### OD-24. Site inspection: which statuses, and are photographs mandatory — Open
+
+The Business Development workflow received on 22 December 2026 lists
+"Inspection Status" and "Photos / Videos Upload" under Site Inspection and
+says nothing more about either.
+
+Built: three statuses — **Pending**, **Suitable**, **Not Suitable** — which is
+the least that lets the stage end one way or the other. A building cannot
+leave Site Inspection while Pending, and one found Not Suitable can only be
+declined. Photographs and videos can be attached and are counted, and **none
+is required**.
+
+Owed by the client: the statuses they actually use, and whether an inspection
+with no photograph should be allowed to move on. The statuses are a selection
+and the photograph rule would be one line in the gate; neither is guessed.
+
+---
+
+### OD-25. Does an open snag hold up a handover — Open
+
+The same workflow adds, in handwriting beside Building Handover, "Also add
+snag list". It does not say what the list is for at the moment of handover.
+
+Built: snags are recorded against the building, each with who raised it and
+who resolved it. A handover **can be completed with snags still open**; they
+are named in the handover log and stay on the building. It needs the handover
+date and the unit inventory confirmation, and nothing else.
+
+Owed by the client: whether any open snag — or a snag of some kind — should
+stop the handover, and whether the keys and access cards received must match
+a number stated somewhere. Both counts are recorded and neither is checked,
+because nothing supplied says what they should equal.
+
+---
+
+### OD-26. "Expected Revenue" beside "Expected Rental Income" — Open
+
+Building Calculation lists both, with Building Lease Cost, Operating Expenses
+and Profit Margin. Two figures called income and revenue on one screen are
+either the same number or one of them is net of something, and the document
+does not say.
+
+Built: Expected Rental Income is the indicative annual rent; Building Lease
+Cost and Operating Expenses are what they already were (BR-122); the margin is
+shown as an amount and, new, as a percentage of the rent. **No separate
+Expected Revenue figure has been added**, because the only candidates are the
+rent again or the margin again under a second name.
+
+Owed by the client: what Expected Revenue is, in terms of the other four.
+
+---
+
 ---
 
 ## Commercial columns are not a developer's to fill
