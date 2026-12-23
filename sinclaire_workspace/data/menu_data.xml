@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Runs on every upgrade, so a standard module that re-adds its own
+         groups is put back the next time this one is upgraded. -->
+    <function model="ir.ui.menu" name="_sinclaire_hide_unused_apps"/>
+</odoo>

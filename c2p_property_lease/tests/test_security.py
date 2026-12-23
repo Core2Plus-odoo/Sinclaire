@@ -73,13 +73,14 @@ class TestMenuVisibility(TransactionCase):
             "The Property menu should be gated on the leasing groups.",
         )
 
-    def test_a_leasing_user_sees_the_property_menu(self):
-        """The group the menu is actually gated on."""
+    def test_a_leasing_agent_sees_the_property_menu(self):
+        """The app is gated on the roles that work in it (NS-015), not on the
+        base Leasing User group, which Business Development also holds."""
         leasing = self.env["res.users"].create(
             {
                 "name": "Leasing Staff",
                 "login": "leasing_staff_menu",
-                "group_ids": [(4, self.env.ref("c2p_property_lease.group_property_user").id)],
+                "group_ids": [(4, self.env.ref("c2p_property_lease.group_leasing_agent").id)],
             }
         )
         root = self.env.ref("c2p_property_lease.menu_property_root")
