@@ -71,7 +71,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-025 | 4.1.1, 7.1 | CEO approves limit creation/change, cross-building reallocation, excess spend and emergency override, with reason, evidence and audit | Must | Cus | new model | Approval workflow | S3 | — |
 | BR-026 | 4.1.1 | Dated obligations and reminders: rent instalments, guarantee cheques, insurance, TPL, lift/fire/Civil Defence AMCs, Ejari/NOC, handover, owner notices, renewal intent, deposit and cheque return | Must | Cus | `c2p.property.compliance` | Typed compliance model + activities | S2 | — |
 | BR-027 | 4.1.1 | **Block activation** until mandatory ownership, authority, insurance, readiness, meter, certification and signed-contract documents are complete or an approved exception exists | Must | Cus | `c2p.head.lease`, `c2p.lease` | Activation gate on the head lease: agreement reference, signature date, amount, landlord bank account, authorities, building references and insurance in force | S2 | Built |
-| BR-028 | 4.1.2 | Head-lease landlord rent spread over the service period regardless of payment dates, free periods, deposits or PDCs | Must | Cus | new recognition model | Monthly recognition lines; amendments create reversal/delta, never overwrite posted periods | S2 | — |
+| BR-028 | 4.1.2 | Head-lease landlord rent spread over the service period regardless of payment dates, free periods, deposits or PDCs | Must | Cus | `c2p.head.lease`, `account.move` | One draft bill per cheque date to a paid-ahead account; the cost charged by day over the term in monthly entries that post themselves; an amendment re-spreads what is left and never touches a posted period (NS-019, `20.0.1.46.0`). Open: the shape itself (OD-35), whether a rent-free period delays the charge (OD-36), VAT (OD-37) | S2 | Partial |
 | BR-029 | 4.1.2 | Owner-management fee as percentage **or** fixed amount, with basis, rate, period, limits, billing date, VAT, effective dates, leasing commission, renewal fees, reimbursable costs, owner balance | Must | Cus | `c2p.management.contract` | New model | S2 | — |
 | BR-030 | 4.1.2, 6.3.2 | Brokerage commission **earned when the reservation or memorandum is signed and evidence is complete** — not on collection | Must | Cus | `c2p.brokerage.transaction` | Recognition milestone | S3 | — |
 | BR-031 | 4.1.2, 8.1 | Head-lease profit, owner-management fee income and brokerage commission **separately identifiable**; combined only on deliberate user selection | Must | Rep | dashboard | Operating-model filter; no cross-model aggregation | S2–S3 | Partial |
@@ -299,8 +299,8 @@ than an agreed deliverable.
 | Status | Count |
 | --- | --- |
 | Built | 21 |
-| Partial | 39 |
-| Not started | 126 |
+| Partial | 40 |
+| Not started | 125 |
 
 186 requirements, BR-001 to BR-186 with no gaps or duplicates, of which **3
 carry the BRD's own IDs** (BR-001 to BR-003). Counts are generated from the

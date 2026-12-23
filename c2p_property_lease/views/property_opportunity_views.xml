@@ -594,6 +594,17 @@
                             <field name="c2p_tenant_deposit_account_id"/>
                         </setting>
                     </block>
+                    <block title="Landlord rent" groups="account.group_account_manager">
+                        <setting help="Landlord bills are posted here until the days they pay for are used.">
+                            <field name="c2p_landlord_prepaid_account_id"/>
+                        </setting>
+                        <setting help="Where landlord rent is charged, day by day, against each building.">
+                            <field name="c2p_landlord_rent_expense_account_id"/>
+                        </setting>
+                        <setting help="The journal the monthly landlord rent entries are posted in.">
+                            <field name="c2p_landlord_rent_journal_id"/>
+                        </setting>
+                    </block>
                     <block title="Who a new building goes to">
                         <setting help="Proposed as the Finance reviewer on every new property opportunity.">
                             <field name="c2p_acquisition_finance_user_id"

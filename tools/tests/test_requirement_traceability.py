@@ -25,7 +25,7 @@ from tools.check_requirement_traceability import not_started_requirements
 
 # Measured by the NS-000 baseline verification, 2026-12-06. Lower this when
 # the list shrinks; never raise it.
-HIGH_WATER_MARK = 5
+HIGH_WATER_MARK = 4
 
 # Measured on 2026-12-07, when the reverse direction was added. Same rule.
 UNCLAIMED_HIGH_WATER_MARK = 4

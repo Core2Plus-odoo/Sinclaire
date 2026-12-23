@@ -2,6 +2,8 @@ from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
+from .common import confirm_by_bank
+
 
 @tagged("post_install", "-at_install")
 class TestHeadLease(TransactionCase):
@@ -169,10 +171,11 @@ class TestHeadLease(TransactionCase):
         self.assertTrue(payment.is_pdc)
         head.invalidate_recordset()
         self.assertEqual(head.outstanding_amount, head.instalment_amount)
-        # §3 clears only from Deposited now: a cheque cannot clear without
-        # having been presented.
+        # §3 clears only from Deposited: a cheque cannot clear without having
+        # been presented. And since NS-019 one of our own clears the way a
+        # tenant's does, when the bank statement shows it (BR-118).
         payment.action_pdc_deposit()
-        payment.action_pdc_clear()
+        confirm_by_bank(payment)
         head.invalidate_recordset()
         self.assertEqual(head.paid_amount, head.instalment_amount)
         self.assertEqual(head.outstanding_amount, 0.0)
