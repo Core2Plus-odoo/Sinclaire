@@ -211,6 +211,9 @@ class TestAcquisitionPipeline(TransactionCase):
         self.assertEqual(opp.building_id.owner_id, self.landlord)
         self.assertEqual(opp.building_id.declared_residential_units, 24)
         self.assertEqual(opp.head_lease_id.annual_amount, 800_000.0)
+        # Head Lease Art. 18: the 5% returnable cheque. The head lease has had
+        # a field for it since before anything filled it in.
+        self.assertAlmostEqual(opp.head_lease_id.security_deposit, 40_000.0, places=2)
 
     def test_the_head_lease_it_creates_is_draft_and_still_gated(self):
         """BR-027 holds a head lease closed until the signed agreement, the

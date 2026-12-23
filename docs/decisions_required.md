@@ -649,6 +649,52 @@ Owed by the client: what Expected Revenue is, in terms of the other four.
 
 ---
 
+### OD-27. Vacancy, bad-debt and discount allowances in an acquisition costing — Open
+
+The costing workbook's EXPENSES sheet lists eleven expense lines and no
+allowance. Three other documents carry allowances the costing does not:
+
+- the projected fund-flow sheets deduct a **vacancy loss** and a **bad debt**
+  line, each written as a percentage of income;
+- the building-wise P&L has columns for **current vacancy loss**, **expected
+  vacancy loss** and **other indirect expense** between revenue and net profit;
+- the management-contract list has a **maximum discount %** column per building;
+- Accounts workflow 1.4 asks for the "expected occupancy level" before a
+  building lease is finalised.
+
+Built: none of them. An acquisition is costed on landlord rent plus the
+operating lines, against full indicative rent, and break-even is reported as
+the occupancy that covers it. Applying an allowance would move every margin
+shown to management, and the percentages in the fund-flow sheets are a
+cash-forecast convention from one year's sheet, not a stated underwriting rule.
+
+Owed by the client: whether an acquisition costing should assume less than
+full occupancy; if so, the vacancy and bad-debt percentages to use and whether
+they vary by building; whether "maximum discount %" is an input to the costing
+or a limit on Leasing afterwards; and whether a share of indirect (office)
+expense is charged to a building at this stage.
+
+---
+
+### OD-28. "Initial deposit" beside the 5% security cheque — Open
+
+Payment Schedule (Appendix 2) has a row **Initial Deposit** and, under it, a
+row **Undated Security Cheque (5%)**, followed by up to twelve instalments. The
+landlord's acknowledgement at the foot mentions only "the above 5% deposit".
+Head Lease Art. 18 defines the security cheque and nothing else.
+
+Built: the acquisition record carries the security cheque - 5% of the annual
+rent by default, editable, returnable, kept out of the cost base - and passes
+it to the head lease on conversion. **No Initial Deposit figure has been
+added.** The schedule's twelve instalment rows are covered: a head lease can
+already be paid in 1, 2, 3, 4, 6 or 12 cheques.
+
+Owed by the client: whether Initial Deposit is a second sum (and if so whether
+it is returnable, an advance against the first instalment, or a cost), or a
+heading for the security cheque row beneath it.
+
+---
+
 ---
 
 ## Commercial columns are not a developer's to fill

@@ -56,8 +56,66 @@ COST_CATEGORIES = [
     ("pest_control", "Pest Control"),
     ("general", "General Expenses"),
     ("sourcing_commission", "Sourcing Commission"),
+    # Everything from here down is named in the client's *other* documents and
+    # absent from the costing workbook's EXPENSES sheet. The first eleven were
+    # taken from that one sheet, on the reasoning that it is the costing; read
+    # line by line beside the rest (23 December 2026), it is plainly a subset
+    # of what a building costs them to run. Each line below says where it was
+    # found. None is mandatory: a building is costed with whichever apply.
+    #
+    # Accounts workflow 1.2, "average maintenance", and 14, "Building AMC";
+    # the fund-flow sheets carry it as a row of its own, "MAINTENANCE, AMC".
+    # Head lease Art. 6 makes every repair bill up to AED 5,000 the head
+    # tenant's, so this is not a cost that can be assumed away.
+    ("maintenance", "Maintenance & AMC"),
+    # Head lease Art. 17 names four mandatory contracts - fire fighting, lifts,
+    # fire alarm, 24/7 DCD - and the workbook has a line for three of them.
+    ("fire_alarm", "Fire Alarm Contract"),
+    # Accounts workflow 9.2, "Wi-Fi and other utility expenses"; the fund-flow
+    # row is "DEWA, TEL, WIFI" and its notes list Wi-Fi building by building.
+    ("internet", "Wi-Fi & Telephone"),
+    # A recurring line in the bank sheets, separate from DEWA.
+    ("gas", "Gas"),
+    # Head lease Art. 7 leaves "marketing ... to fill any vacant flats" with
+    # the head tenant, and step 8 of the Building Finalization workflow is
+    # "set up rental listings and advertisements". Art. 5 adds advertising
+    # boards on the building, and there is a signage NOC template for them.
+    ("marketing", "Advertising, Signage & Marketing"),
+    # Art. 7 again: "legal and eviction management" is the head tenant's.
+    ("legal", "Legal & Eviction"),
+    # Building Finalization step 7, "complete Ejari registration", and the
+    # government charges that come with holding a building.
+    ("ejari_government", "Ejari & Government Fees"),
+    # Head lease Art. 4: "reactive maintenance for central air conditioning
+    # units ... whilst performing periodical maintenance" is the head
+    # tenant's, on top of the AMCs. The bank sheets carry it as its own line.
+    ("air_conditioning", "Air Conditioning Maintenance"),
+    # The next three are contractors the client's own cheque register pays -
+    # a pool service company, a parking-system company, a camera installer -
+    # and the acquisition record already asks whether the building has a
+    # pool and parking without anywhere to cost them. No gym line: the one
+    # gym in their documents is a unit let to a tenant, not a cost.
+    ("pool", "Swimming Pool Maintenance"),
+    ("parking", "Parking System"),
+    ("cctv", "CCTV & Security Systems"),
+    # A furniture supplier is in the same register, and the management LOI
+    # s.4 lists "furnishing, appliances" among what the market may require.
+    ("furnishing", "Furniture & Appliances"),
+    # Business Development's own costing note says "Include Flat DEWA", LOI
+    # s.4 allows "DEWA-inclusive arrangements", and head lease Art. 4 leaves
+    # with the head tenant every apartment bill a tenant walks away from. A
+    # line apart from "DEWA", which is the common areas, because one category
+    # may appear once per building and these are two different bills.
+    ("dewa_units", "DEWA — Flats"),
     ("other", "Other"),
 ]
+
+# The undated security cheque the head lease asks for: "5% of the annual
+# rental value as a guarantee cheque", returnable (Head Lease Art. 18; the
+# Landlord Rent workbook keeps a register of them, building by building). The
+# client's figure and the default, not a constant - one landlord asking for
+# something else should not need a developer.
+DEFAULT_LANDLORD_DEPOSIT_PCT = 5.0
 
 # Default target margin on cost, from the Unit Costing workbook, where asking
 # rent is cost × 1.2 on every building sampled. A default, not a rule.
@@ -291,3 +349,27 @@ class OperatingCostMixin(models.AbstractModel):
     def _compute_annual_operating_cost(self):
         for rec in self:
             rec.annual_operating_cost = sum(rec.operating_cost_ids.mapped("annual_amount"))
+
+    def action_list_every_cost_line(self):
+        """Put every category on the cost base at zero, so the page is a
+        checklist to fill in rather than a dropdown to remember.
+
+        The client's workbook is a fixed sheet: every line is on the page
+        whether or not it has a figure, and a line left out is visibly blank.
+        An add-a-line list loses that - a cost nobody thought to add looks
+        exactly like a cost the building does not have. Lines already entered
+        are left alone, a zero adds nothing to any total, and "Other" is not
+        listed: an empty catch-all prompts nobody.
+        """
+        Line = self.env["c2p.operating.cost.line"]
+        for rec in self:
+            present = set(rec.operating_cost_ids.mapped("category"))
+            parent = {rec.COST_LINE_FIELD: rec.id, "company_id": rec.company_id.id}
+            Line.create(
+                [
+                    {"category": key, "annual_amount": 0.0, **parent}
+                    for key, _label in COST_CATEGORIES
+                    if key not in present and key != "other"
+                ]
+            )
+        return True
