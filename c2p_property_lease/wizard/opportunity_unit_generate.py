@@ -11,6 +11,13 @@ each type, of about such a size - and writes the rows. It decides nothing the
 list did not already allow: every row it writes can be edited or deleted
 afterwards, and the list's own rules (one row per unit number, closed once the
 units exist) are the list's, not repeated here.
+
+It does hold to the stated counts. The first run on production put twelve
+against every type and left a building stated as 80 apartments and 12 shops
+with 48 and 24 on its list - and the question "how can listed differ from
+stated?". The reconciliation before Finance (BR-016) would have refused that
+list anyway; the wizard now refuses it at the point it is made, and says how
+many are still to list while the numbers are being typed.
 """
 
 from odoo import api
@@ -30,6 +37,10 @@ from ..models.unit import UNIT_TYPES
 DEFAULT_RESIDENTIAL_WIDTH = 3
 DEFAULT_COMMERCIAL_PREFIX = "S"
 DEFAULT_COMMERCIAL_WIDTH = 2
+# The stated count is of "shops", and counts offices with them. The shops
+# still to list arrive against this type; move some to Office if that is
+# what they are.
+PREFILLED_COMMERCIAL_TYPE = "shop"
 
 
 def unit_numbers(prefix, first_number, quantity):
@@ -52,12 +63,19 @@ class C2pOpportunityUnitGenerate(models.TransientModel):
 
     opportunity_id = fields.Many2one("c2p.property.opportunity", required=True, readonly=True, ondelete="cascade")
     stated_apartments = fields.Integer(related="opportunity_id.apartment_count", string="Apartments Stated")
-    stated_shops = fields.Integer(related="opportunity_id.shop_count", string="Shops Stated")
-    listed_apartments = fields.Integer(related="opportunity_id.listed_apartment_count", string="Already Listed")
-    listed_shops = fields.Integer(related="opportunity_id.listed_shop_count", string="Already Listed (shops)")
+    stated_shops = fields.Integer(related="opportunity_id.shop_count", string="Shops And Offices Stated")
+    listed_apartments = fields.Integer(related="opportunity_id.listed_apartment_count", string="Apartments Listed")
+    listed_shops = fields.Integer(related="opportunity_id.listed_shop_count", string="Shops And Offices Listed")
     line_ids = fields.One2many("c2p.opportunity.unit.generate.line", "wizard_id", string="Units To Add")
     adding_residential = fields.Integer(compute="_compute_adding", string="Apartments To Add")
     adding_commercial = fields.Integer(compute="_compute_adding", string="Shops And Offices To Add")
+    replace_existing = fields.Boolean(
+        string="Start The List Again",
+        help="Remove the rows already on the list and write it afresh from the numbers below. "
+        "Anything typed on those rows - sizes, DEWA numbers, rents - goes with them.",
+    )
+    remaining_apartments = fields.Integer(compute="_compute_adding", string="Still To List")
+    remaining_shops = fields.Integer(compute="_compute_adding", string="Still To List (shops)")
 
     @api.model
     def default_get(self, fields_list):
@@ -65,22 +83,71 @@ class C2pOpportunityUnitGenerate(models.TransientModel):
         list to build. A type left at zero adds nothing."""
         defaults = super().default_get(fields_list)
         if "line_ids" in fields_list and not defaults.get("line_ids"):
-            defaults["line_ids"] = [(0, 0, {"unit_type": key}) for key, _label in UNIT_TYPES]
+            # The shops still to list are known the moment the wizard opens,
+            # so they arrive filled in. The apartments are not: the stated
+            # count does not say how many are studios and how many one-beds.
+            opp = self.env["c2p.property.opportunity"].browse(defaults.get("opportunity_id"))
+            shops = max(opp.shop_count - opp.listed_shop_count, 0) if opp else 0
+            defaults["line_ids"] = [
+                (0, 0, {"unit_type": key, "quantity": shops if key == PREFILLED_COMMERCIAL_TYPE else 0})
+                for key, _label in UNIT_TYPES
+            ]
         return defaults
 
-    @api.depends("line_ids.quantity", "line_ids.unit_type")
+    def _listed(self):
+        """(apartments, shops) the list will hold before this run adds to it."""
+        self.ensure_one()
+        if self.replace_existing:
+            return 0, 0
+        return self.opportunity_id.listed_apartment_count, self.opportunity_id.listed_shop_count
+
+    @api.depends(
+        "line_ids.quantity",
+        "line_ids.unit_type",
+        "replace_existing",
+        "opportunity_id.apartment_count",
+        "opportunity_id.shop_count",
+        "opportunity_id.listed_apartment_count",
+        "opportunity_id.listed_shop_count",
+    )
     def _compute_adding(self):
         for rec in self:
             commercial = rec.line_ids.filtered(lambda line: line.unit_type in COMMERCIAL_UNIT_TYPES)
             rec.adding_commercial = sum(commercial.mapped("quantity"))
             rec.adding_residential = sum(rec.line_ids.mapped("quantity")) - rec.adding_commercial
+            apartments, shops = rec._listed() if rec.opportunity_id else (0, 0)
+            rec.remaining_apartments = rec.opportunity_id.apartment_count - apartments - rec.adding_residential
+            rec.remaining_shops = rec.opportunity_id.shop_count - shops - rec.adding_commercial
+
+    def _refuse_more_than_stated(self):
+        """The list may be shorter than the stated counts while it is being
+        built, floor by floor. It may not be longer."""
+        self.ensure_one()
+        if self.remaining_apartments >= 0 and self.remaining_shops >= 0:
+            return
+        opp = self.opportunity_id
+        raise UserError(
+            self.env._(
+                "%(name)s is stated as %(apartments)s apartments and %(shops)s shops and offices. "
+                "With these numbers the list would hold %(would_apartments)s and %(would_shops)s. "
+                "Change the numbers here - or, if the stated counts are what is wrong, "
+                "correct them on the building first.",
+                name=opp.display_name,
+                apartments=opp.apartment_count,
+                shops=opp.shop_count,
+                would_apartments=opp.apartment_count - self.remaining_apartments,
+                would_shops=opp.shop_count - self.remaining_shops,
+            )
+        )
 
     def _rows(self):
         """The unit-list rows this would write, in the order of the lines."""
         self.ensure_one()
-        taken = {(line.name or "").strip().casefold() for line in self.opportunity_id.unit_line_ids}
-        next_flat = self.opportunity_id.listed_apartment_count + 1
-        next_shop = self.opportunity_id.listed_shop_count + 1
+        kept = self.env["c2p.property.opportunity.unit"] if self.replace_existing else self.opportunity_id.unit_line_ids
+        taken = {(line.name or "").strip().casefold() for line in kept}
+        listed_apartments, listed_shops = self._listed()
+        next_flat = listed_apartments + 1
+        next_shop = listed_shops + 1
         rows, clashes = [], []
         for line in self.line_ids.filtered("quantity"):
             commercial = line.unit_type in COMMERCIAL_UNIT_TYPES
@@ -136,7 +203,10 @@ class C2pOpportunityUnitGenerate(models.TransientModel):
         rows = self._rows()
         if not rows:
             raise UserError(self.env._("Enter how many of at least one type."))
-        self.opportunity_id.write({"unit_line_ids": [(0, 0, row) for row in rows]})
+        self._refuse_more_than_stated()
+        # One write, so a refusal by the list leaves the old rows in place.
+        removed = [(2, line.id) for line in self.opportunity_id.unit_line_ids] if self.replace_existing else []
+        self.opportunity_id.write({"unit_line_ids": removed + [(0, 0, row) for row in rows]})
         return {"type": "ir.actions.act_window_close"}
 
 

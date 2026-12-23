@@ -14,7 +14,7 @@
                         what this record has now. Fill it in or correct it in Excel.
                     </p>
                     <button name="action_download_template" type="object" string="Download Workbook"
-                            class="btn-secondary" icon="fa-download" colspan="2"/>
+                            class="btn-secondary" colspan="2"/>
                 </group>
                 <group string="2. Upload">
                     <p class="text-muted" colspan="2">

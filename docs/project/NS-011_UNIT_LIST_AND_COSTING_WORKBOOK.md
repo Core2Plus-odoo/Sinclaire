@@ -57,3 +57,31 @@ No migration script: two transient models and no new stored column.
 
 Wave 2 of the move from the trial: Commercial Offer with revisions, agreed
 payment schedule, handover report, printed.
+
+## Addendum, same day - the wizard holds to the stated counts
+
+**Reported from production.** The first run of the wizard put twelve against
+every type on a building stated as 80 apartments and 12 shops. The list then
+read 48 apartments and 24 shops (offices count with shops), and the owner
+asked how "listed" could differ from "stated".
+
+**Implemented.**
+
+- The wizard refuses a run that would take the list past either stated count,
+  and names both pairs of numbers. A list shorter than the stated counts is
+  still allowed: it is built floor by floor. The reconciliation before Finance
+  (BR-016) is unchanged and remains the control; this is the same rule met
+  earlier.
+- "Still To List" for apartments and for shops and offices, live as the
+  numbers are typed.
+- The shops still to list arrive filled in. The apartments do not: the stated
+  count does not say how they split by type.
+- "Start The List Again" removes the rows already listed and writes the list
+  afresh, in the same write, so a refusal leaves the old rows in place.
+- On the form the four counts read Apartments Stated / Listed and
+  Shops & Offices Stated / Listed, and a listed count that differs is red.
+
+**Verified.** Local Odoo 20.0 Community: 16 tests in `TestUnitListFromCounts`
+(5 new), 563 in the module, 0 failed. Four of the new tests fail with the
+refusal switched off. The wizard was opened and run in a browser. Enterprise:
+NOT RUN.

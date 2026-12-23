@@ -11,19 +11,28 @@
                         <field name="stated_apartments"/>
                         <field name="listed_apartments"/>
                         <field name="adding_residential"/>
+                        <field name="remaining_apartments" decoration-danger="remaining_apartments &lt; 0"
+                               decoration-success="remaining_apartments == 0"/>
                     </group>
                     <group string="Shops and offices">
                         <field name="stated_shops"/>
                         <field name="listed_shops"/>
                         <field name="adding_commercial"/>
+                        <field name="remaining_shops" string="Still To List" decoration-danger="remaining_shops &lt; 0"
+                               decoration-success="remaining_shops == 0"/>
                     </group>
                 </group>
                 <p class="text-muted">
-                    Enter how many of each type and the size of one. A type left at zero adds nothing.
+                    Enter how many of each type and the size of one, up to the stated counts: "Still To List"
+                    reaches zero when the list is complete, and more than the stated number is refused.
+                    A type left at zero adds nothing.
                     Leave the numbering empty to carry on from the units already listed, or give a
                     prefix and first number per line (for example F- and 101). Every row can be
                     changed in the list afterwards.
                 </p>
+                <group>
+                    <field name="replace_existing" invisible="not listed_apartments and not listed_shops"/>
+                </group>
                 <field name="line_ids">
                     <list editable="bottom">
                         <field name="unit_type"/>
