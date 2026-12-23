@@ -353,16 +353,29 @@ class C2pLeaseMoveout(models.Model):
         self._set_state("inspected", inspected_by_id=self.env.uid)
 
     def action_propose_settlement(self):
-        """Step 5, Accounts. The deposit is read from the lease at this moment."""
+        """Step 5, Accounts. The deposit is what was received, read from the
+        ledger at this moment, and not what the contract asked for."""
         self._require("inspected", "settlement_proposed")
         for rec in self:
-            deposit = rec.lease_id.security_deposit
+            deposit = rec.lease_id.deposit_received
             rec._set_state(
                 "settlement_proposed",
                 deposit_held=deposit,
                 settlement_amount=deposit - rec.outstanding_rent - rec.penalty_amount - rec.maintenance_charges,
                 settlement_by_id=self.env.uid,
             )
+            # A deposit taken and never recorded would be settled as if it had
+            # not been taken, and the tenant refunded too little.
+            agreed = rec.lease_id.security_deposit
+            if rec.currency_id.compare_amounts(agreed, deposit):
+                rec.message_post(
+                    body=self.env._(
+                        "The contract asks for a deposit of %(agreed)s and the accounts show "
+                        "%(held)s held. Resolve the difference before approving this settlement.",
+                        agreed=f"{agreed:,.2f}",
+                        held=f"{deposit:,.2f}",
+                    )
+                )
 
     def action_approve_settlement(self):
         """Step 6, Management."""
@@ -374,6 +387,14 @@ class C2pLeaseMoveout(models.Model):
                     "settlement_approved_on": fields.Datetime.now(),
                 }
             )
+            rec.lease_id._release_deposit()
+            if rec.penalty_amount or rec.maintenance_charges:
+                rec.message_post(
+                    body=self.env._(
+                        "The penalty and maintenance charges still need an invoice. None is raised here "
+                        "because their VAT treatment has not been confirmed."
+                    )
+                )
 
     def action_view_documents(self):
         self.ensure_one()

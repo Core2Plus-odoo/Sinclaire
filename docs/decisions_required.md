@@ -764,3 +764,27 @@ closes. A renewal keeps the verified application papers that are still in date
 and asks for the contract documents again. Sinclair to confirm each point, and
 whether an identity document must be verified afresh at renewal.
 
+### OD-32. When a cheque enters the accounts, and how rent is invoiced — Open
+
+C2P chose on 23 December 2026, to build NS-018: a tenant's cheque is posted when
+it is **deposited**, not when it is received; rent is **one invoice per agreed
+instalment**, raised as a draft for finance to post, with the income released
+monthly by Odoo's deferred revenue. Sinclair's finance team to confirm both
+before any real balance is loaded. Also theirs to supply: the Tenant Deposits
+account, and the deferred revenue account and journal.
+
+### OD-33. Is a commercial rent quoted with or without VAT — Open
+
+A commercial invoice adds 5% to the agreed rent. The cheque schedule is drawn
+from the agreed rent alone, so if that figure is before VAT, every commercial
+cheque falls short of its invoice by the VAT. The system leaves the difference
+owing, which is correct and probably not what anyone wants.
+
+**Asked of the client:** is the agreed commercial rent before or after VAT, and
+is the VAT collected on the same cheque, or on its own?
+
+### OD-34. Rent for part of an instalment when a tenant leaves early — Open
+
+Move-out dues include every instalment dated on or before the move-out date, in
+full. The BRD does not say whether the days after the tenant leaves are credited
+back, so nothing is calculated.

@@ -589,6 +589,11 @@
             <xpath expr="//form" position="inside">
                 <app data-string="Property Acquisition" string="Property Acquisition" name="c2p_property_lease"
                      logo="/c2p_property_lease/static/description/acquisition_icon.png">
+                    <block title="Tenant money" groups="account.group_account_manager">
+                        <setting help="Security deposits are posted here. They are owed back, so it must be a liability.">
+                            <field name="c2p_tenant_deposit_account_id"/>
+                        </setting>
+                    </block>
                     <block title="Who a new building goes to">
                         <setting help="Proposed as the Finance reviewer on every new property opportunity.">
                             <field name="c2p_acquisition_finance_user_id"

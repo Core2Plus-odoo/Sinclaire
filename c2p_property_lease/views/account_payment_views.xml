@@ -25,6 +25,7 @@
                      is a filter and not just a column. -->
                 <field name="custody_user_id" string="Held By" optional="hide"/>
                 <field name="custody_since" string="In Custody Since" optional="hide"/>
+                <field name="deposited_on" optional="hide"/>
                 <field name="is_on_hold" string="Held" optional="hide"/>
                 <field name="original_due_date" string="Originally Due" optional="hide"
                        invisible="not is_on_hold"/>

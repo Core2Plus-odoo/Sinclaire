@@ -391,7 +391,9 @@ class TestLease(TransactionCase):
         lease = self._lease(cheque_count="4")
         if not lease._subscriptions_installed():
             self.skipTest("Subscriptions is not installed on this database")
-        self._activate(lease)
+        # A loaded tenancy, because one activated through the button is billed
+        # by instalment from that moment (NS-018) and refuses a subscription.
+        lease._activate_as_loaded()
         lease.action_create_subscription()
         order = lease.subscription_id
         self.assertTrue(order)

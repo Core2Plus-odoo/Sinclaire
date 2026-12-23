@@ -185,6 +185,14 @@ bounced after clearing. They are restored, and `tools/tests/test_pdc_buttons.py`
 checks every register button against the table so the screen cannot offer a
 move the model refuses.
 
+**What each move does in the accounts** (`20.0.1.45.0`, NS-018), for a tenant's
+cheque payable to this company: nothing until Deposited, which posts the receipt
+and settles its instalment; Cleared only when a bank statement line matches it;
+Bounced reverses the receipt on the day of the return. Odoo's own Confirm,
+Cancel, Reset to Draft and Delete are refused on these cheques. A landlord-name
+cheque makes no entry at any status. A cheque this company issues to a landlord
+still makes none either; that comes with landlord rent.
+
 **Not yet as specified:** the reason the table above marks mandatory. A
 cancellation takes an optional reason, and the two reversals (In Hand →
 Expected, Deposited → In Hand) are allowed by the table but have no action yet.

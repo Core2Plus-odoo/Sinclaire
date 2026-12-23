@@ -16,6 +16,8 @@ from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 from odoo.tests.common import TransactionCase
 
+from .common import confirm_by_bank
+
 
 class ChequeCase(TransactionCase):
     @classmethod
@@ -301,7 +303,7 @@ class TestChequeStates(ChequeCase):
         lease = self._lease(self._building("SCC", "head_lease"), "SCC-101")
         cheque = self._cheque(lease, cheque_no="850002")
         cheque.action_pdc_deposit()
-        cheque.action_pdc_clear()
+        confirm_by_bank(cheque)
         with self.assertRaises(UserError):
             cheque.action_pdc_cancel()
 
@@ -365,7 +367,7 @@ class TestOwnerFundsCustody(ChequeCase):
         lease = self._lease(self._building("CUC", "head_lease"), "CUC-101")
         cheque = self._cheque(lease, cheque_no="900003")
         cheque.action_pdc_deposit()
-        cheque.action_pdc_clear()
+        confirm_by_bank(cheque)
         self.assertEqual(cheque.pdc_state, "cleared")
 
 
@@ -404,7 +406,7 @@ class TestTheRegisterFollowsTheTable(ChequeCase):
         lease = self._lease(self._building("TCB", "head_lease"), "TCB-101")
         cheque = self._cheque(lease, cheque_no="910002")
         cheque.action_pdc_deposit()
-        cheque.action_pdc_clear()
+        confirm_by_bank(cheque)
         with self.assertRaises(UserError):
             cheque.action_pdc_bounce()
         self.assertEqual(cheque.pdc_state, "cleared")

@@ -1,6 +1,7 @@
 from odoo import api
 from odoo import fields
 from odoo import models
+from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
 # BR-112 / BRD §6.1. An invoice that bills a rent instalment is identified by
@@ -47,6 +48,11 @@ class AccountMove(models.Model):
         "bills. With the tenancy it forms the key BR-112 prevents duplicates "
         "on, so an invoice without it is not an instalment invoice and is not "
         "subject to that rule.",
+    )
+    c2p_is_deposit = fields.Boolean(
+        string="Security Deposit",
+        copy=False,
+        help="A tenant's deposit taken or given back. A liability, so no income figure may count it.",
     )
     c2p_instrument_id = fields.Many2one(
         "account.payment",
@@ -95,13 +101,14 @@ class AccountMove(models.Model):
                     )
                 )
 
-    @api.constrains("c2p_instrument_id", "c2p_lease_id", "c2p_instalment_date")
+    @api.constrains("c2p_instrument_id", "c2p_lease_id")
     def _check_the_instrument_matches_the_stamp(self):
-        """The link and the key must describe the same instalment.
+        """The cheque and the invoice must be the same tenancy's.
 
-        Two fields that must agree about one fact is the recurring defect in
-        this codebase, so rather than deriving one from the other and leaving
-        the other writable, both are stated and this refuses the disagreement.
+        This also used to refuse a cheque dated differently from the
+        instalment. They are two facts and not one: the instalment is when the
+        rent is due, the cheque is when it is banked, and a hold (BR-187) moves
+        the second without the first.
         """
         for move in self:
             instrument = move.c2p_instrument_id
@@ -114,17 +121,49 @@ class AccountMove(models.Model):
                         instrument=instrument.display_name,
                     )
                 )
-            if (
-                move.c2p_instalment_date
-                and instrument.maturity_date
-                and instrument.maturity_date != move.c2p_instalment_date
-            ):
-                raise ValidationError(
+
+    def _post(self, soft=True):
+        """A cheque banked before finance posted the invoice settles it now."""
+        posted = super()._post(soft=soft)
+        rent = posted.filtered(lambda m: m.move_type == "out_invoice" and m.c2p_lease_id and m.c2p_instalment_date)
+        rent.c2p_lease_id._link_instalment_cheques()
+        for cheque in rent.c2p_instrument_id:
+            cheque._latest_replacement()._settle_instalment()
+        return posted
+
+    def _reverse_moves(self, default_values_list=None, cancel=False):
+        """A credit note belongs to the tenancy of what it credits.
+
+        Unstamped, the credit counted for no tenancy, and a deposit invoice
+        cancelled by one went on reading as a deposit received.
+        """
+        values_list = default_values_list or [{} for _move in self]
+        for move, values in zip(self, values_list, strict=True):
+            if move.c2p_lease_id:
+                values.setdefault("c2p_lease_id", move.c2p_lease_id.id)
+                values.setdefault("c2p_building_id", move.c2p_building_id.id)
+                values.setdefault("c2p_is_deposit", move.c2p_is_deposit)
+        return super()._reverse_moves(values_list, cancel=cancel)
+
+    def _refuse_if_cheque_entry(self):
+        """The entry behind a banked cheque follows the register. Undone here,
+        the rent would be owed again on a cheque still showing as deposited."""
+        if self.env.context.get(self.env["account.payment"].LEDGER_CONTEXT_KEY):
+            return
+        for move in self:
+            cheque = move.origin_payment_id
+            if cheque and cheque.move_id == move and cheque._is_tenant_cheque():
+                raise UserError(
                     self.env._(
-                        "This invoice is stamped for the %(stamp)s instalment while "
-                        "%(instrument)s matures on %(maturity)s.",
-                        stamp=move.c2p_instalment_date,
-                        instrument=instrument.display_name,
-                        maturity=instrument.maturity_date,
+                        "This entry belongs to cheque %s. If it was returned, mark it Bounced on the register.",
+                        cheque.cheque_no or cheque.display_name,
                     )
                 )
+
+    def button_draft(self):
+        self._refuse_if_cheque_entry()
+        return super().button_draft()
+
+    def button_cancel(self):
+        self._refuse_if_cheque_entry()
+        return super().button_cancel()

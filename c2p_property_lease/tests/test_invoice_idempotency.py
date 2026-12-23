@@ -246,10 +246,10 @@ class TestInstalmentInvoiceIdempotency(TransactionCase):
         with self.assertRaises(ValidationError):
             self._stamped_invoice(two, two.date_start, instrument=self._instrument(one))
 
-    def test_the_link_and_the_stamp_must_name_the_same_instalment(self):
-        """Two fields that must agree about one fact, with something asserting
-        that they do — the defect CLAUDE.md names."""
+    def test_a_cheque_may_be_dated_differently_from_the_instalment_it_pays(self):
+        """This was refused until the two dates were recognised as two facts: a
+        hold (BR-187) moves the cheque and not the rent it is for."""
         lease = self._lease()
-        instrument = self._instrument(lease, maturity=lease.date_start)
-        with self.assertRaises(ValidationError):
-            self._stamped_invoice(lease, lease.date_start + timedelta(days=90), instrument=instrument)
+        instrument = self._instrument(lease, maturity=lease.date_start + timedelta(days=10))
+        invoice = self._stamped_invoice(lease, lease.date_start, instrument=instrument)
+        self.assertEqual(invoice.c2p_instrument_id, instrument)

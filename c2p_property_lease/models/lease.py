@@ -6,7 +6,6 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
-from .account_move import LIVE_INVOICE_STATES
 from .cheque_undertaking import COVERING_STATES as COVERING_UNDERTAKING_STATES
 from .document_requirement import SATISFIED
 from .document_requirement import TENANT
@@ -60,6 +59,9 @@ LEASE_STATES = [
 # would report the cover twice. "cancelled" was withdrawn before it was ever
 # banked, so it is a custody record, not cover.
 RECEIVED_CHEQUE_STATES = ("held", "deposited", "cleared")
+# Nothing more is coming on these. A bounced cheque is not here: until it is
+# replaced, that money is still outstanding.
+SETTLED_CHEQUE_STATES = ("cleared", "replaced", "cancelled")
 
 LIVE_STATES = ("active", "notice")
 PRE_ACTIVE_STATES = (
@@ -340,12 +342,12 @@ class C2pLease(models.Model):
         for rec in self:
             rec.is_commercial = rec.unit_id.unit_type in COMMERCIAL_UNIT_TYPES
 
-    @api.depends("payment_ids.state", "payment_ids.amount")
+    @api.depends("payment_ids.pdc_state", "payment_ids.amount")
     def _compute_pdc(self):
         for rec in self:
             rec.pdc_count = len(rec.payment_ids)
             rec.pdc_pending = sum(
-                rec.payment_ids.filtered(lambda p: p.state in ("draft", "in_process")).mapped("amount")
+                rec.payment_ids.filtered(lambda p: p.pdc_state not in SETTLED_CHEQUE_STATES).mapped("amount")
             )
 
     @api.depends(
@@ -606,7 +608,16 @@ class C2pLease(models.Model):
                 rec._refuse_unless_tenant_documents(
                     self.env._("be made Active"), "tenant_application", "tenant_contract"
                 )
+        # BR-076: billing hangs on the transition, like the gates above. A
+        # tenancy loaded from another system is already billed there, and a
+        # withdrawn notice is not a new start.
+        starting = self.browse()
+        if vals.get("state") == "active" and not self.env.context.get(self.LOADED_CONTEXT_KEY):
+            starting = self.filtered(lambda r: r.state in PRE_ACTIVE_STATES)
         result = super().write(vals)
+        starting._raise_invoices()
+        if vals.get("state") in CLOSED_STATES:
+            self._withdraw_unposted_invoices()
         if "tenant_id" in vals or "tenant_kind" in vals:
             # An individual corrected to a company asks for a different file.
             self.action_build_tenant_file()
@@ -1005,77 +1016,12 @@ class C2pLease(models.Model):
         count = int(self.cheque_count)
         step = CHEQUE_PLAN[count]
         start = first_maturity or self.date_start
-        return [(start + relativedelta(months=step * i), self.instalment_amount) for i in range(count)]
-
-    def _instalment_invoice(self, instrument):
-        """BR-112: the invoice for one instalment, created at most once.
-
-        Idempotent by lookup, not by a flag: it asks whether a live invoice is
-        already stamped for this tenancy and this instalment date, and returns
-        that one if so. A flag on the instrument would be a second place the
-        answer is written, and the first time the two disagreed the tenant
-        would get billed twice - which is the whole of what BR-112 forbids.
-
-        The `account.move` constraint is still the control. This is the
-        convenience that makes calling twice harmless; the constraint is what
-        makes a *different* caller's second invoice impossible.
-        """
-        self.ensure_one()
-        if instrument.lease_id and instrument.lease_id != self:
-            raise UserError(self.env._("That instrument belongs to another tenancy."))
-        # `maturity_date` is nullable - a cheque entered before anyone has read
-        # the date off it has none - but `account.payment.date` is NOT NULL, so
-        # the fallback always resolves and there is no "no instalment" case to
-        # guard. There was a guard here and a test for it; the test could only
-        # fail by provoking the database's own not-null error, which is not the
-        # same thing as exercising the branch. CI said so.
-        maturity = instrument.maturity_date or instrument.date
-
-        Move = self.env["account.move"]
-        existing = Move.search(
-            [
-                ("c2p_lease_id", "=", self.id),
-                ("c2p_instalment_date", "=", maturity),
-                ("move_type", "=", "out_invoice"),
-                ("state", "in", LIVE_INVOICE_STATES),
-            ],
-            limit=1,
-        )
-        if existing:
-            # Link it if it was raised by some other path without the link -
-            # the subscription's invoices arrive stamped by _stamp_instalment
-            # and nothing else, so this closes that gap rather than duplicating.
-            if not existing.c2p_instrument_id:
-                existing.c2p_instrument_id = instrument.id
-            return existing
-
-        product = self._rent_product()
-        analytic = self.building_id.analytic_account_id
-        return Move.create(
-            {
-                "move_type": "out_invoice",
-                "partner_id": self.tenant_id.id,
-                "company_id": self.company_id.id,
-                "invoice_date": maturity,
-                "c2p_lease_id": self.id,
-                "c2p_building_id": self.building_id.id,
-                "c2p_instalment_date": maturity,
-                "c2p_instrument_id": instrument.id,
-                "invoice_line_ids": [
-                    (
-                        0,
-                        0,
-                        {
-                            "product_id": product.id,
-                            "name": f"{product.name} – Unit {self.unit_id.name}, {self.building_id.name}",
-                            "quantity": 1,
-                            "price_unit": instrument.amount or self.instalment_amount,
-                            "analytic_distribution": {str(analytic.id): 100.0} if analytic else False,
-                        },
-                    )
-                ],
-            }
-        )
+        # The last instalment takes the rounding. Three equal cheques on 100,000
+        # come to 99,999.99, and BR-075 then refused the activation for the
+        # missing fil.
+        amounts = [self.instalment_amount] * (count - 1)
+        amounts.append(self.currency_id.round(self.annual_rent - sum(amounts)))
+        return [(start + relativedelta(months=step * i), amounts[i]) for i in range(count)]
 
     def _cheque_journal(self):
         """The journal cheques are registered against: the dedicated PDC journal
@@ -1173,26 +1119,6 @@ class C2pLease(models.Model):
         for rec in self:
             rec.moveout_count = len(rec.moveout_ids)
 
-    def _posted_outstanding(self, as_of):
-        """BR-107: what the tenant owes, from posted invoices, as of a date.
-
-        Unpaid residuals of posted customer invoices dated on or before
-        `as_of`, from the rent subscription and any other order raised against
-        this lease. Instalments dated after the tenant leaves are not owed and
-        are left out; the residual is today's, so a payment made since the
-        invoice counts.
-        """
-        self.ensure_one()
-        orders = self.env["sale.order"].search([("c2p_lease_id", "=", self.id)]) | self.subscription_id
-        invoices = orders.invoice_ids.filtered(
-            lambda m: (
-                m.move_type == "out_invoice"
-                and m.state == "posted"
-                and (not as_of or not m.invoice_date or m.invoice_date <= as_of)
-            )
-        )
-        return sum(invoices.mapped("amount_residual"))
-
     def action_request_moveout(self):
         """BR-108: start the move-out case. The form opens on a new case."""
         self.ensure_one()
@@ -1233,6 +1159,10 @@ class C2pLease(models.Model):
             "name": "Cheques",
             "res_model": "account.payment",
             "view_mode": "list,form",
+            # The register's list, which carries Deposit, Cleared and Bounced.
+            # Odoo's own payment list has none of them, and offers a Confirm
+            # that is refused on a tenant's cheque.
+            "views": [(self.env.ref("c2p_property_lease.view_pdc_list").id, "list"), (False, "form")],
             "domain": [("lease_id", "=", self.id)],
             "context": {"default_lease_id": self.id},
         }
