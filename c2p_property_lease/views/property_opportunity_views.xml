@@ -206,7 +206,7 @@
                                  ignore. Finance fills this in at the costing stage;
                                  the figures above move as it does. -->
                             <button name="%(action_opportunity_costing_upload)d" type="action"
-                                    string="Costing Workbook (Excel)" class="btn-secondary mb-2 me-2" icon="fa-file-excel-o"
+                                    string="Costing Workbook (Excel)" class="btn-secondary mb-2 me-2"
                                     context="{'default_opportunity_id': id}"
                                     help="Download the costing as an Excel workbook, fill it in, and upload it back."
                                     invisible="not id or state not in ('sourced','inspection','details','with_finance','costed')"/>
@@ -214,17 +214,20 @@
                                     string="List Every Cost Line" class="btn-secondary mb-2"
                                     help="Adds each cost line the client's documents name, at zero, so none is forgotten. Lines already entered are kept."
                                     invisible="state not in ('sourced','inspection','details','with_finance','costed')"/>
-                            <group string="What it costs to run (per year)">
-                                <field name="operating_cost_ids" nolabel="1"
-                                       readonly="state not in ('sourced','inspection','details','with_finance','costed')">
-                                    <list editable="bottom">
-                                        <field name="category"/>
-                                        <field name="note"/>
-                                        <field name="annual_amount" sum="Total"/>
-                                        <field name="currency_id" column_invisible="1"/>
-                                    </list>
-                                </field>
-                            </group>
+                            <!-- Outside a group, on purpose. Inside one the list took
+                                 half the page and its first column read "Salary - ..."
+                                 and "Waste Col..." - reported from production on the
+                                 first building entered. -->
+                            <separator string="What it costs to run (per year)"/>
+                            <field name="operating_cost_ids"
+                                   readonly="state not in ('sourced','inspection','details','with_finance','costed')">
+                                <list editable="bottom">
+                                    <field name="category"/>
+                                    <field name="note"/>
+                                    <field name="annual_amount" sum="Total"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
+                            </field>
                             <!-- NS-010. The client's costing sheet: the term at the
                                  top, a row per unit, the building result at the foot. -->
                             <separator string="Unit costing"/>
@@ -293,7 +296,7 @@
                                 </group>
                             </group>
                             <button name="action_print_costing_summary" type="object"
-                                    string="Print Costing Summary" class="btn-secondary mb-2" icon="fa-print"/>
+                                    string="Print Costing Summary" class="btn-secondary mb-2"/>
                             <group string="Finance's recommendation">
                                 <field name="cost_note" nolabel="1"
                                        placeholder="What the figure assumes, and what it depends on."/>
