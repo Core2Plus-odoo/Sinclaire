@@ -144,6 +144,12 @@ two stop an install. The last three stop nothing, which is why they are here.
   is unchanged. One test caught this, and only because it happened to run as
   an agent: the suite runs as the superuser, who sees everything.
 - **`ir.attachment` refuses `datas` together with `mimetype`.** Pass `raw`.
+- **A binary field holds a `BinaryValue`, not bytes and not base64.** Read
+  the bytes with `.content`; assign `BinaryBytes(data, filename=...)` from
+  `odoo.tools.binary`. Assigning bytes raises `use BinaryValue instead of
+  bytes`. Base64 **text** is still accepted on write, because that is what
+  the browser sends - so a test that uploads a file passes `.decode()`d
+  base64, as RPC would.
 - **`ir.actions.report` has no `report_file`.** Setting it raises
   `Invalid field 'report_file'` while the data loads and fails the install,
   as `groups_id` on a view does.

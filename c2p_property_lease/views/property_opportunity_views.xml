@@ -95,7 +95,12 @@
                         </button>
                     </div>
                     <div class="oe_title">
-                        <h1><field name="name" placeholder="Building name"/></h1>
+                        <!-- The one field a new record cannot be saved without, and
+                             it had no label: the first person to use the form on
+                             production met "Missing required fields" and could
+                             not see which. -->
+                        <label for="name" string="Building Name"/>
+                        <h1><field name="name" placeholder="e.g. the name on the building, or its plot"/></h1>
                         <field name="state" widget="badge" readonly="1"/>
                     </div>
                     <group>
@@ -148,6 +153,11 @@
                                     <field name="listed_area_sqft"/>
                                 </group>
                             </group>
+                            <button name="%(action_opportunity_unit_generate)d" type="action"
+                                    string="Fill Unit List From Counts" class="btn-secondary mb-2"
+                                    context="{'default_opportunity_id': id}"
+                                    help="Enter how many studios, one-bedrooms, shops and so on, and the rows are written for you."
+                                    invisible="not id or state in ('handover','handed_over','declined','withdrawn')"/>
                             <!-- The list becomes the building's units at
                                  conversion and is closed from then on. -->
                             <field name="unit_line_ids" readonly="state in ('handover','handed_over','declined','withdrawn')">
@@ -195,6 +205,11 @@
                             <!-- BR-122. The half of the cost base break-even used to
                                  ignore. Finance fills this in at the costing stage;
                                  the figures above move as it does. -->
+                            <button name="%(action_opportunity_costing_upload)d" type="action"
+                                    string="Costing Workbook (Excel)" class="btn-secondary mb-2 me-2" icon="fa-file-excel-o"
+                                    context="{'default_opportunity_id': id}"
+                                    help="Download the costing as an Excel workbook, fill it in, and upload it back."
+                                    invisible="not id or state not in ('sourced','inspection','details','with_finance','costed')"/>
                             <button name="action_list_every_cost_line" type="object"
                                     string="List Every Cost Line" class="btn-secondary mb-2"
                                     help="Adds each cost line the client's documents name, at zero, so none is forgotten. Lines already entered are kept."

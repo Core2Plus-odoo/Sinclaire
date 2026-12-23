@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_opportunity_unit_generate_form" model="ir.ui.view">
+        <field name="name">c2p.opportunity.unit.generate.form</field>
+        <field name="model">c2p.opportunity.unit.generate</field>
+        <field name="arch" type="xml">
+            <form string="Fill Unit List From Counts">
+                <field name="opportunity_id" invisible="1"/>
+                <group>
+                    <group string="Apartments">
+                        <field name="stated_apartments"/>
+                        <field name="listed_apartments"/>
+                        <field name="adding_residential"/>
+                    </group>
+                    <group string="Shops and offices">
+                        <field name="stated_shops"/>
+                        <field name="listed_shops"/>
+                        <field name="adding_commercial"/>
+                    </group>
+                </group>
+                <p class="text-muted">
+                    Enter how many of each type and the size of one. A type left at zero adds nothing.
+                    Leave the numbering empty to carry on from the units already listed, or give a
+                    prefix and first number per line (for example F- and 101). Every row can be
+                    changed in the list afterwards.
+                </p>
+                <field name="line_ids">
+                    <list editable="bottom">
+                        <field name="unit_type"/>
+                        <field name="quantity" sum="Total"/>
+                        <field name="area_sqft"/>
+                        <field name="floor" optional="show"/>
+                        <field name="kitchen" optional="show"/>
+                        <field name="bathrooms" optional="show"/>
+                        <field name="balconies" optional="show"/>
+                        <field name="prefix" optional="show"/>
+                        <field name="first_number" optional="show"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_generate" type="object" string="Add To Unit List" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_opportunity_unit_generate" model="ir.actions.act_window">
+        <field name="name">Fill Unit List From Counts</field>
+        <field name="res_model">c2p.opportunity.unit.generate</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

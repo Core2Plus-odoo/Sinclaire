@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_opportunity_costing_upload_form" model="ir.ui.view">
+        <field name="name">c2p.opportunity.costing.upload.form</field>
+        <field name="model">c2p.opportunity.costing.upload</field>
+        <field name="arch" type="xml">
+            <form string="Costing Workbook">
+                <field name="opportunity_id" invisible="1"/>
+                <field name="template_name" invisible="1"/>
+                <field name="upload_name" invisible="1"/>
+                <group string="1. Download">
+                    <p class="text-muted" colspan="2">
+                        An Excel workbook with three sheets - Terms, Expenses and Units - holding
+                        what this record has now. Fill it in or correct it in Excel.
+                    </p>
+                    <button name="action_download_template" type="object" string="Download Workbook"
+                            class="btn-secondary" icon="fa-download" colspan="2"/>
+                </group>
+                <group string="2. Upload">
+                    <p class="text-muted" colspan="2">
+                        Units are matched by unit number: a number already on the list is updated,
+                        a new one is added, and none is removed. A cost line or a term left empty in
+                        the workbook is left as it is here. If anything in the file is wrong, nothing
+                        is uploaded and every problem is listed with its sheet and row.
+                    </p>
+                    <field name="upload_file" filename="upload_name"/>
+                </group>
+                <footer>
+                    <button name="action_upload" type="object" string="Upload" class="btn-primary"
+                            invisible="not upload_file"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_opportunity_costing_upload" model="ir.actions.act_window">
+        <field name="name">Costing Workbook</field>
+        <field name="res_model">c2p.opportunity.costing.upload</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>
