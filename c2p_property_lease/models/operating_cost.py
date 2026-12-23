@@ -127,6 +127,59 @@ DEFAULT_TARGET_MARGIN_PCT = 20.0
 # actual year.
 DAYS_PER_YEAR = 365.0
 
+# The term the conversion to a head lease has always assumed. It is now also
+# the default of the costing's "contract years", so the two cannot differ:
+# one constant, read in both places.
+DEFAULT_CONTRACT_YEARS = 3.0
+
+SQM_PER_SQFT = 0.092903
+
+
+def costing_term_months(contract_years, grace_months):
+    """The term the workbook spreads a building's cost over.
+
+    Contract years **plus** the rent-free months: a three-year lease with
+    three months free is costed over 39 months, of which 36 are paid for. The
+    workbook's sheets say so in their headings ("RENT AS PER SQF - 3.3 YEARS").
+    """
+    return (contract_years or 0.0) * 12.0 + (grace_months or 0.0)
+
+
+def cost_for_term(
+    annual_rent,
+    contract_years,
+    annual_expenses,
+    grace_months=0.0,
+    expense_months=0.0,
+    rent_for_term=0.0,
+    expense_adjustment=0.0,
+):
+    """What the building costs over the whole term: the top of every costing sheet.
+
+    ``TOTAL RENT`` is the annual rent times the contract years - the rent-free
+    months cost nothing, which is the point of them. ``EXPENSES`` run for the
+    whole term including those months, because the watchman is paid whether or
+    not the landlord is.
+
+    Three figures on the sheets do not follow from the others, and each is an
+    argument here and not a rule, because the client has not said which is the
+    rule (see OD-29):
+
+    - ``expense_months``: one sheet spreads the rent over 39 months and the
+      expenses over 40;
+    - ``rent_for_term``: a negotiated total typed over the calculated one;
+    - ``expense_adjustment``: an amount added to, or taken off, the expenses.
+    """
+    months = costing_term_months(contract_years, grace_months)
+    rent = rent_for_term or (annual_rent or 0.0) * (contract_years or 0.0)
+    expenses = (annual_expenses or 0.0) * (expense_months or months) / 12.0 + (expense_adjustment or 0.0)
+    return rent + expenses
+
+
+def annualised(term_amount, term_months):
+    """A term figure per year: divided by the term in years, grace included."""
+    return term_amount / term_months * 12.0 if term_months else 0.0
+
 
 def breakeven_occupancy(total_annual_cost, potential_annual_rent):
     """Share of a fully-let building's rent needed to cover what it costs.

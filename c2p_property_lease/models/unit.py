@@ -69,6 +69,13 @@ UNIT_TYPES = [
 # each of them; a test asserts it names only real unit types.
 COMMERCIAL_UNIT_TYPES = ("shop", "office")
 
+# The two words Business Development's unit sheet uses. Defined here because
+# the acquisition's unit list imports it: a row there becomes a unit here.
+KITCHEN_TYPES = [
+    ("closed", "Closed"),
+    ("open", "Open"),
+]
+
 # BR-018: a unit is released for letting only once the data a lease depends on
 # is actually present. Each entry is (field, label, test). The test is given a
 # unit and answers "is this satisfied?" - so a rule that is not met names
@@ -154,6 +161,11 @@ class C2pUnit(models.Model):
     tenant_id = fields.Many2one(related="current_lease_id.tenant_id", string="Tenant", store=True)
     lease_end = fields.Date(related="current_lease_id.date_end", string="Lease Ends", store=True)
     dewa_no = fields.Char(string="DEWA Premise No.")
+    # NS-010. On Business Development's unit sheet from the first costing, and
+    # until now dropped when the sheet became units.
+    kitchen = fields.Selection(KITCHEN_TYPES)
+    bathrooms = fields.Integer()
+    balconies = fields.Integer()
     release_blockers = fields.Char(
         compute="_compute_release_blockers",
         string="Missing Before Release",

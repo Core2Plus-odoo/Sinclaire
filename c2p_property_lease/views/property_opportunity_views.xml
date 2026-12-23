@@ -157,7 +157,14 @@
                                     <field name="unit_type"/>
                                     <field name="floor"/>
                                     <field name="area_sqft" sum="Total"/>
-                                    <field name="note"/>
+                                    <field name="area_sqm" optional="show"/>
+                                    <field name="kitchen" optional="show"/>
+                                    <field name="bathrooms" optional="show"/>
+                                    <field name="balconies" optional="show"/>
+                                    <field name="dewa_no" optional="show"/>
+                                    <field name="market_rent" optional="show"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="note" optional="hide"/>
                                 </list>
                             </field>
                         </page>
@@ -203,6 +210,75 @@
                                     </list>
                                 </field>
                             </group>
+                            <!-- NS-010. The client's costing sheet: the term at the
+                                 top, a row per unit, the building result at the foot. -->
+                            <separator string="Unit costing"/>
+                            <group>
+                                <group string="The term">
+                                    <field name="contract_years" readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
+                                    <field name="grace_months" readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
+                                    <field name="costing_term_months"/>
+                                    <field name="expense_months" readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
+                                    <field name="term_rent_override" readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
+                                    <field name="term_expense_adjustment" readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
+                                </group>
+                                <group string="Cost of the term">
+                                    <field name="term_total_cost"/>
+                                    <field name="listed_area_sqft" string="Total Area (sq ft)"/>
+                                    <field name="cost_per_sqft"/>
+                                    <field name="annual_total_cost" string="Cost Per Year"/>
+                                    <field name="vacant_discount_pct" readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
+                                    <field name="fixed_rent_reduction" readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
+                                </group>
+                            </group>
+                            <field name="unit_line_ids" readonly="state in ('handover','handed_over','declined','withdrawn')">
+                                <list editable="bottom" create="0" delete="0"
+                                      decoration-danger="unit_id and actual_state in ('available','marketed','vacant')">
+                                    <field name="name" readonly="1"/>
+                                    <field name="unit_type" readonly="1"/>
+                                    <field name="area_sqft" readonly="1" sum="Total"/>
+                                    <field name="typed_annual_cost" optional="show"/>
+                                    <field name="cost_for_term" optional="hide" sum="Total"/>
+                                    <field name="annual_cost" sum="Total"/>
+                                    <field name="monthly_cost" sum="Total"/>
+                                    <field name="asking_rent_monthly"/>
+                                    <field name="asking_rent_annual" optional="show" sum="Total"/>
+                                    <field name="market_rent"/>
+                                    <field name="budget_rent" sum="Total"/>
+                                    <field name="budget_margin" sum="Total"/>
+                                    <field name="rent_option_b" optional="hide"/>
+                                    <field name="rent_option_c" optional="hide"/>
+                                    <field name="rent_less_vacant_discount" optional="hide"/>
+                                    <field name="rent_less_fixed" optional="hide"/>
+                                    <field name="unit_id" column_invisible="1"/>
+                                    <field name="actual_state" optional="show" column_invisible="not parent.building_id"/>
+                                    <field name="actual_rent" sum="Total" column_invisible="not parent.building_id"/>
+                                    <field name="rent_variance" sum="Total" column_invisible="not parent.building_id"/>
+                                    <field name="actual_margin" optional="hide" sum="Total" column_invisible="not parent.building_id"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                            <group>
+                                <group string="Building result, budgeted">
+                                    <field name="budget_income"/>
+                                    <field name="annual_total_cost" string="Cost Per Year"/>
+                                    <field name="budget_profit"/>
+                                    <field name="budget_profit_pct" widget="float" digits="[6,1]"/>
+                                    <field name="budget_breakeven_pct" widget="float" digits="[6,1]"/>
+                                    <field name="avg_rent_per_apartment"/>
+                                    <field name="avg_cost_per_unit"/>
+                                    <field name="unallocated_cost" invisible="not unallocated_cost"
+                                           decoration-warning="unallocated_cost"/>
+                                </group>
+                                <group string="Budget against actual" invisible="not building_id">
+                                    <field name="actual_income"/>
+                                    <field name="income_variance"/>
+                                    <field name="actual_profit"/>
+                                    <field name="units_not_let"/>
+                                </group>
+                            </group>
+                            <button name="action_print_costing_summary" type="object"
+                                    string="Print Costing Summary" class="btn-secondary mb-2" icon="fa-print"/>
                             <group string="Finance's recommendation">
                                 <field name="cost_note" nolabel="1"
                                        placeholder="What the figure assumes, and what it depends on."/>

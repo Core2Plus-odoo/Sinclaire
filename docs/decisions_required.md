@@ -695,6 +695,32 @@ heading for the security cheque row beneath it.
 
 ---
 
+### OD-29. Four things the costing sheets do differently from each other — Open
+
+The unit costing (NS-010) follows the workbook's method. On four points the
+sheets do not agree among themselves, so each is an input on the record and
+none is a rule:
+
+1. **The margin.** Asking rent is cost plus 20% on some sheets and plus 10% on
+   others. Built: the record's target margin, default 20, editable.
+2. **Months of expenses.** One sheet spreads the rent over the term and the
+   expenses over one month more. Built: "Months Of Expenses", empty meaning
+   the whole term.
+3. **Shops and typed costs.** Some sheets cost shops, or whole unit types, at
+   typed figures and not by area; on one, the typed costs add up to less than
+   the building's. Built: a typed annual cost per unit, and the difference
+   shown as "Cost Not Carried By Any Unit" rather than left invisible.
+4. **The sourcing commission.** It is on the expenses sheet and so is
+   multiplied by the term like a yearly expense, though it is paid once.
+   Built: a cost line like the others, which reproduces the sheet.
+
+Owed by the client: when the margin is 20% and when 10%; whether the extra
+month of expenses is intended; whether shops are always costed at a flat
+figure and what that figure is based on; and whether the commission is a
+yearly or a one-off cost.
+
+---
+
 ---
 
 ## Commercial columns are not a developer's to fill

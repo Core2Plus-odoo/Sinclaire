@@ -144,6 +144,15 @@ two stop an install. The last three stop nothing, which is why they are here.
   is unchanged. One test caught this, and only because it happened to run as
   an agent: the suite runs as the superuser, who sees everything.
 - **`ir.attachment` refuses `datas` together with `mimetype`.** Pass `raw`.
+- **`ir.actions.report` has no `report_file`.** Setting it raises
+  `Invalid field 'report_file'` while the data loads and fails the install,
+  as `groups_id` on a view does.
+- **`t-esc` renders nothing.** The first printed report here had two blank
+  cells where percentages belonged; the only trace is a warning in the log,
+  "Unknown directives or unused attributes: {'t-esc'}". Use
+  `t-out`, and make the report's test assert a *value* that only an
+  expression could have produced - asserting the headings passes on a page
+  with every figure missing.
 
 `tools/validate_manifests.py` refuses the first three by name.
 

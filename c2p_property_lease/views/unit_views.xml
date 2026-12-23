@@ -83,6 +83,9 @@
                             <field name="unit_type"/>
                             <field name="floor"/>
                             <field name="area_sqft"/>
+                            <field name="kitchen"/>
+                            <field name="bathrooms"/>
+                            <field name="balconies"/>
                             <field name="dewa_no"/>
                         </group>
                         <group>
