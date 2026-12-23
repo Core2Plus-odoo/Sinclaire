@@ -13,6 +13,7 @@ from . import lease_cheque_exception
 from . import lease_moveout
 from . import operating_cost
 from . import property_opportunity
+from . import res_company
 from . import sample_portfolio
 from . import tenancy_event
 from . import unit
