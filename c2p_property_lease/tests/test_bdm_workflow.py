@@ -54,8 +54,10 @@ WORKFLOW_AS_DRAWN = [
 ]
 
 
-@tagged("post_install", "-at_install")
-class TestBdmWorkflow(TransactionCase):
+class BdmWorkflowCase(TransactionCase):
+    """The four people and the walk through the stages, with no tests of its
+    own - so another file can use them without running this one's tests twice."""
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -123,7 +125,9 @@ class TestBdmWorkflow(TransactionCase):
         return opp
 
     def _in_handover(self, **kw):
-        opp = self._with_management(**kw)
+        return self._carry_to_handover(self._with_management(**kw))
+
+    def _carry_to_handover(self, opp):
         opp.with_user(self.ceo).action_approve()
         opp.action_record_offer_sent()
         opp.action_record_acceptance()
@@ -138,6 +142,9 @@ class TestBdmWorkflow(TransactionCase):
         opp.with_user(self.ceo).action_convert()
         return opp
 
+
+@tagged("post_install", "-at_install")
+class TestBdmWorkflow(BdmWorkflowCase):
     # ------------------------------------------------------------ the table
     def test_the_stages_are_the_workflows_boxes_in_its_order(self):
         labels = [label for key, label in OPPORTUNITY_STAGES if key != "closed"]

@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-010. "Submit cost analysis and recommended pricing" is a box on the
+         client's flow chart, and what Senior Management reviews at the next
+         one. One printed page set: terms, cost base, the sheet row by row,
+         the building result, and Finance's recommendation. Every figure is
+         read from the record; nothing is calculated in the template. -->
+    <record id="action_report_costing_summary" model="ir.actions.report">
+        <field name="name">Costing Summary for Management</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_costing_summary</field>
+        <field name="print_report_name">'Costing Summary - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_property_opportunity"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_costing_summary">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Costing Summary for Management</h2>
+                        <h4><span t-field="o.name"/></h4>
+                        <table class="table table-sm o_main_table" name="terms">
+                            <tbody>
+                                <tr>
+                                    <td><strong>Owner</strong></td><td><span t-field="o.landlord_id"/></td>
+                                    <td><strong>Plot No.</strong></td><td><span t-field="o.plot_no"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Area / Location</strong></td><td><span t-field="o.location"/></td>
+                                    <td><strong>Units Listed</strong></td>
+                                    <td>Apartments: <span t-field="o.listed_apartment_count"/> · Shops: <span t-field="o.listed_shop_count"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Building Lease Cost (per year)</strong></td><td><span t-field="o.proposed_annual_cost"/></td>
+                                    <td><strong>Contract Years</strong></td><td><span t-field="o.contract_years"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Rent-Free Months</strong></td><td><span t-field="o.grace_months"/></td>
+                                    <td><strong>Security Cheque (returnable)</strong></td><td><span t-field="o.landlord_deposit_amount"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h5>What it costs to run, per year</h5>
+                        <table class="table table-sm o_main_table" name="cost_lines">
+                            <thead><tr><th>Cost</th><th>Note</th><th class="text-end">Per Year</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="o.operating_cost_ids.filtered('annual_amount')" t-as="line">
+                                    <td><span t-field="line.category"/></td>
+                                    <td><span t-field="line.note"/></td>
+                                    <td class="text-end"><span t-field="line.annual_amount"/></td>
+                                </tr>
+                                <tr>
+                                    <td colspan="2"><strong>Operating expenses</strong></td>
+                                    <td class="text-end"><strong><span t-field="o.annual_operating_cost"/></strong></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h5>Cost of the term</h5>
+                        <table class="table table-sm o_main_table" name="term">
+                            <tbody>
+                                <tr><td>Term costed over (months, rent-free included)</td><td class="text-end"><span t-field="o.costing_term_months"/></td></tr>
+                                <tr><td>Total cost for the term</td><td class="text-end"><span t-field="o.term_total_cost"/></td></tr>
+                                <tr><td>Total area (sq ft)</td><td class="text-end"><span t-field="o.listed_area_sqft"/></td></tr>
+                                <tr><td>Cost per sq ft for the term</td><td class="text-end"><span t-field="o.cost_per_sqft"/></td></tr>
+                                <tr><td><strong>Cost per year</strong></td><td class="text-end"><strong><span t-field="o.annual_total_cost"/></strong></td></tr>
+                            </tbody>
+                        </table>
+
+                        <h5>Unit by unit</h5>
+                        <table class="table table-sm o_main_table" name="units">
+                            <thead>
+                                <tr>
+                                    <th>Unit</th><th>Type</th><th class="text-end">Sq Ft</th>
+                                    <th class="text-end">Annual Cost</th><th class="text-end">Monthly Cost</th>
+                                    <th class="text-end">Asking Rent / Month</th><th class="text-end">Budgeted Rent / Year</th>
+                                    <th class="text-end">Margin</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="o.unit_line_ids" t-as="unit">
+                                    <td><span t-field="unit.name"/></td>
+                                    <td><span t-field="unit.unit_type"/></td>
+                                    <td class="text-end"><span t-field="unit.area_sqft"/></td>
+                                    <td class="text-end"><span t-field="unit.annual_cost"/></td>
+                                    <td class="text-end"><span t-field="unit.monthly_cost"/></td>
+                                    <td class="text-end"><span t-field="unit.asking_rent_monthly"/></td>
+                                    <td class="text-end"><span t-field="unit.budget_rent"/></td>
+                                    <td class="text-end"><span t-field="unit.budget_margin"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h5>Building result</h5>
+                        <table class="table table-sm o_main_table" name="result">
+                            <tbody>
+                                <tr><td>Budgeted income per year</td><td class="text-end"><span t-field="o.budget_income"/></td></tr>
+                                <tr><td>Cost per year</td><td class="text-end"><span t-field="o.annual_total_cost"/></td></tr>
+                                <tr><td><strong>Budgeted profit</strong></td><td class="text-end"><strong><span t-field="o.budget_profit"/></strong></td></tr>
+                                <tr><td>Profit as a share of income (%)</td><td class="text-end"><span t-out="'%.1f' % o.budget_profit_pct"/></td></tr>
+                                <tr><td>Break-even occupancy (%)</td><td class="text-end"><span t-out="'%.1f' % o.budget_breakeven_pct"/></td></tr>
+                                <tr><td>Average rent per apartment</td><td class="text-end"><span t-field="o.avg_rent_per_apartment"/></td></tr>
+                                <tr><td>Average cost per unit</td><td class="text-end"><span t-field="o.avg_cost_per_unit"/></td></tr>
+                                <tr t-if="o.unallocated_cost"><td>Cost not carried by any unit</td><td class="text-end"><span t-field="o.unallocated_cost"/></td></tr>
+                                <tr><td>Expected rental income (Business Development's estimate)</td><td class="text-end"><span t-field="o.indicative_annual_rent"/></td></tr>
+                            </tbody>
+                        </table>
+
+                        <h5>Finance's recommendation</h5>
+                        <p><span t-field="o.cost_note"/></p>
+                        <table class="table table-sm" name="signatures" style="margin-top: 40px;">
+                            <tbody>
+                                <tr>
+                                    <td>Prepared by (Finance): <span t-field="o.costed_by_id"/></td>
+                                    <td>Reviewed by (Senior Management): <span t-field="o.approver_user_id"/></td>
+                                </tr>
+                                <tr><td style="height: 50px;">Signature and date</td><td>Signature and date</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

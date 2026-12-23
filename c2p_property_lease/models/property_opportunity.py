@@ -50,8 +50,12 @@ from odoo.exceptions import ValidationError
 
 from .document_requirement import COLLECTED
 from .document_requirement import SATISFIED
+from .operating_cost import DEFAULT_CONTRACT_YEARS
 from .operating_cost import DEFAULT_LANDLORD_DEPOSIT_PCT
+from .operating_cost import annualised
 from .operating_cost import breakeven_occupancy
+from .operating_cost import cost_for_term
+from .operating_cost import costing_term_months
 from .operating_cost import suggested_annual_rent
 
 # The BDM workflow's boxes, in its order and its words. "Not Proceeding" is
@@ -299,6 +303,70 @@ class C2pPropertyOpportunity(models.Model):
         for rec in self:
             rec.landlord_deposit_amount = rec.proposed_annual_cost * (rec.landlord_deposit_pct or 0.0) / 100.0
 
+    # ------------------------------------------------ The workbook's terms
+    # NS-010. "Details from Atif" at the head of the costing workbook: rent a
+    # year, contract years, months of grace. With the defaults - three years,
+    # no grace, nothing typed over - the costing below comes to exactly what
+    # it came to before these fields existed: landlord rent plus running
+    # costs, per year. They change the answer only when somebody fills them in.
+    contract_years = fields.Float(
+        default=DEFAULT_CONTRACT_YEARS,
+        required=True,
+        tracking=True,
+        help="Years the landlord is paid for. The rent-free months are added to this, not taken out of it.",
+    )
+    grace_months = fields.Float(
+        string="Rent-Free Months",
+        tracking=True,
+        help="Months at the landlord's cost. The building's cost is spread over the contract years plus these.",
+    )
+    expense_months = fields.Float(
+        string="Months Of Expenses",
+        help="Leave empty to run the expenses for the whole term. One of the client's sheets "
+        "counts a month more than the term; this is where that goes.",
+    )
+    term_rent_override = fields.Monetary(
+        string="Rent For The Term (negotiated)",
+        help="A total agreed with the owner that is not simply the annual rent times the years. "
+        "Empty uses the calculation.",
+    )
+    term_expense_adjustment = fields.Monetary(
+        string="Adjustment To Term Expenses",
+        help="Added to the expenses for the term. Negative to take something off.",
+    )
+    vacant_discount_pct = fields.Float(
+        string="Discount For Vacant Units %",
+        help="Shown beside each unit's rent as a second price. It changes no total.",
+    )
+    fixed_rent_reduction = fields.Monetary(
+        string="Fixed Reduction Per Unit",
+        help="Shown beside each unit's rent as a third price. It changes no total.",
+    )
+    costing_term_months = fields.Float(compute="_compute_breakeven", store=True, string="Costing Term (months)")
+    term_total_cost = fields.Monetary(
+        compute="_compute_breakeven",
+        store=True,
+        string="Total Cost For The Term",
+        help="Rent for the term plus expenses for the term.",
+    )
+    cost_per_sqft = fields.Float(
+        compute="_compute_breakeven",
+        store=True,
+        digits=(16, 4),
+        string="Cost Per Sq Ft (term)",
+        help="Total cost for the term over the listed area. Each unit's cost is its area times this.",
+    )
+
+    @api.constrains("contract_years", "grace_months", "expense_months", "vacant_discount_pct")
+    def _check_the_terms_make_a_term(self):
+        for rec in self:
+            if rec.contract_years <= 0:
+                raise ValidationError(self.env._("The contract must run for some time: enter the contract years."))
+            if rec.grace_months < 0 or rec.expense_months < 0:
+                raise ValidationError(self.env._("Months cannot be negative."))
+            if not 0 <= rec.vacant_discount_pct < 100:
+                raise ValidationError(self.env._("A discount is between 0 and 100 per cent."))
+
     # The underwriting question, answered before the money is committed rather
     # than after. Same arithmetic the head lease uses, so a deal that looks
     # thin here looks thin there too.
@@ -336,6 +404,12 @@ class C2pPropertyOpportunity(models.Model):
         "proposed_annual_cost",
         "annual_operating_cost",
         "target_margin_pct",
+        "contract_years",
+        "grace_months",
+        "expense_months",
+        "term_rent_override",
+        "term_expense_adjustment",
+        "listed_area_sqft",
     )
     def _compute_breakeven(self):
         """BR-122, corrected.
@@ -348,12 +422,93 @@ class C2pPropertyOpportunity(models.Model):
         """
         for rec in self:
             rent = rec.indicative_annual_rent or 0.0
-            total = (rec.proposed_annual_cost or 0.0) + (rec.annual_operating_cost or 0.0)
+            # NS-010. One figure, not two: the annual cost on this screen and
+            # the annual cost the unit costing divides among the units are the
+            # same number, so a second "costing" cannot disagree with the
+            # first - which is what the two tabs on the trial did.
+            months = costing_term_months(rec.contract_years, rec.grace_months)
+            term_cost = cost_for_term(
+                rec.proposed_annual_cost,
+                rec.contract_years,
+                rec.annual_operating_cost,
+                grace_months=rec.grace_months,
+                expense_months=rec.expense_months,
+                rent_for_term=rec.term_rent_override,
+                expense_adjustment=rec.term_expense_adjustment,
+            )
+            total = annualised(term_cost, months)
+            rec.costing_term_months = months
+            rec.term_total_cost = term_cost
+            rec.cost_per_sqft = term_cost / rec.listed_area_sqft if rec.listed_area_sqft else 0.0
             rec.annual_total_cost = total
             rec.breakeven_occupancy = breakeven_occupancy(total, rent)
             rec.indicative_margin = rent - total
             rec.indicative_margin_pct = (rent - total) / rent * 100.0 if rent else 0.0
             rec.suggested_annual_rent = suggested_annual_rent(total, rec.target_margin_pct)
+
+    # ------------------------------------- The building result (NS-010)
+    # The block at the foot of the workbook's costing sheets. Not stored: it
+    # is a sum over the rows above it and is read on one screen and one print.
+    budget_income = fields.Monetary(
+        compute="_compute_building_result",
+        string="Budgeted Income",
+        help="The units' budgeted rents added up. Beside Expected Rental Income, which is Business "
+        "Development's estimate made before the units were costed.",
+    )
+    budget_profit = fields.Monetary(compute="_compute_building_result", string="Budgeted Profit")
+    budget_profit_pct = fields.Float(compute="_compute_building_result", string="Budgeted Profit %")
+    budget_breakeven_pct = fields.Float(compute="_compute_building_result", string="Break-Even On Budget %")
+    unit_cost_total = fields.Monetary(compute="_compute_building_result", string="Cost Carried By The Units")
+    unallocated_cost = fields.Monetary(
+        compute="_compute_building_result",
+        string="Cost Not Carried By Any Unit",
+        help="The building's annual cost less what the units carry. Not zero when units are costed at "
+        "typed figures, or when a unit has no area: the workbook has both, and there the difference "
+        "is simply not shown.",
+    )
+    avg_rent_per_apartment = fields.Monetary(compute="_compute_building_result", string="Average Rent Per Apartment")
+    avg_cost_per_unit = fields.Monetary(compute="_compute_building_result", string="Average Cost Per Unit")
+    actual_income = fields.Monetary(
+        compute="_compute_building_result", compute_sudo=True, string="Actual Income (let units)"
+    )
+    actual_profit = fields.Monetary(compute="_compute_building_result", compute_sudo=True, string="Actual Profit")
+    income_variance = fields.Monetary(
+        compute="_compute_building_result", compute_sudo=True, string="Actual Less Budgeted Income"
+    )
+    units_not_let = fields.Integer(compute="_compute_building_result", compute_sudo=True, string="Units Not Yet Let")
+
+    @api.depends(
+        "annual_total_cost",
+        "unit_line_ids.budget_rent",
+        "unit_line_ids.annual_cost",
+        "unit_line_ids.is_commercial",
+        "unit_line_ids.actual_rent",
+    )
+    def _compute_building_result(self):
+        for rec in self:
+            lines = rec.unit_line_ids
+            income = sum(lines.mapped("budget_rent"))
+            carried = sum(lines.mapped("annual_cost"))
+            homes = lines.filtered(lambda line: not line.is_commercial)
+            actual = sum(lines.mapped("actual_rent"))
+            rec.budget_income = income
+            rec.budget_profit = income - rec.annual_total_cost
+            rec.budget_profit_pct = (income - rec.annual_total_cost) / income * 100.0 if income else 0.0
+            rec.budget_breakeven_pct = breakeven_occupancy(rec.annual_total_cost, income)
+            rec.unit_cost_total = carried
+            gap = rec.annual_total_cost - carried if lines else 0.0
+            # Each unit's share is rounded to the fil, so seven of them can
+            # miss the total by one or two. That is not a cost nobody carries.
+            rec.unallocated_cost = 0.0 if abs(gap) < 0.01 * max(len(lines), 1) else gap
+            rec.avg_rent_per_apartment = sum(homes.mapped("budget_rent")) / len(homes) if homes else 0.0
+            rec.avg_cost_per_unit = rec.annual_total_cost / len(lines) if lines else 0.0
+            rec.actual_income = actual
+            rec.actual_profit = actual - rec.annual_total_cost if rec.building_id else 0.0
+            rec.income_variance = actual - income if rec.building_id else 0.0
+            rec.units_not_let = len(lines.filtered(lambda line: line.unit_id and not line.actual_rent))
+
+    def action_print_costing_summary(self):
+        return self.env.ref("c2p_property_lease.action_report_costing_summary").report_action(self)
 
     # ---------------------------------------------------------- Management
     approver_user_id = fields.Many2one("res.users", string="Approver", tracking=True)
@@ -919,24 +1074,19 @@ class C2pPropertyOpportunity(models.Model):
             # until now only the first half happened. The list was reconciled
             # with the stated counts before Finance costed it, so what is
             # created here is what was costed and approved.
-            self.env["c2p.unit"].create(
-                [
-                    {
-                        "building_id": building.id,
-                        "name": line.name,
-                        "unit_type": line.unit_type,
-                        "floor": line.floor,
-                        "area_sqft": line.area_sqft,
-                    }
-                    for line in rec.unit_line_ids
-                ]
-            )
+            # NS-010: with everything the list knows about them, and at the
+            # rent the costing arrived at - "enter property details, unit
+            # information and approved rental prices" is the next box on the
+            # flow chart, and it was being done by hand from the same sheet.
+            for line in rec.unit_line_ids:
+                line.unit_id = self.env["c2p.unit"].create(line._unit_values(building))
             head_lease = self.env["c2p.head.lease"].create(
                 {
                     "building_id": building.id,
                     "landlord_id": rec.landlord_id.id,
                     "date_start": fields.Date.context_today(rec),
-                    "date_end": fields.Date.add(fields.Date.context_today(rec), years=3),
+                    "date_end": fields.Date.add(fields.Date.context_today(rec), months=round(rec.costing_term_months)),
+                    "grace_months": rec.grace_months,
                     "annual_amount": rec.proposed_annual_cost,
                     "security_deposit": rec.landlord_deposit_amount,
                     "company_id": rec.company_id.id,

@@ -20,7 +20,10 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from .operating_cost import SQM_PER_SQFT
 from .unit import COMMERCIAL_UNIT_TYPES
+from .unit import EARNING_STATES
+from .unit import KITCHEN_TYPES
 from .unit import UNIT_TYPES
 
 SNAG_STATES = [
@@ -54,6 +57,142 @@ class C2pPropertyOpportunityUnit(models.Model):
     def _compute_is_commercial(self):
         for rec in self:
             rec.is_commercial = rec.unit_type in COMMERCIAL_UNIT_TYPES
+
+    # ------------------------------------------------------------ NS-010
+    # The rest of what the client's two unit sheets carry. "Details from
+    # Atif" in the costing workbook has kitchen, bath, balcony and rent; the
+    # Unit Details template has the size in both units and the DEWA premise
+    # number. All of it used to be typed a second time on the unit.
+    currency_id = fields.Many2one(related="opportunity_id.currency_id")
+    area_sqm = fields.Float(compute="_compute_area_sqm", string="Area (sq m)", digits=(16, 2))
+    kitchen = fields.Selection(KITCHEN_TYPES)
+    bathrooms = fields.Integer()
+    balconies = fields.Integer()
+    dewa_no = fields.Char(string="DEWA Premise No.")
+
+    @api.depends("area_sqft")
+    def _compute_area_sqm(self):
+        for rec in self:
+            rec.area_sqm = rec.area_sqft * SQM_PER_SQFT
+
+    # The costing sheet, one row per unit. Computed and not stored: every
+    # figure follows from the record above it and from two typed cells, and a
+    # stored copy would be a second sheet to keep in step with the first.
+    typed_annual_cost = fields.Monetary(
+        string="Annual Cost (typed)",
+        help="Type a figure to cost this unit at it instead of by area - the workbook does this for shops "
+        "and on some sheets for whole unit types. Empty costs the unit by its area.",
+    )
+    market_rent = fields.Monetary(
+        string="Market Rent (annual)",
+        help="What the unit is expected to fetch. Empty budgets the unit at its cost plus the target margin.",
+    )
+    rent_option_b = fields.Monetary(string="Proposed Rent B")
+    rent_option_c = fields.Monetary(string="Proposed Rent C")
+    cost_for_term = fields.Monetary(compute="_compute_costing", string="Cost For The Term")
+    annual_cost = fields.Monetary(compute="_compute_costing")
+    monthly_cost = fields.Monetary(compute="_compute_costing")
+    asking_rent_annual = fields.Monetary(
+        compute="_compute_costing", string="Asking Rent (annual)", help="Annual cost plus the target margin."
+    )
+    asking_rent_monthly = fields.Monetary(compute="_compute_costing", string="Asking Rent (monthly)")
+    budget_rent = fields.Monetary(
+        compute="_compute_costing",
+        string="Budgeted Rent",
+        help="The market rent where one is typed, otherwise the asking rent. What the building result is built on.",
+    )
+    budget_margin = fields.Monetary(compute="_compute_costing", string="Budgeted Margin")
+    rent_less_vacant_discount = fields.Monetary(compute="_compute_costing", string="Rent Less Vacant Discount")
+    rent_less_fixed = fields.Monetary(compute="_compute_costing", string="Rent Less Fixed Amount")
+
+    @api.depends(
+        "area_sqft",
+        "typed_annual_cost",
+        "market_rent",
+        "opportunity_id.term_total_cost",
+        "opportunity_id.listed_area_sqft",
+        "opportunity_id.costing_term_months",
+        "opportunity_id.target_margin_pct",
+        "opportunity_id.vacant_discount_pct",
+        "opportunity_id.fixed_rent_reduction",
+    )
+    def _compute_costing(self):
+        """The workbook's row: area times the rate, over the term, plus a margin.
+
+        ``unit cost for the term = sq ft x cost per sq ft``, then ``annual =
+        term / term in years``, then ``monthly = annual / 12``, then ``asking =
+        cost + margin``. A typed annual cost replaces the first two steps and
+        nothing else.
+        """
+        for rec in self:
+            opp = rec.opportunity_id
+            years = opp.costing_term_months / 12.0
+            if rec.typed_annual_cost:
+                annual = rec.typed_annual_cost
+                term = annual * years
+            else:
+                # From the two totals and not from `cost_per_sqft`, which is
+                # the same quotient rounded to four places for the screen: on
+                # a real building that rounding left the units a few fils
+                # short of the building they add up to.
+                rate = opp.term_total_cost / opp.listed_area_sqft if opp.listed_area_sqft else 0.0
+                term = rec.area_sqft * rate
+                annual = term / years if years else 0.0
+            asking = annual * (1.0 + (opp.target_margin_pct or 0.0) / 100.0)
+            budget = rec.market_rent or asking
+            rec.cost_for_term = term
+            rec.annual_cost = annual
+            rec.monthly_cost = annual / 12.0
+            rec.asking_rent_annual = asking
+            rec.asking_rent_monthly = asking / 12.0
+            rec.budget_rent = budget
+            rec.budget_margin = budget - annual
+            rec.rent_less_vacant_discount = budget * (1.0 - (opp.vacant_discount_pct or 0.0) / 100.0)
+            rec.rent_less_fixed = budget - (opp.fixed_rent_reduction or 0.0)
+
+    # Budget against actual, once the building is let. `unit_id` is written
+    # once, by conversion, and is the only thing that ties a costed row to
+    # the unit it became.
+    unit_id = fields.Many2one("c2p.unit", string="Unit", readonly=True, copy=False, ondelete="set null")
+    actual_state = fields.Selection(related="unit_id.state", string="Unit Status")
+    actual_rent = fields.Monetary(
+        compute="_compute_actual",
+        compute_sudo=True,
+        string="Actual Rent",
+        help="The annual rent of the tenancy the unit is let on now. Nothing while it is empty.",
+    )
+    rent_variance = fields.Monetary(compute="_compute_actual", compute_sudo=True, string="Actual Less Budget")
+    actual_margin = fields.Monetary(compute="_compute_actual", compute_sudo=True, string="Actual Margin")
+
+    @api.depends("unit_id.state", "unit_id.current_lease_id.annual_rent", "budget_rent", "annual_cost")
+    def _compute_actual(self):
+        for rec in self:
+            unit = rec.unit_id
+            earning = bool(unit) and unit.state in EARNING_STATES
+            rec.actual_rent = unit.current_lease_id.annual_rent if earning else 0.0
+            rec.rent_variance = rec.actual_rent - rec.budget_rent if unit else 0.0
+            rec.actual_margin = rec.actual_rent - rec.annual_cost if unit else 0.0
+
+    def _unit_values(self, building):
+        """What this row becomes on the building.
+
+        The budgeted rent goes across as the unit's market rent: it is the
+        price Finance costed and Senior Management approved, and BR-018 will
+        not release a unit that has none.
+        """
+        self.ensure_one()
+        return {
+            "building_id": building.id,
+            "name": self.name,
+            "unit_type": self.unit_type,
+            "floor": self.floor,
+            "area_sqft": self.area_sqft,
+            "kitchen": self.kitchen,
+            "bathrooms": self.bathrooms,
+            "balconies": self.balconies,
+            "dewa_no": self.dewa_no,
+            "market_rent": self.budget_rent,
+        }
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -115,6 +254,21 @@ class C2pPropertyOpportunityUnit(models.Model):
         for rec in self:
             if rec.area_sqft < 0:
                 raise ValidationError(self.env._("A unit's area cannot be negative."))
+
+    @api.constrains("typed_annual_cost", "market_rent", "rent_option_b", "rent_option_c", "bathrooms", "balconies")
+    def _check_figures_are_not_negative(self):
+        """A negative cost would lower the building's cost and read as a saving."""
+        for rec in self:
+            figures = (
+                rec.typed_annual_cost,
+                rec.market_rent,
+                rec.rent_option_b,
+                rec.rent_option_c,
+                rec.bathrooms,
+                rec.balconies,
+            )
+            if any(value < 0 for value in figures):
+                raise ValidationError(self.env._("Unit %s: costs, rents and counts cannot be negative.", rec.name))
 
 
 class C2pHandoverSnag(models.Model):
