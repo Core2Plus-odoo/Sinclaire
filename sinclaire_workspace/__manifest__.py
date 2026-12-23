@@ -19,13 +19,14 @@ property module is the supplier's work under OPL-1; the look and feel is the
 client's under LGPL-3. Keeping them apart means the boundary stays legible
 instead of becoming an argument later.
 """,
-    "version": "20.0.1.7.0",
+    "version": "20.0.1.8.0",
     "category": "Services/Real Estate",
     "author": "C2P Consultants",
     "website": "https://github.com/core2plus-odoo/sinclaire",
     "license": "LGPL-3",
     "depends": ["sinclaire_base", "c2p_property_lease"],
     "data": [
+        "data/menu_data.xml",
         "views/portfolio_views.xml",
         "views/building_360_views.xml",
         "views/collections_views.xml",

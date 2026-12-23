@@ -346,7 +346,7 @@ class TestTheViewsLoad(CollectionsCase):
             {
                 "name": "Leasing Agent",
                 "login": "collections_agent_menu",
-                "group_ids": [(4, self.env.ref("c2p_property_lease.group_property_user").id)],
+                "group_ids": [(4, self.env.ref("c2p_property_lease.group_leasing_agent").id)],
             }
         )
         visible = self.env["ir.ui.menu"].with_user(agent)._visible_menu_ids()

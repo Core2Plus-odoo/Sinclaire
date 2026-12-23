@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <menuitem id="menu_property_root" name="Property"
-              sequence="15" groups="group_property_user"/>
+              sequence="15"
+              groups="group_leasing_agent,group_reservations_officer,group_property_administrator,group_facilities_manager,group_credit_controller,group_finance,group_property_manager"/>
+
+    <!-- An app per role (NS-015). `groups` above only ever adds, so a database
+         that already has the menus keeps the old catch-all group unless it is
+         unlinked by name. -->
+    <record id="menu_property_root" model="ir.ui.menu">
+        <field name="group_ids" eval="[(3, ref('group_property_user'))]"/>
+    </record>
 
     <menuitem id="menu_property_operations" name="Operations" parent="menu_property_root" sequence="10"/>
     <menuitem id="menu_lease" name="Leases" parent="menu_property_operations" action="action_lease" sequence="10"/>
@@ -17,7 +25,12 @@
          same ids - the two menus are moved, not copied. -->
     <menuitem id="menu_acquisition_root" name="Property Acquisition"
               web_icon="c2p_property_lease,static/description/acquisition_icon.png"
-              sequence="14" groups="group_property_user"/>
+              sequence="14"
+              groups="group_brokerage_manager,group_property_administrator,group_facilities_manager,group_finance,group_property_manager"/>
+
+    <record id="menu_acquisition_root" model="ir.ui.menu">
+        <field name="group_ids" eval="[(3, ref('group_property_user'))]"/>
+    </record>
 
     <menuitem id="menu_property_opportunity" name="Pipeline"
               parent="menu_acquisition_root"
