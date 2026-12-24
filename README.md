@@ -13,6 +13,7 @@ Odoo customisations for Sinclaire, maintained by C2P Consultants.
 ├── sinclaire_base/             # Shared security groups and privileges
 ├── c2p_property_lease/         # Buildings, units, head leases, leases, cheques, bank facilities
 ├── c2p_ceo_command_center/     # Portfolio KPI dashboard, built on c2p_property_lease
+├── c2p_property_approvals/     # Bridge to Odoo's Approvals app (Enterprise); CI skips it
 ├── conf/
 │   └── odoo.conf.example       # Copy to odoo.conf (git-ignored) for local runs
 ├── docs/

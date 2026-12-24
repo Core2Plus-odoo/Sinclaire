@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+      The way from an approval request to what it decides. The approver reads
+      the summary on the request itself; this opens the property record for
+      anyone who holds the right to see it. The icon is one of Odoo 20's own
+      names: an `fa-` name is drawn as a placeholder there.
+    -->
+    <record id="approval_request_view_form" model="ir.ui.view">
+        <field name="name">approval.request.form.c2p.property</field>
+        <field name="model">approval.request</field>
+        <field name="inherit_id" ref="approvals.approval_request_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_c2p_open_linked" type="object" class="oe_stat_button" icon="description"
+                        invisible="not c2p_linked_label">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Raised from</span>
+                        <span class="o_stat_value"><field name="c2p_linked_label"/></span>
+                    </div>
+                </button>
+            </xpath>
+        </field>
+    </record>
+</odoo>

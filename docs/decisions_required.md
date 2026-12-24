@@ -313,6 +313,11 @@ decision: it is the half of the control a wrong role mapping would not weaken.
 
 Depends on OD-06, which owes the whole role-to-permission mapping.
 
+NS-025 gave the answer somewhere to live without supplying it. A hold raised
+while approvers are named on the Cheque hold approval type is decided by them,
+in Odoo's Approvals app, and `group_property_manager` holds the gate only for a
+hold raised while nobody is named. Who to name is OD-40.
+
 ### OD-12. Cheque holds: what penalty applies — Open
 
 The client's workflow says a hold is recorded "including applicable penalties,
@@ -897,3 +902,27 @@ delivery.
 **Asked of the client:** whether an enquiry is won at Moved In or at Contract
 Signed. Either way it is a tick on the stage in CRM's configuration and needs
 no development.
+
+### OD-40. Who is named on the three approval types, and how many must approve — Open
+
+NS-025 moved the decision on a cheque exception, a cheque hold and a
+third-party undertaking into Odoo's Approvals app. Each has an approval type
+there, and each type is delivered with nobody named on it. Until somebody is, a
+request is decided as before: on its own record, by a property manager who did
+not raise it.
+
+The BRD answers part of this and not the rest. §5.1 gives a cheque exception to
+the Leasing Manager or the CEO (BR-075). §4.2.3 asks for management approval of
+an undertaking without saying whose (BR-045). The accounts workflow §7.7 does
+not say who grants a hold at all (BR-187, OD-11). None of them says how many
+approvals are needed, or who stands in when the person named is away.
+
+Two things hold whatever the answer. The person who raised a request is left
+off it, and a type that then names too few others leaves that request on the
+old rule rather than sending it to nobody. And an approval type belongs to one
+company, so the second entity (BR-004) is not sent to the first one's approvers
+and needs an answer of its own.
+
+**Asked of the client**, for each of the three types: the people to name, and
+whether one approval is enough. It is set-up in Approvals' own configuration and
+needs no development. Depends on OD-06 for the roles behind the names.

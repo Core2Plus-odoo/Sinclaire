@@ -229,6 +229,34 @@ class TestChequeUndertaking(TransactionCase):
         self.assertEqual(und.state, "approved")
         self.assertEqual(und.approved_by_id, self.other_manager)
 
+    def test_the_context_key_does_not_carry_a_manager_past_their_own_undertaking(self):
+        """Catches a past defect, closed in NS-025. `_check_approver` ran only
+        in Approve and Reject, so the key those actions set was the whole of
+        the control: written with it, `state` moved for anybody holding write
+        access, the person who raised the undertaking included."""
+        und = self._undertaking(self._lease(), user=self.manager)
+        und.action_submit()
+        with self.assertRaises(UserError):
+            und.with_user(self.manager).with_context(c2p_undertaking_state_recorded=True).write({"state": "approved"})
+        self.assertEqual(und.state, "submitted")
+
+    def test_the_context_key_does_not_let_a_user_who_is_not_a_manager_decide(self):
+        """The same defect from the other side: the role, not the requester."""
+        und = self._undertaking(self._lease(), user=self.manager)
+        und.action_submit()
+        with self.assertRaisesRegex(UserError, "Only a property manager"):
+            und.with_user(self.agent).with_context(c2p_undertaking_state_recorded=True).write({"state": "rejected"})
+        self.assertEqual(und.state, "submitted")
+
+    def test_a_decision_records_who_made_it_whatever_the_write_named(self):
+        """With the key, the write could also name a colleague as the decider."""
+        und = self._undertaking(self._lease(), user=self.agent)
+        und.action_submit()
+        und.with_user(self.manager).with_context(c2p_undertaking_state_recorded=True).write(
+            {"state": "rejected", "approved_by_id": self.other_manager.id}
+        )
+        self.assertEqual(und.approved_by_id, self.manager)
+
     def test_approval_refused_without_the_signed_undertaking(self):
         """§4.2.3 wants the signature before acceptance, not afterwards."""
         lease = self._lease()
