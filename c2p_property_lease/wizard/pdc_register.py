@@ -31,6 +31,26 @@ class PdcRegister(models.TransientModel):
     payee_partner_id = fields.Many2one("res.partner", compute="_compute_payee_hint", string="Cheques Payable To")
     payee_is_landlord = fields.Boolean(compute="_compute_payee_hint")
 
+    # Said on the form before anything is typed: opened on a tenancy whose
+    # cheques are in, this window used to offer the whole schedule again, and
+    # on 24 December 2026 a tenancy of four instalments ended up with eight.
+    standing_note = fields.Char(compute="_compute_standing_note")
+
+    @api.depends("lease_id")
+    def _compute_standing_note(self):
+        for rec in self:
+            held = len(rec.lease_id._standing_cheques()) if rec.lease_id else 0
+            rec.standing_note = (
+                rec.env._(
+                    "This tenancy already has %(held)s cheque(s) registered, so only instalments "
+                    "without one are listed below. To replace a cheque, or to add a second one "
+                    "for the same instalment, use the tenancy's cheque list.",
+                    held=held,
+                )
+                if held
+                else False
+            )
+
     @api.depends("lease_id")
     def _compute_payee_hint(self):
         for rec in self:
@@ -54,8 +74,10 @@ class PdcRegister(models.TransientModel):
             base = int("".join(c for c in self.first_cheque_no if c.isdigit()))
         except ValueError:
             base = 0
+        # And only the part of it no cheque stands for yet (BR-113).
+        schedule = self.lease_id._cheques_still_to_write(self.lease_id._cheque_schedule(self.first_maturity))
         lines = []
-        for i, (maturity, amount) in enumerate(self.lease_id._cheque_schedule(self.first_maturity)):
+        for i, (maturity, amount) in enumerate(schedule):
             lines.append(
                 (
                     0,
@@ -74,7 +96,18 @@ class PdcRegister(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         if not self.line_ids:
+            if self.lease_id._standing_cheques():
+                raise UserError(
+                    self.env._(
+                        "Every instalment of %(lease)s already has a cheque, so there is nothing "
+                        "to register. Open the tenancy's cheque list to replace one or to add another.",
+                        lease=self.lease_id.display_name,
+                    )
+                )
             raise UserError(self.env._("Generate the cheque schedule before confirming."))
+        # Checked here and not only when the lines are proposed: they can be
+        # typed, and the cheques on the tenancy can change while this is open.
+        self.lease_id._refuse_second_schedule(self.line_ids.mapped("maturity_date"))
         method_line = self.journal_id.inbound_payment_method_line_ids[:1]
         payments = self.env["account.payment"]
         for line in self.line_ids:

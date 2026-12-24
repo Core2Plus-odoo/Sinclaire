@@ -3,6 +3,7 @@ from . import test_cheque_custody
 from . import test_cheque_exception
 from . import test_cheque_hold
 from . import test_cheque_payee
+from . import test_cheque_schedule_once
 from . import test_cheque_undertaking
 from . import test_costing_before_finance
 from . import test_costing_workbook
@@ -15,6 +16,7 @@ from . import test_landlord_rent
 from . import test_lead_to_tenancy
 from . import test_lease
 from . import test_lease_moveout
+from . import test_leasing_stages
 from . import test_operating_cost
 from . import test_property_opportunity
 from . import test_roles

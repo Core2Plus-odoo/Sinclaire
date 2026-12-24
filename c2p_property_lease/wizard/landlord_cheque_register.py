@@ -25,6 +25,24 @@ class LandlordChequeRegister(models.TransientModel):
     first_cheque_no = fields.Char(string="First Cheque No.")
     line_ids = fields.One2many("c2p.landlord.cheque.line", "wizard_id")
 
+    # As on the tenant's side: say what is already in before offering lines.
+    standing_note = fields.Char(compute="_compute_standing_note")
+
+    @api.depends("head_lease_id")
+    def _compute_standing_note(self):
+        for rec in self:
+            held = len(rec.head_lease_id._standing_cheques()) if rec.head_lease_id else 0
+            rec.standing_note = (
+                rec.env._(
+                    "This head lease already has %(held)s cheque(s) issued, so only instalments "
+                    "without one are listed below. To replace a cheque, or to add a second one "
+                    "for the same instalment, use the head lease's cheque list.",
+                    held=held,
+                )
+                if held
+                else False
+            )
+
     @api.onchange("head_lease_id", "first_maturity", "first_cheque_no")
     def _onchange_schedule(self):
         if not self.head_lease_id:
@@ -40,26 +58,43 @@ class LandlordChequeRegister(models.TransientModel):
         base = None
         if self.first_cheque_no and self.first_cheque_no.isdigit():
             base = int(self.first_cheque_no)
-        lines = []
-        for i in range(count):
-            lines.append(
-                (
-                    0,
-                    0,
-                    {
-                        "maturity_date": (self.first_maturity or lease.date_start) + relativedelta(months=step * i),
-                        "amount": lease.instalment_amount,
-                        "cheque_no": str(base + i) if base is not None else self.first_cheque_no,
-                    },
-                )
+        first = self.first_maturity or lease.date_start
+        # A year of the signed schedule, less whatever already has a cheque
+        # (BR-113). Run again for the second year of a longer term, this
+        # offers that year; run again for the same one, it offers nothing.
+        schedule = lease._cheques_still_to_write(
+            [(first + relativedelta(months=step * i), lease.instalment_amount) for i in range(count)]
+        )
+        return [
+            (
+                0,
+                0,
+                {
+                    "maturity_date": due,
+                    "amount": amount,
+                    "cheque_no": str(base + i) if base is not None else self.first_cheque_no,
+                },
             )
-        return lines
+            for i, (due, amount) in enumerate(schedule)
+        ]
 
     def action_issue(self):
         self.ensure_one()
-        if not self.line_ids:
-            raise UserError(self.env._("Generate the cheque schedule before issuing."))
         lease = self.head_lease_id
+        if not self.line_ids:
+            if lease._standing_cheques():
+                raise UserError(
+                    self.env._(
+                        "Every instalment of %(lease)s from that date already has a cheque, so "
+                        "there is nothing to issue. Open Landlord Cheques on the head lease to "
+                        "replace one or to add another.",
+                        lease=lease.display_name,
+                    )
+                )
+            raise UserError(self.env._("Generate the cheque schedule before issuing."))
+        # Checked here and not only when the lines are proposed: they can be
+        # typed, and the cheques on the head lease can change while this is open.
+        lease._refuse_second_schedule(self.line_ids.mapped("maturity_date"))
         method_line = self.journal_id.outbound_payment_method_line_ids[:1]
         if not method_line:
             raise UserError(

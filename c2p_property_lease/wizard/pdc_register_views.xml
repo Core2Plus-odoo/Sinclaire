@@ -17,6 +17,9 @@
                         <field name="bank_name"/>
                     </group>
                 </group>
+                <div class="alert alert-info" role="alert" invisible="not standing_note">
+                    <field name="standing_note" readonly="1" nolabel="1"/>
+                </div>
                 <field name="payee_is_landlord" invisible="1"/>
                 <div class="alert alert-warning" role="alert" invisible="not payee_is_landlord">
                     This building is owner-managed, so these cheques must be made out to
