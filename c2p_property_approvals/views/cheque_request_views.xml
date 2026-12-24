@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+      With an approval request behind a record its own Approve and Reject are
+      taken off the screen and the request is shown in their place. Hiding
+      them is tidiness: `write` refuses the decision from here whatever the
+      screen offers. The condition is ADDED to each button's own, so the rule
+      for when the button shows without a request stays written once, in
+      c2p_property_lease.
+    -->
+    <record id="view_lease_cheque_exception_form" model="ir.ui.view">
+        <field name="name">c2p.lease.cheque.exception.form.approvals</field>
+        <field name="model">c2p.lease.cheque.exception</field>
+        <field name="inherit_id" ref="c2p_property_lease.view_lease_cheque_exception_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_approve']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//header/button[@name='action_reject']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//sheet/*[1]" position="before">
+                <div class="alert alert-info" role="alert" invisible="not approval_request_id">
+                    Decided in Approvals, on
+                    <field name="approval_request_id" class="oe_inline"/>
+                    (<field name="approval_request_status" class="oe_inline"/>).
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_cheque_hold_request_form" model="ir.ui.view">
+        <field name="name">c2p.cheque.hold.request.form.approvals</field>
+        <field name="model">c2p.cheque.hold.request</field>
+        <field name="inherit_id" ref="c2p_property_lease.view_cheque_hold_request_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_approve']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//header/button[@name='action_reject']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//sheet/*[1]" position="before">
+                <div class="alert alert-info" role="alert" invisible="not approval_request_id">
+                    Decided in Approvals, on
+                    <field name="approval_request_id" class="oe_inline"/>
+                    (<field name="approval_request_status" class="oe_inline"/>).
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_cheque_hold_request_list" model="ir.ui.view">
+        <field name="name">c2p.cheque.hold.request.list.approvals</field>
+        <field name="model">c2p.cheque.hold.request</field>
+        <field name="inherit_id" ref="c2p_property_lease.view_cheque_hold_request_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_approve']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//button[@name='action_reject']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//field[@name='state']" position="after">
+                <field name="approval_request_id" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_cheque_undertaking_form" model="ir.ui.view">
+        <field name="name">c2p.cheque.undertaking.form.approvals</field>
+        <field name="model">c2p.cheque.undertaking</field>
+        <field name="inherit_id" ref="c2p_property_lease.view_cheque_undertaking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_approve']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//header/button[@name='action_reject']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//sheet/*[1]" position="before">
+                <div class="alert alert-info" role="alert" invisible="not approval_request_id">
+                    Decided in Approvals, on
+                    <field name="approval_request_id" class="oe_inline"/>
+                    (<field name="approval_request_status" class="oe_inline"/>).
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_cheque_undertaking_list" model="ir.ui.view">
+        <field name="name">c2p.cheque.undertaking.list.approvals</field>
+        <field name="model">c2p.cheque.undertaking</field>
+        <field name="inherit_id" ref="c2p_property_lease.view_cheque_undertaking_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_approve']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//button[@name='action_reject']" position="attributes">
+                <attribute name="invisible" add="approval_request_id" separator="or"/>
+            </xpath>
+            <xpath expr="//field[@name='state']" position="after">
+                <field name="approval_request_id" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

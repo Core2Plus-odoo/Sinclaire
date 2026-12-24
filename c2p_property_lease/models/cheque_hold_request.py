@@ -231,7 +231,32 @@ class C2pChequeHoldRequest(models.Model):
 
         `state` is writable and a status-bar widget writes it directly, so a
         guard living only in `action_approve` would guard nothing.
+
+        The approver check is here as well, and it ignores the context key.
+        Until NS-025 it ran only in the two actions, which left the key as the
+        whole of the control: anyone holding write access who set it could
+        approve a hold - their own included - by writing `state`, and name
+        whoever they liked as having decided it. `_check_approver` has always
+        said the key is no boundary; this is where that becomes true.
         """
+        target = vals.get("state")
+        deciding = self.filtered(lambda rec: rec.state != target) if target in DECISION_STATES else self.browse()
+        if deciding:
+            deciding._check_approver()
+            if any(rec.state not in PENDING_STATES for rec in deciding):
+                raise UserError(self.env._("Only a requested hold can be decided."))
+        self._check_write_is_allowed(vals)
+        if not deciding:
+            return super().write(vals)
+        # Whoever passed the check above is who decided, whatever the caller
+        # wrote. Stamped on the records being decided and on no others, so a
+        # write across several holds cannot re-sign one settled earlier.
+        decided = {**vals, "decided_by_id": self.env.uid, "decision_date": fields.Datetime.now()}
+        super(C2pChequeHoldRequest, deciding).write(decided)
+        settled = self - deciding
+        return super(C2pChequeHoldRequest, settled).write(vals) if settled else True
+
+    def _check_write_is_allowed(self, vals):
         if "state" in vals and not self.env.context.get(STATE_MOVE_CONTEXT_KEY):
             for rec in self:
                 if rec.state != vals["state"]:
@@ -253,7 +278,6 @@ class C2pChequeHoldRequest(models.Model):
                     )
         if any(f in vals for f in DECISION_FIELDS) and not self.env.context.get(STATE_MOVE_CONTEXT_KEY):
             raise UserError(self.env._("Who decided a hold, and when, is written by the decision itself."))
-        return super().write(vals)
 
     # ----------------------------------------------------------- the decision
     def _check_approver(self):
