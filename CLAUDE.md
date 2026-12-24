@@ -41,6 +41,32 @@ conflict** rather than resolving it silently. Where the BRD is silent on a
 policy, **do not guess it** — log it in `docs/decisions_required.md` as an
 `OD-nn` and build the mechanism without inventing the value.
 
+## Standard first
+
+**Standard Odoo first, always** — C2P's direction of 24 December 2026, and it
+governs every task here. Before a model, a field, a wizard or a scheduled job
+is written, find the lowest rung of this ladder that does the job, and say in
+the task record which one it was:
+
+1. set-up of a standard app: a product, an account, a setting, a payment term;
+2. Odoo's own automation: activities, scheduled actions, Automation Rules,
+   Approvals;
+3. Studio;
+4. code on top of a standard record — inherit, never recreate;
+5. a model of our own, only where Odoo has no record for the thing: a
+   building, a head lease, the custody of a cheque.
+
+NS-019 is the case to remember. It charged landlord rent to the accounts with
+monthly entries of its own, three settings and two balances, when Odoo's
+deferred expenses do the same from two dates on a bill line. It was merged,
+found the next day, and withdrawn in NS-020. Looking for the standard field
+before writing the compute costs a minute; the withdrawal cost a release.
+
+An Enterprise app stays a soft dependency (hard rule 2), so the standard answer
+is often *fill in Odoo's own field where it exists* and behave as an ordinary
+record where it does not. And a standard feature that has not been run on the
+Enterprise build is a plan, not a finding: say `NOT RUN` until it has.
+
 ## Engineering standard
 
 C2P's ERP delivery standard (the Claude Code ERP Blueprint Pack) governs how work

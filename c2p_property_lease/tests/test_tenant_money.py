@@ -18,9 +18,11 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.tests.common import new_test_user
 
+from ..models.lease_billing import DEPOSIT_ACCOUNT_TYPES
 from .common import complete_tenant_file
 from .common import confirm_by_bank
 from .common import deposit_account
+from .common import deposit_product
 from .common import pay_invoice
 from .common import receive_deposit
 
@@ -419,10 +421,18 @@ class TestChequesReachTheLedger(TenantMoneyCase):
 @tagged("post_install", "-at_install")
 class TestDepositsAreOwedBack(TenantMoneyCase):
     def test_the_deposit_is_a_liability_and_carries_no_vat(self):
+        """The account is the Security Deposit product's, which is where Odoo
+        keeps it for any charge. The tax is not: a deposit is not a supply,
+        and Odoo puts the company's default sales tax on a product it
+        creates, so one is put there for this to prove anything."""
+        tax = self.env.company.account_sale_tax_id
+        self.assertTrue(tax, "the condition this test exists for")
+        deposit_product(self.env).taxes_id = tax
         account = deposit_account(self.env)
         lease, _cheques = self._running(security_deposit=5000.0)
         deposit = lease.invoice_ids.filtered("c2p_is_deposit")
         self.assertEqual(deposit.state, "draft")
+        self.assertEqual(deposit.invoice_line_ids.product_id, deposit_product(self.env))
         self.assertEqual(deposit.invoice_line_ids.account_id, account)
         self.assertEqual(deposit.amount_total, 5000.0)
         self.assertFalse(deposit.invoice_line_ids.tax_ids)
@@ -479,11 +489,82 @@ class TestDepositsAreOwedBack(TenantMoneyCase):
         release = lease.invoice_ids.filtered(lambda m: m.move_type == "out_refund")
         self.assertEqual((release.state, release.amount_total), ("draft", 5000.0))
 
-    def test_with_no_account_chosen_the_deposit_is_reported_and_not_misposted(self):
-        self.env.company.c2p_tenant_deposit_account_id = False
+    def test_with_no_account_on_the_product_the_deposit_is_reported_and_not_misposted(self):
+        """Left to Odoo, a product without an income account posts to its
+        category's, and the deposit would be reported as revenue."""
+        deposit_product(self.env).with_company(self.env.company).property_account_income_id = False
         lease, _cheques = self._running(security_deposit=5000.0)
         self.assertFalse(lease.invoice_ids.filtered("c2p_is_deposit"))
-        self.assertIn("Tenant Deposits account", " ".join(lease.message_ids.mapped("body")))
+        self.assertIn("Security Deposit product", " ".join(lease.message_ids.mapped("body")))
+
+    def test_an_income_account_on_the_product_counts_as_no_account(self):
+        """BRD 6.1: never income. The product form will take any account, so
+        the kind of account is checked where the deposit is invoiced."""
+        income = self.env["account.account"].create(
+            {"name": "Deposits (wrongly income)", "code": "499901", "account_type": "income"}
+        )
+        deposit_product(self.env).with_company(self.env.company).property_account_income_id = income
+        lease, _cheques = self._running(security_deposit=5000.0)
+        self.assertFalse(lease.invoice_ids.filtered("c2p_is_deposit"))
+        self.assertIn("liability account", " ".join(lease.message_ids.mapped("body")))
+
+    def test_a_deposit_invoiced_to_any_account_the_guard_allows_is_one_the_tenancy_counts(self):
+        """Two readings of "a liability" sit in the model: the kinds of account
+        a new deposit may be invoiced to, and the lines counted as the deposit
+        held. The first has to stay inside the second, or a deposit could be
+        invoiced, paid, and never appear on its tenancy. Walks every kind the
+        guard allows."""
+        product = deposit_product(self.env).with_company(self.env.company)
+        for number, kind in enumerate(DEPOSIT_ACCOUNT_TYPES):
+            with self.subTest(kind=kind):
+                product.property_account_income_id = self.env["account.account"].create(
+                    {"name": f"Deposits ({kind})", "code": f"23995{number}", "account_type": kind}
+                )
+                lease = self._lease(security_deposit=5000.0)
+                lease._activate_as_loaded()
+                pay_invoice(lease._raise_deposit_invoice())
+                self.assertEqual(lease.deposit_received, 5000.0)
+
+    def test_a_deposit_is_released_from_the_account_it_sits_in(self):
+        """The product can be pointed at another account after a deposit was
+        taken. Released from the new one, the old would hold the money for ever."""
+        held_in = deposit_account(self.env)
+        lease = self._lease(security_deposit=5000.0)
+        lease._activate_as_loaded()
+        receive_deposit(lease)
+        elsewhere = self.env["account.account"].create(
+            {"name": "Tenant Deposits (new)", "code": "239902", "account_type": "liability_current"}
+        )
+        deposit_product(self.env).with_company(self.env.company).property_account_income_id = elsewhere
+        release = lease._release_deposit()
+        self.assertEqual(release.invoice_line_ids.account_id, held_in)
+
+    def test_a_deposit_held_in_two_accounts_is_released_from_both(self):
+        """A renewal's increase is invoiced where the product points on that
+        day. The first deposit is still where it was taken."""
+        first_account = deposit_account(self.env)
+        first = self._lease(security_deposit=5000.0)
+        first._activate_as_loaded()
+        receive_deposit(first)
+        second_account = self.env["account.account"].create(
+            {"name": "Tenant Deposits (new)", "code": "239902", "account_type": "liability_current"}
+        )
+        deposit_product(self.env).with_company(self.env.company).property_account_income_id = second_account
+        renewal = first.copy(
+            {
+                "renewed_from_id": first.id,
+                "date_start": first.date_end + timedelta(days=1),
+                "date_end": first.date_end + timedelta(days=365),
+                "security_deposit": 6000.0,
+            }
+        )
+        pay_invoice(renewal._raise_deposit_invoice())
+        self.assertEqual(renewal.deposit_received, 6000.0)
+        release = renewal._release_deposit()
+        self.assertEqual(
+            {line.account_id: line.price_unit for line in release.invoice_line_ids},
+            {first_account: 5000.0, second_account: 1000.0},
+        )
 
     def test_a_renewal_carries_the_deposit_and_bills_only_the_increase(self):
         first = self._lease(security_deposit=5000.0)

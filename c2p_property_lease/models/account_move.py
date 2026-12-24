@@ -49,21 +49,15 @@ class AccountMove(models.Model):
         "on, so an invoice without it is not an instalment invoice and is not "
         "subject to that rule.",
     )
-    # BR-028 / BR-139. A landlord's bill, its credit note and the entries that
-    # charge the rent by day all belong to one head lease, and the paid-ahead
-    # balance is read off exactly these.
+    # BR-015. A landlord's bill and its credit note belong to one head lease.
+    # The entries that spread the rent are Odoo's own, hanging off the bill
+    # (its Deferred Entries), so they need no stamp of ours.
     c2p_head_lease_id = fields.Many2one(
         "c2p.head.lease",
         string="Head Lease",
         copy=False,
         index="btree_not_null",
-        help="Set on a landlord's bill or credit note, and on the entries that charge that rent as a cost.",
-    )
-    c2p_rent_period_end = fields.Date(
-        string="Rent Charged To",
-        copy=False,
-        help="On an entry charging landlord rent as a cost: the last day it covers. "
-        "Set on those entries and on nothing else, so it is also what tells them apart.",
+        help="Set on a landlord's bill or credit note.",
     )
     c2p_is_deposit = fields.Boolean(
         string="Security Deposit",
@@ -125,35 +119,6 @@ class AccountMove(models.Model):
                     )
                 )
 
-    @api.constrains("c2p_head_lease_id", "c2p_rent_period_end", "state")
-    def _check_one_rent_entry_per_period(self):
-        """BR-028: a period of landlord rent is charged once.
-
-        The entries are rebuilt from the day after the last posted one, so a
-        second entry for a period can only come from two rebuilds at once or
-        from somebody's copy. Either would charge a building twice for the
-        same days, in entries that post themselves.
-        """
-        for move in self:
-            if not (move.c2p_head_lease_id and move.c2p_rent_period_end) or move.state == "cancel":
-                continue
-            if self.search_count(
-                [
-                    ("id", "!=", move.id),
-                    ("c2p_head_lease_id", "=", move.c2p_head_lease_id.id),
-                    ("c2p_rent_period_end", "=", move.c2p_rent_period_end),
-                    ("state", "!=", "cancel"),
-                ],
-                limit=1,
-            ):
-                raise ValidationError(
-                    self.env._(
-                        "Landlord rent on %(lease)s is already charged for the period ending %(end)s.",
-                        lease=move.c2p_head_lease_id.display_name,
-                        end=move.c2p_rent_period_end,
-                    )
-                )
-
     @api.constrains("c2p_instrument_id", "c2p_lease_id", "c2p_head_lease_id")
     def _check_the_instrument_matches_the_stamp(self):
         """The cheque and the invoice must be the same tenancy's, or the same
@@ -190,12 +155,8 @@ class AccountMove(models.Model):
         rent.c2p_lease_id._link_instalment_cheques()
         for cheque in rent.c2p_instrument_id:
             cheque._latest_replacement()._settle_instalment()
-        # A landlord's bill, credit note or opening balance. Not the rent
-        # entries themselves: Odoo posts those one a month, and none of them
-        # changes what is still to be charged.
-        head_leases = posted._landlord_rent_changed()
-        head_leases._settle_presented_cheques()
-        head_leases._refresh_rent_entries()
+        # A landlord cheque presented before finance posted its bill.
+        posted.filtered(lambda m: m.move_type == "in_invoice").c2p_head_lease_id._settle_presented_cheques()
         return posted
 
     def _reverse_moves(self, default_values_list=None, cancel=False):
@@ -204,7 +165,7 @@ class AccountMove(models.Model):
 
         Unstamped, the credit counted for no tenancy, and a deposit invoice
         cancelled by one went on reading as a deposit received. On a landlord's
-        bill it would leave the rent it takes back still waiting to be charged.
+        bill it would be missing from the head lease it reduces.
         """
         values_list = default_values_list or [{} for _move in self]
         # Not strict: Odoo's own pairing of these two lists is not, and a
@@ -234,20 +195,10 @@ class AccountMove(models.Model):
                     )
                 )
 
-    def _landlord_rent_changed(self):
-        """The head leases whose rent still to charge these moves can change."""
-        return self.filtered(lambda m: not m.c2p_rent_period_end).c2p_head_lease_id
-
     def button_draft(self):
         self._refuse_if_cheque_entry()
-        head_leases = self._landlord_rent_changed()
-        result = super().button_draft()
-        head_leases._refresh_rent_entries()
-        return result
+        return super().button_draft()
 
     def button_cancel(self):
         self._refuse_if_cheque_entry()
-        head_leases = self._landlord_rent_changed()
-        result = super().button_cancel()
-        head_leases._refresh_rent_entries()
-        return result
+        return super().button_cancel()

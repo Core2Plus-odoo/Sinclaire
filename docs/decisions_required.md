@@ -809,8 +809,14 @@ each cheque date, so that what is owed is what has fallen due and any VAT sits
 on its own instalment. A landlord cheque enters the accounts when it is
 presented, as a tenant's does when it is deposited (OD-32).
 
+Since NS-020 the bills are drafts spread by Odoo's deferred expenses, and the
+difference between the two shapes is no longer in the code. It is when finance
+posts: each bill as it falls due is the BRD's shape; every bill of the contract
+on its first day is the workflow's.
+
 **Asked of the client:** which presentation Sinclair's finance team and its
-auditor want.
+auditor want. Also theirs to supply: the cost account and any tax on the Head
+Lease Rent product, and Odoo's deferred expense account and journal.
 
 ### OD-36. Does a rent-free period delay the cost — Open
 
@@ -821,13 +827,19 @@ days alone. The client's management contract list does the opposite and spreads
 the contract over every month of the term, rent-free ones included, which is
 also what break-even and coverage are computed from here.
 
-Built: the rent is charged by day from the first day of the lease, the BRD's
-reading and the one the building's other figures already use. **Rent Charged
-From** on the head lease lets finance state a later date, and the same money is
-then spread over the days that remain.
+Built: every landlord bill carries the lease's first and last day as the
+period its rent is for, the BRD's reading and the one the building's other
+figures already use. **Rent Charged From** on the head lease lets finance state
+a later first day, and a bill not yet posted follows it.
 
-**Asked of the client:** which rule applies, and whether it is one rule or the
-auditor's choice per agreement.
+How the period is divided is Odoo's own setting (Accounting, Deferred expenses,
+*Based on*: days, months or full months). It is one setting for every deferred
+expense of the company, not one for rent. The client's workbook divides by
+days.
+
+**Asked of the client:** which rule applies, whether it is one rule or the
+auditor's choice per agreement, and whether the company's other prepaid costs
+can be divided on the same basis as rent, since Odoo has one setting for both.
 
 ### OD-37. VAT on landlord rent — Open
 
@@ -840,5 +852,10 @@ record. BR-134 already makes the apportionment method the client's.
 
 Until this is answered finance adds the VAT on the draft bill where the
 landlord charges it. A bill posted without it under-claims; it does not
-over-claim.
+over-claim. The tax is deliberately not read from the Head Lease Rent product:
+it is one product for every head lease, and Odoo gives a product the company's
+default purchase tax when it creates it, so the product can carry a tax nobody
+chose. Once this is answered the answer belongs in standard set-up, on a
+product for each treatment or on the landlord's fiscal position, and the bill
+can take it from there.
 
