@@ -602,6 +602,18 @@
                             <field name="c2p_acquisition_admin_user_id"/>
                         </setting>
                     </block>
+                    <!-- Both are the client's controls and both ship switched
+                         on. They cover the owner's checklist and the tenant's
+                         file alike; this is the one settings page the module
+                         has, so they sit here (NS-021). -->
+                    <block title="Documents">
+                        <setting help="A step that needs documents is refused until they are in: Send to Finance, Verify &amp; Create Records, signing, activation, keys and closing a move-out. Switched off, the step goes through and the record's history notes what was outstanding.">
+                            <field name="c2p_documents_hold_steps"/>
+                        </setting>
+                        <setting help="Whoever received a document cannot also verify it. Switched off, one person may do both. Who received and who verified is recorded either way.">
+                            <field name="c2p_documents_second_person"/>
+                        </setting>
+                    </block>
                 </app>
             </xpath>
         </field>

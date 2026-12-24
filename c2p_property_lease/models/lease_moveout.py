@@ -163,20 +163,32 @@ class C2pLeaseMoveout(models.Model):
         *(f for f, _ in COMPLETION_CHECKS),
         "lease_id.payment_ids.pdc_state",
         "lease_id.document_check_ids.level",
+        "lease_id.company_id.c2p_documents_hold_steps",
         "lease_id.payment_ids.maturity_date",
         "move_out_date",
     )
     def _compute_completion_blockers(self):
         for rec in self:
             missing = [label for field, label in COMPLETION_CHECKS if not rec[field]]
-            short = rec.lease_id.sudo()._tenant_documents_short_of("tenant_move_out")
-            missing += short.mapped("requirement_id.name")
+            # The move-out papers hold the close only while the company holds
+            # steps for their documents (NS-021). Where it does not, they are
+            # not a blocker, and `action_complete` records them instead.
+            if rec.lease_id.company_id.c2p_documents_hold_steps:
+                missing += rec._move_out_documents_short().mapped("requirement_id.name")
             cheques = rec._unresolved_cheques()
             if cheques:
                 missing.append(
                     self.env._("%(count)s cheque(s) after the move-out date still to return", count=len(cheques))
                 )
             rec.completion_blockers = ", ".join(missing)
+
+    def _move_out_documents_short(self):
+        """The move-out papers still outstanding. One reading, used by the
+        blockers above and by the note `action_complete` leaves when the
+        company is not holding steps for them."""
+        self.ensure_one()
+        # sudo: whether the papers are in, not whether this user may open them.
+        return self.lease_id.sudo()._tenant_documents_short_of("tenant_move_out")
 
     def _unresolved_cheques(self):
         """Cheques for rent after the tenant has gone, still in our hands or
@@ -427,6 +439,17 @@ class C2pLeaseMoveout(models.Model):
                         "The move-out for %(lease)s cannot close yet. Still open: %(missing)s.",
                         lease=rec.lease_id.display_name,
                         missing=rec.completion_blockers,
+                    )
+                )
+            # Only reachable with the document hold switched off: with it on,
+            # these are among the blockers refused just above.
+            short = rec._move_out_documents_short()
+            if short:
+                rec.message_post(
+                    body=self.env._(
+                        "Closed with documents outstanding: %(missing)s. Holding a step for "
+                        "its documents is switched off in Settings.",
+                        missing=", ".join(short.mapped("requirement_id.name")),
                     )
                 )
             rec._set_state("done", completed_by_id=self.env.uid, completed_on=fields.Datetime.now())

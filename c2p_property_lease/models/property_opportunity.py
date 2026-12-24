@@ -708,23 +708,44 @@ class C2pPropertyOpportunity(models.Model):
         Reads the checklist lines, not `documents_complete`: a stored compute
         can still be written through the ORM, and a gate whose input can be
         written is a gate with its bypass beside it.
+
+        A company can switch the hold off (NS-021). The step then goes through,
+        and what was outstanding is written on the record: the gap becomes a
+        matter of record instead of a refusal, which is the difference between
+        a control relaxed on purpose and one that has quietly gone.
         """
         for rec in self:
+            hold = rec.company_id.c2p_documents_hold_steps
             if not rec.document_check_ids:
-                raise UserError(self.env._("%s has no owner's document checklist. Build it first.", rec.display_name))
+                if hold:
+                    raise UserError(
+                        self.env._("%s has no owner's document checklist. Build it first.", rec.display_name)
+                    )
+                continue
             lines = rec.document_check_ids.filtered("mandatory")
             if stage:
                 lines = lines.filtered(lambda c, s=stage: c.stage == s)
             short = lines.filtered(lambda c, lv=level: c.level < lv)
-            if short:
+            if not short:
+                continue
+            missing = ", ".join(short.mapped("requirement_id.name"))
+            if hold:
                 raise UserError(
                     self.env._(
                         "%(name)s cannot go %(what)s yet. Still outstanding: %(missing)s.",
                         name=rec.display_name,
                         what=what,
-                        missing=", ".join(short.mapped("requirement_id.name")),
+                        missing=missing,
                     )
                 )
+            rec.message_post(
+                body=self.env._(
+                    "Went %(what)s with documents outstanding: %(missing)s. Holding a step for "
+                    "its documents is switched off in Settings.",
+                    what=what,
+                    missing=missing,
+                )
+            )
 
     def action_view_documents(self):
         self.ensure_one()

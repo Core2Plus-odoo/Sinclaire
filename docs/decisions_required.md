@@ -859,3 +859,26 @@ chose. Once this is answered the answer belongs in standard set-up, on a
 product for each treatment or on the landlord's fiscal position, and the bill
 can take it from there.
 
+### OD-38. When the document hold and the second-person rule go back on — Open, and blocking go-live
+
+BR-038 and BR-077 hold a step until its mandatory documents are in, and the
+client's flow chart has one department collect a document and another verify
+it. Both are built and both are on in a database nobody has configured.
+
+On 24 December 2026 C2P asked for both to be relaxed for the period before the
+client's people and papers are in the system, when one person walks a building
+or a tenancy through with nothing to attach and no second login to verify with.
+They were made company settings for that reason and not removed (NS-021):
+*Hold a Step Until Its Documents Are In* and *A Second Person Verifies
+Documents*, in Settings, Property Acquisition, Documents.
+
+While the hold is off a database is not doing what BR-038 and BR-077 require.
+Every step that passes with documents outstanding says so on its own record,
+and switching either setting is noted on the company's contact, so the period
+and its effects can be read back afterwards.
+
+**Asked of the client:** confirmation that both rules are to be on from
+go-live, and whether any record created while they were off is to be brought
+up to the rule first - its documents collected and verified by a second
+person - or accepted as it stands.
+

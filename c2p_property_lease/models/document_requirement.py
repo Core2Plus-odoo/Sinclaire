@@ -328,7 +328,15 @@ class DocumentCheck(models.Model):
             # The second pair of eyes. The flow chart puts collection and
             # verification in different departments; one person doing both is
             # the check the chart exists to make, not made.
+            #
+            # A company can switch this off (NS-021): before the client's own
+            # people are in the system there is one login, and it cannot judge
+            # what it received. The group checks above are not switched with
+            # it, and the stamps still say who did each half - so a document
+            # one person received and verified reads as exactly that.
             for rec in self:
+                if not rec.company_id.c2p_documents_second_person:
+                    continue
                 if rec.received_by_id == user:
                     raise UserError(
                         self.env._(
