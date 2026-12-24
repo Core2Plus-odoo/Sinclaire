@@ -301,6 +301,16 @@ learned the hard way:
   the cheque-exception approver check deliberately ignores its context key,
   because otherwise the bypass just moves one layer down.
 
+- **A control that has to be relaxed becomes a setting that ships on.** It is
+  not deleted and not commented out. NS-021 is the pattern: the document hold
+  and the second-person rule were in the way of a one-person walk-through
+  before go-live, so each became a company setting whose default is the
+  BRD's. A step that passes with the rule off writes what it passed without
+  on its own record, switching the setting is itself recorded, and an `OD-nn`
+  marked as blocking go-live holds the question of when it goes back on. The
+  tests then run both ways - and include one that the switch does only what
+  its name says.
+
 ## Style
 
 Match the surrounding code: same comment density, same naming, same idiom.

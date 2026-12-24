@@ -221,7 +221,28 @@ class TestTenantFile(TransactionCase):
         lease._activate_as_loaded()
         self.assertEqual(lease.state, "active")
 
+    def test_with_the_hold_off_the_contract_is_signed_and_the_gap_recorded(self):
+        """NS-021, on the tenant's side of the shared checklist."""
+        lease = self._to_awaiting_signature(self._lease("FIL-140", self.person))
+        self.env.company.c2p_documents_hold_steps = False
+        lease.action_mark_signed()
+        self.assertEqual(lease.state, "signed")
+        note = " ".join(lease.message_ids.mapped("body"))
+        self.assertIn("Tenant Information Form", note)
+        self.assertIn("switched off", note)
+        self.assertEqual(self._line(lease, "T_TIF").state, "required")
+
     # ----------------------------------------------- controls, on a tenant
+    def test_with_the_second_person_rule_off_the_receiver_may_verify_a_tenant_document(self):
+        lease = self._lease("FIL-141", self.person)
+        self.env.company.c2p_documents_second_person = False
+        line = self._line(lease, "T_EID")
+        self._attach(line)
+        line.with_user(self.admin).action_receive()
+        line.with_user(self.admin).action_verify()
+        self.assertEqual(line.state, "verified")
+        self.assertEqual(line.received_by_id, line.verified_by_id)
+
     def test_whoever_received_a_tenant_document_cannot_verify_it(self):
         lease = self._lease("FIL-111", self.person)
         line = self._line(lease, "T_EID")
