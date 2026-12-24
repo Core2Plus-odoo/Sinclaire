@@ -199,10 +199,13 @@ class C2pApprovalLinkedMixin(models.AbstractModel):
 
     def _approval_request_values(self, category, requester):
         self.ensure_one()
+        # `is False`, not `in (False, ...)`: nought is equal to False, and "no
+        # cheques received" is the fact an approver most needs to see. Dates are
+        # written out, because 01/07 is January to one reader and July to the next.
         facts = [
-            (label, format_date(self.env, value) if isinstance(value, date) else value)
+            (label, format_date(self.env, value, date_format="d MMM yyyy") if isinstance(value, date) else value)
             for label, value in self._approval_facts()
-            if value not in (False, None, "")
+            if value is not False and value is not None and value != ""
         ]
         rows = Markup().join(Markup("<li><strong>%s:</strong> %s</li>") % fact for fact in facts)
         return {
