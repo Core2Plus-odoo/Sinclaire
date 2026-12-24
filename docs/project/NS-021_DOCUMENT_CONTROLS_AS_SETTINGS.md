@@ -101,11 +101,42 @@ for the session, as `CLAUDE.md` describes):
   is the layering `CLAUDE.md` asks for doing its job, not a gap in the test.
 - The repository gates and `tools/tests` pass.
 
-**Verified on Enterprise.** Not yet at this commit; the staging run follows it.
+**Verified on Enterprise**, 24 December 2026: the Odoo.sh staging build, a
+copy of production taken that morning, upgraded by this branch and worked by
+hand through the actions a user has, under one login holding every role.
 
-**NOT RUN.** The GitHub checks are the first fresh install of this version;
-their result is on the pull request. The Settings screen was not opened in a
-browser in this container.
+- *The upgrade.* `20.0.1.47.0` to `20.0.1.48.0` over production's data: every
+  module loaded, no error. Four warnings, all the `compute_sudo` message on the
+  acquisition costing fields that every build carries. The company came out
+  with both rules on.
+- *Both rules on.* Verifying a document the same login had received was
+  refused. Verify & Create Records was refused, naming the documents. Send to
+  Finance was refused, naming the one sourcing document outstanding.
+- *The second-person rule switched off,* through the Settings screen's own
+  save. The switch was noted on the company's contact, and Odoo's other
+  settings on that screen were unchanged. The same login then verified the
+  fourteen documents it had received; both stamps carry it. With the hold still
+  on, Verify & Create Records went through: a building, 44 units and a draft
+  head lease.
+- *The hold switched off.* A second acquisition, at Building Details with one
+  sourcing document outstanding, went to Finance and the note named the
+  document. It was then costed, approved, offered, accepted, handed to Admin
+  and turned into a building with eleven mandatory documents still Required
+  and three Received: 24 units and a draft head lease, a note naming all
+  fourteen, and a checklist still showing them outstanding. The handover was
+  completed.
+- *What stopped one person that was not a document.* The owner has to be on the
+  record before the building is created, and the handover date before the
+  handover is completed. Both are entries on the form.
+- *A tenancy* awaiting signature, its application documents received and not
+  verified, was marked signed with the hold off; the note named the seven.
+- *The Settings screen* opened in a browser: a Documents block under Property
+  Acquisition with the two switches and their help text.
+
+**NOT RUN.** The automated tests, on Enterprise: a staging build runs none.
+Activation, keys and closing a move-out with the hold off were not done by
+hand there; they ran as tests on Community only. The GitHub checks are the
+first fresh install of this version; their result is on the pull request.
 
 **Remaining decisions.** OD-38, new: when the two rules are switched back on.
 
