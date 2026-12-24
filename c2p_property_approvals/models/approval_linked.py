@@ -64,8 +64,9 @@ class C2pApprovalLinkedMixin(models.AbstractModel):
     # state missing from the map is one no request can stand beside.
     _c2p_approval_statuses = {}
     # Approval status -> the method of ours that brings the record into line
-    # with it. `test_every_linked_model_is_declared_whole` checks that every
-    # status an open record can meet either agrees with it or is named here.
+    # with it. A status an open record may meet that is neither beside its
+    # state above nor named here is one the request is refused: the record
+    # has nowhere to go, so the request does not go there either.
     _c2p_approval_outcomes = {}
 
     approval_request_id = fields.Many2one(
@@ -300,9 +301,21 @@ class C2pApprovalLinkedMixin(models.AbstractModel):
         still recorded as theirs and still checked against them.
         """
         for rec in self.sudo():
-            status = rec.approval_request_id.request_status
+            request = rec.approval_request_id
+            status = request.request_status
             if rec._approval_is_open() and status not in rec._c2p_approval_statuses[rec.state]:
-                getattr(rec, rec._c2p_approval_outcomes[status])()
+                outcome = rec._c2p_approval_outcomes.get(status)
+                if not outcome:
+                    raise UserError(
+                        self.env._(
+                            "%(record)s cannot be taken back once it has been raised. It is "
+                            "approved or refused by %(approvers)s, on %(request)s.",
+                            record=rec.display_name,
+                            approvers=", ".join(request.approver_ids.user_id.mapped("display_name")),
+                            request=request.name,
+                        )
+                    )
+                getattr(rec, outcome)()
             rec._assert_approval_agrees()
 
     def _settle_approval_request(self):

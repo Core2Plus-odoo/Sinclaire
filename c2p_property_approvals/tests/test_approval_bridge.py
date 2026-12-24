@@ -404,6 +404,8 @@ class TestChequeExceptionInApprovals(ApprovalBridgeCase):
             request.with_user(self.approver).action_withdraw()
         with self.assertRaisesRegex(UserError, "cannot change any more"):
             request.with_user(self.agent).action_cancel()
+        with self.assertRaisesRegex(UserError, "cannot change any more"):
+            request.action_draft()
         self.assertEqual(request.request_status, "approved")
         self.assertEqual(exception.state, "approved")
 
@@ -432,22 +434,41 @@ class TestChequeExceptionInApprovals(ApprovalBridgeCase):
         self._name(self.exception_type, self.approver)
         exception = self._exception()
         request = exception.sudo().approval_request_id
-        request.with_user(self.agent).action_cancel()
         with self.assertRaises(IntegrityError), mute_logger("odoo.sql_db"), self.env.cr.savepoint():
             request.unlink()
 
-    def test_a_cancelled_request_leaves_the_exception_requested_and_can_be_sent_again(self):
-        """An exception is rejected, never withdrawn, so there is no state for
-        a cancellation to move it to. It waits; the request can go round again."""
+    def test_an_ordinary_request_can_be_cancelled_by_its_owner(self):
+        """What the app does by itself, so the refusal below is the bridge's."""
+        request = self._ordinary_request(self.approver)
+        request.with_user(self.agent).action_cancel()
+        self.assertEqual(request.request_status, "cancel")
+
+    def test_the_request_behind_an_exception_cannot_be_cancelled(self):
+        """An exception is rejected, never withdrawn, so a cancelled request
+        would leave it Requested with nothing able to move it. Run on the
+        Enterprise build, that is what happened: the owner could cancel the
+        request and then held no right to take it back to draft."""
         self._name(self.exception_type, self.approver)
         exception = self._exception()
         request = exception.sudo().approval_request_id
-        request.with_user(self.agent).action_cancel()
-        self.assertEqual(request.request_status, "cancel")
-        self.assertEqual(exception.state, "draft")
-        request.action_draft()
-        request.action_confirm()
+        with self.assertRaisesRegex(UserError, "cannot be taken back once it has been raised"):
+            request.with_user(self.agent).action_cancel()
         self.assertEqual(request.request_status, "pending")
+        self.assertEqual(exception.state, "draft")
+        # It is still the approver's to decide.
+        request.with_user(self.approver).action_refuse()
+        self.assertEqual(exception.state, "rejected")
+
+    def test_a_request_of_ours_sent_back_to_draft_can_be_submitted_again(self):
+        """Back to Draft is not a decision and unsays none. The lines return
+        to New and the exception waits, as it was waiting before."""
+        self._name(self.exception_type, self.approver)
+        exception = self._exception()
+        request = exception.sudo().approval_request_id
+        request.action_draft()
+        self.assertEqual(request.request_status, "new")
+        self.assertEqual(exception.state, "draft")
+        request.action_confirm()
         request.with_user(self.approver).action_approve()
         self.assertEqual(exception.state, "approved")
 
@@ -635,10 +656,14 @@ class TestEveryLinkedModelIsDeclaredWhole(TransactionCase):
                 self.assertTrue(open_states, "no state in which a request can be pending")
                 for state, beside in model._c2p_approval_statuses.items():
                     self.assertLessEqual(set(beside), statuses, state)
+                # A record can always be decided both ways. Any other status
+                # it has no outcome for is one its request is refused.
+                self.assertLessEqual({"approved", "refused"}, set(model._c2p_approval_outcomes))
+                self.assertLessEqual(set(model._c2p_approval_outcomes), statuses)
                 for state in open_states:
-                    # Every status an open record can meet either agrees with
-                    # it or names the method that brings the record into line.
-                    for status in statuses - set(model._c2p_approval_statuses[state]):
-                        self.assertIn(status, model._c2p_approval_outcomes, f"{state} meets {status}")
+                    # An outcome for a status that already stands beside the
+                    # state would never run: one of the two is a mistake.
+                    beside = set(model._c2p_approval_statuses[state])
+                    self.assertFalse(beside & set(model._c2p_approval_outcomes), state)
                 for method in model._c2p_approval_outcomes.values():
                     self.assertTrue(callable(getattr(model, method, None)), method)
