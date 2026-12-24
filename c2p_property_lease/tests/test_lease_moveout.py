@@ -292,6 +292,31 @@ class TestMoveout(TransactionCase):
         case.action_complete()
         self.assertEqual(case.state, "done")
 
+    def test_with_the_hold_off_a_move_out_closes_and_names_the_papers_it_lacked(self):
+        """NS-021. The papers stop being a blocker; they do not stop being a fact."""
+        lease = self._lease("MOV-140")
+        case = (
+            self.env["c2p.lease.moveout"]
+            .with_user(self.agent)
+            .create({"lease_id": lease.id, "move_out_date": "2026-10-31", "request_channel": "email"})
+        )
+        self._to_approved(case)
+        self._tick_everything(case)
+        self.env.company.c2p_documents_hold_steps = False
+        self.assertFalse(case.completion_blockers)
+        case.action_complete()
+        self.assertEqual(case.state, "done")
+        self.assertIn("DEWA Clearance Certificate", " ".join(case.message_ids.mapped("body")))
+
+    def test_the_hold_switch_leaves_the_other_closing_checks_in_force(self):
+        """Keys, clearance, posting, refund and acknowledgement are not
+        documents on a checklist and are not what the switch is about."""
+        lease = self._lease("MOV-141")
+        case = self._to_approved(self._request(lease))
+        self.env.company.c2p_documents_hold_steps = False
+        with self.assertRaisesRegex(UserError, "keys"):
+            case.action_complete()
+
     def test_closing_early_terminates_the_tenancy_and_vacates_the_unit(self):
         lease = self._lease("MOV-117")
         case = self._to_approved(self._request(lease))

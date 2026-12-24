@@ -11,7 +11,10 @@ What is under test:
   Finance and before Admin, verified before records are created;
 - the rules sit on the write, so the status bar and an RPC call meet them
   too. Each guard has a negative test, because only a negative test notices
-  a control that has gone (CLAUDE.md).
+  a control that has gone (CLAUDE.md);
+- a company can switch off the hold and the second-person rule (NS-021), each
+  switch does only what it says, and a step that passes with documents
+  outstanding says so on the record.
 
 Runs in CI only.
 """
@@ -27,6 +30,7 @@ from ..models.document_requirement import DOCUMENT_STATES
 from ..models.document_requirement import SATISFIED
 from ..models.document_requirement import STATE_LEVEL
 from ..models.document_requirement import states_at_least
+from ..models.res_company import DOCUMENT_CONTROLS
 from .common import attach_copy
 from .common import collect_documents
 from .common import verify_documents
@@ -321,3 +325,107 @@ class TestOwnerDocumentChecklist(TransactionCase):
         """A SQL UNIQUE over a NULL company accepts the duplicate."""
         with self.assertRaises(ValidationError):
             self.env["c2p.document.requirement"].create({"name": "Second LOI", "code": "LOI"})
+
+    # ------------------------------------------ the two switches (NS-021)
+    def test_both_document_controls_are_on_until_a_company_switches_them_off(self):
+        """BR-038 is the contract; the relaxed setting is a company's choice,
+        so a company nobody has configured must hold both rules."""
+        company = self.env["res.company"].create({"name": "Unconfigured Property Co"})
+        for control in DOCUMENT_CONTROLS:
+            self.assertTrue(company[control], control)
+
+    def test_with_the_hold_off_finance_takes_the_building_and_the_gap_is_recorded(self):
+        """The step goes through, and what was outstanding is on the record:
+        relaxed on purpose has to read differently from quietly gone."""
+        opp = self._opportunity()
+        self.env.company.c2p_documents_hold_steps = False
+        opp.with_user(self.bd).action_send_to_finance()
+        self.assertEqual(opp.state, "with_finance")
+        note = " ".join(opp.message_ids.mapped("body"))
+        self.assertIn("Title Deed", note)
+        self.assertIn("switched off", note)
+        # Passing the step received nothing: the checklist still says what it lacks.
+        self.assertEqual(set(opp.document_check_ids.mapped("state")), {"required"})
+        self.assertFalse(opp.documents_complete)
+
+    def test_with_the_hold_off_a_file_that_is_in_leaves_no_note(self):
+        opp = self._opportunity_with_sourcing()
+        self.env.company.c2p_documents_hold_steps = False
+        opp.with_user(self.bd).action_send_to_finance()
+        self.assertNotIn("switched off", " ".join(opp.message_ids.mapped("body")))
+
+    def test_with_the_hold_off_the_records_are_created_from_an_unverified_file(self):
+        opp = self._opportunity()
+        self.env.company.c2p_documents_hold_steps = False
+        self._to_accepted(opp)
+        opp.with_user(self.bd).action_hand_to_admin()
+        opp.with_user(self.ceo).action_convert()
+        self.assertEqual(opp.state, "handover")
+        self.assertTrue(opp.building_id)
+        self.assertIn("Head Lease Agreement", " ".join(opp.message_ids.mapped("body")))
+
+    def test_the_hold_comes_back_when_it_is_switched_back_on(self):
+        opp = self._opportunity()
+        self.env.company.c2p_documents_hold_steps = False
+        self.env.company.c2p_documents_hold_steps = True
+        with self.assertRaisesRegex(UserError, "Title Deed"):
+            opp.with_user(self.bd).action_send_to_finance()
+
+    def test_with_the_second_person_rule_off_the_receiver_may_verify(self):
+        opp = self._opportunity()
+        self.env.company.c2p_documents_second_person = False
+        line = self._line(opp, "TITLE_DEED")
+        attach_copy(self.env, line, self.admin)
+        line.with_user(self.admin).action_receive()
+        line.with_user(self.admin).action_verify()
+        self.assertEqual(line.state, "verified")
+        # Both halves carry the one person who did them, so the record says so.
+        self.assertEqual(line.received_by_id, self.admin)
+        self.assertEqual(line.verified_by_id, self.admin)
+
+    def test_the_second_person_switch_does_not_let_business_development_verify(self):
+        """Only the same-person refusal is switched. Whose lane verifying is
+        stays where it was."""
+        opp = self._opportunity_with_sourcing()
+        self.env.company.c2p_documents_second_person = False
+        with self.assertRaises(UserError):
+            self._line(opp, "TITLE_DEED").with_user(self.bd).action_verify()
+
+    def test_each_switch_leaves_the_other_rule_in_force(self):
+        """Two controls, two switches. One that also relaxed the other would
+        be a third setting nobody chose."""
+        opp = self._opportunity()
+        self.env.company.c2p_documents_hold_steps = False
+        line = self._line(opp, "TITLE_DEED")
+        attach_copy(self.env, line, self.admin)
+        with self.assertRaises(UserError):
+            line.with_user(self.admin).action_verify()
+        self.env.company.write({"c2p_documents_hold_steps": True, "c2p_documents_second_person": False})
+        with self.assertRaisesRegex(UserError, "Owner's Documents"):
+            opp.with_user(self.bd).action_send_to_finance()
+
+    def test_neither_switch_lets_a_document_be_received_without_its_copy(self):
+        """A document marked Received with no copy is a false record, and
+        neither switch is about that."""
+        opp = self._opportunity()
+        self.env.company.write(dict.fromkeys(DOCUMENT_CONTROLS, False))
+        with self.assertRaises(UserError):
+            self._line(opp, "TITLE_DEED").with_user(self.bd).action_receive()
+
+    def test_switching_a_control_is_recorded_against_the_company(self):
+        """Walks DOCUMENT_CONTROLS, so a control added to the company cannot
+        be switched without a record of who switched it and which way."""
+        company = self.env.company
+        for control in DOCUMENT_CONTROLS:
+            label = company._fields[control]._description_string(self.env)
+            company.write({control: False})
+            company.write({control: True})
+            notes = company.partner_id.message_ids.filtered(lambda m, label=label: label in (m.body or ""))
+            self.assertEqual(len(notes), 2, control)
+            self.assertEqual(sum("OFF" in note.body for note in notes), 1, control)
+
+    def test_writing_a_control_to_the_value_it_has_records_nothing(self):
+        company = self.env.company
+        before = len(company.partner_id.message_ids)
+        company.write(dict.fromkeys(DOCUMENT_CONTROLS, True))
+        self.assertEqual(len(company.partner_id.message_ids), before)

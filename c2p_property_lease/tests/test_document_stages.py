@@ -13,6 +13,7 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.tests.common import new_test_user
 
+from ..models.res_company import DOCUMENT_CONTROLS
 from .common import building_vals
 from .common import complete_tenant_file
 from .common import document_clerks
@@ -45,7 +46,7 @@ class TestTenantDocumentStages(TransactionCase):
             name="Stage Manager",
         )
 
-    def _lease(self):
+    def _lease(self, cheque_exception=True):
         lease = self.env["c2p.lease"].create(
             {
                 "tenant_id": self.tenant.id,
@@ -56,6 +57,8 @@ class TestTenantDocumentStages(TransactionCase):
                 "cheque_count": "4",
             }
         )
+        if not cheque_exception:
+            return lease
         self.env["c2p.lease.cheque.exception"].create(
             {
                 "lease_id": lease.id,
@@ -103,6 +106,32 @@ class TestTenantDocumentStages(TransactionCase):
         self.assertEqual(lease.keys_handed_over_on, fields.Date.context_today(lease))
         with self.assertRaises(UserError):
             lease.action_hand_over_keys()
+
+    def test_with_the_hold_off_a_tenancy_starts_and_its_keys_go_out(self):
+        """NS-021. Each step that passed says what it passed without."""
+        lease = self._lease()
+        self.env.company.c2p_documents_hold_steps = False
+        lease.action_activate()
+        self.assertEqual(lease.state, "active")
+        lease.action_hand_over_keys()
+        self.assertTrue(lease.keys_handed_over_on)
+        note = " ".join(lease.message_ids.mapped("body"))
+        self.assertIn("be made Active", note)
+        self.assertIn("have its keys handed over", note)
+
+    def test_the_document_switches_do_not_open_the_cheque_gate(self):
+        """BR-075 is about cheques in hand, not papers on a checklist. A
+        switch named for documents that also let a tenancy start without its
+        cheques would be a second, unannounced relaxation."""
+        lease = self._lease(cheque_exception=False)
+        self.env.company.write(dict.fromkeys(DOCUMENT_CONTROLS, False))
+        with self.assertRaisesRegex(UserError, "cheque"):
+            lease.action_activate()
+        # And on the transition beneath the button, which is where a status
+        # bar or a script arrives (CLAUDE.md).
+        with self.assertRaisesRegex(UserError, "cheque"):
+            lease._set_state("active")
+        self.assertNotEqual(lease.state, "active")
 
     def test_the_key_handover_cannot_be_written_round_the_check(self):
         lease = self._lease()

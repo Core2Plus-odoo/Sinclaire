@@ -1,6 +1,11 @@
 from odoo import fields
 from odoo import models
 
+# The two document controls a company can switch. One tuple, read by the write
+# below and walked by the tests, so a third control cannot be added to the
+# company without its switching being recorded as well.
+DOCUMENT_CONTROLS = ("c2p_documents_hold_steps", "c2p_documents_second_person")
+
 
 class ResCompany(models.Model):
     _inherit = "res.company"
@@ -34,6 +39,58 @@ class ResCompany(models.Model):
         help="Proposed as the Admin / Property Management owner on every new property opportunity.",
     )
 
+    # BR-038 and BR-077 hold a step until its documents are in, and the
+    # client's flow chart has one department collect a document and another
+    # verify it. Both are the client's controls and both are ON unless a
+    # company switches them off.
+    #
+    # C2P asked for the switches on 24 December 2026, for the period before the
+    # client's people and papers are in the system: one person walking a
+    # building through with nothing to attach is stopped at the first hand-off,
+    # and cannot verify what they received themselves. They are settings and
+    # not deletions, so the rules - and the tests that prove them - are still
+    # here on the day they are switched back (NS-021, OD-38).
+    c2p_documents_hold_steps = fields.Boolean(
+        string="Hold a Step Until Its Documents Are In",
+        default=True,
+        help="On: a step that needs documents is refused until they are in - Send to Finance, "
+        "Verify & Create Records, signing, activation, keys and closing a move-out (BR-038, "
+        "BR-077). Off: the step goes through and the record's history notes what was outstanding.",
+    )
+    c2p_documents_second_person = fields.Boolean(
+        string="A Second Person Verifies Documents",
+        default=True,
+        help="On: whoever received a document cannot also verify, reject or set it aside. "
+        "Off: the same person may do both. Who received and who verified are recorded either way.",
+    )
+
+    def write(self, vals):
+        """Switching a control off is itself worth a record.
+
+        Each step that passes with documents outstanding notes it on its own
+        record, and a document carries who received and who verified it. What
+        neither says is when the company stopped asking, or who decided. A
+        company has no history of its own, so the note goes on its contact.
+        """
+        switched = [f for f in DOCUMENT_CONTROLS if f in vals]
+        if not switched:
+            return super().write(vals)
+        before = {company.id: {f: company[f] for f in switched} for company in self}
+        result = super().write(vals)
+        for company in self:
+            for field in switched:
+                if before[company.id][field] == company[field]:
+                    continue
+                company.partner_id.sudo().message_post(
+                    body=self.env._(
+                        "%(user)s switched %(state)s: %(control)s.",
+                        user=self.env.user.display_name,
+                        state=self.env._("on") if company[field] else self.env._("OFF"),
+                        control=company._fields[field]._description_string(self.env),
+                    )
+                )
+        return result
+
 
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
@@ -45,3 +102,5 @@ class ResConfigSettings(models.TransientModel):
         related="company_id.c2p_acquisition_approver_user_id", readonly=False
     )
     c2p_acquisition_admin_user_id = fields.Many2one(related="company_id.c2p_acquisition_admin_user_id", readonly=False)
+    c2p_documents_hold_steps = fields.Boolean(related="company_id.c2p_documents_hold_steps", readonly=False)
+    c2p_documents_second_person = fields.Boolean(related="company_id.c2p_documents_second_person", readonly=False)

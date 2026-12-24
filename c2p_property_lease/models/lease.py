@@ -479,20 +479,35 @@ class C2pLease(models.Model):
     def _refuse_unless_tenant_documents(self, what, *stages):
         """BR-077's gate, for every step that has documents. Lines are brought
         up to date first, so a requirement added after the tenancy was created
-        is asked for rather than silently absent."""
+        is asked for rather than silently absent.
+
+        Where the company has switched the hold off (NS-021) the step goes
+        through and the tenancy's history says what was outstanding when it
+        did - the same rule, and the same reason, as the owner's checklist."""
         for rec in self:
             rec.action_build_tenant_file()
             short = rec._tenant_documents_short_of(*stages)
-            if short:
+            if not short:
+                continue
+            missing = ", ".join(short.mapped("requirement_id.name"))
+            if rec.company_id.c2p_documents_hold_steps:
                 raise UserError(
                     self.env._(
                         "%(lease)s cannot %(what)s until these documents are verified, waived "
                         "or set aside: %(missing)s.",
                         lease=rec.display_name,
                         what=what,
-                        missing=", ".join(short.mapped("requirement_id.name")),
+                        missing=missing,
                     )
                 )
+            rec.message_post(
+                body=self.env._(
+                    "Allowed to %(what)s with documents outstanding: %(missing)s. Holding a step "
+                    "for its documents is switched off in Settings.",
+                    what=what,
+                    missing=missing,
+                )
+            )
 
     def action_hand_over_keys(self):
         """The swimlane's stage 4: keys go out once the move-in file is complete."""
