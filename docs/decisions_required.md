@@ -882,3 +882,18 @@ go-live, and whether any record created while they were off is to be brought
 up to the rule first - its documents collected and verified by a second
 person - or accepted as it stands.
 
+### OD-39. Which stage wins an enquiry — Open
+
+BR-033 names the eleven stages an enquiry passes through and does not say at
+which one it counts as won. Odoo needs one stage marked so: it is where the
+pipeline's expected revenue becomes won revenue, and what a report of won
+enquiries counts.
+
+The set-up marks the last, Moved In, as Odoo's own pipeline marks its last
+(NS-024). Contract Signed is the other reading: the enquiry is commercially won
+when the contract is signed, and Registration Pending and Moved In are then
+delivery.
+
+**Asked of the client:** whether an enquiry is won at Moved In or at Contract
+Signed. Either way it is a tick on the stage in CRM's configuration and needs
+no development.

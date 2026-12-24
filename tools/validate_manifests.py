@@ -106,8 +106,8 @@ REMOVED_V20_MODELS = {
     ),
 }
 
-# Names a core model lost in 20, as they appear in Python - a dict key or a
-# comodel string. Nothing parses these until Odoo does.
+# Names a core model lost in 20, as they appear in Python - a dict key, a
+# comodel string or a method call. Nothing parses these until Odoo does.
 REMOVED_V20_PYTHON = {
     r"""["']res\.bank["']""": REMOVED_V20_MODELS["res.bank"],
     r"""["']ir\.rule["']""": "ir.rule no longer exists; search ir.access with group_id = False",
@@ -117,6 +117,12 @@ REMOVED_V20_PYTHON = {
         "res.partner.is_company is computed from the Tax ID in Odoo 20 and a value "
         "passed to create() or write() is discarded without a word - give the "
         "contact a `vat`, or say what the record is on your own model"
+    ),
+    # Found on 2026-12-24 (NS-024), from a <function> in a data file: the
+    # AttributeError is raised as the file loads and the upgrade stops there.
+    r"""\.(?:get|set)_param\(""": (
+        "ir.config_parameter has no get_param or set_param in Odoo 20; they are typed - "
+        "get_bool, get_int, get_float, get_str, and a set_ for each"
     ),
 }
 

@@ -1,7 +1,7 @@
 """The Odoo 20 gate in validate_manifests.py reports each thing it exists for.
 
-Each case here is something a real Odoo 20 refused or silently ignored during
-the 19 -> 20 port on 2026-12-20. A gate that passes a clean tree proves
+Each case here is something a real Odoo 20 refused or silently ignored, during
+the 19 -> 20 port on 2026-12-20 or since. A gate that passes a clean tree proves
 nothing about whether it would catch a dirty one, so every pattern is fed the
 line that actually broke.
 """
@@ -39,6 +39,8 @@ class TestPythonTraps(unittest.TestCase):
             'self.env["ir.model.access"]': "ir.access",
             '{"acc_number": "AE07"}': "account_number",
             '{"name": "Firm", "is_company": True}': "Tax ID",
+            'self.env["ir.config_parameter"].sudo().get_param("a.key")': "get_bool",
+            'self.env["ir.config_parameter"].sudo().set_param("a.key", "1")': "get_bool",
         }
         for line, expected in cases.items():
             with self.subTest(line=line):

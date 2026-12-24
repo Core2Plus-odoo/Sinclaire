@@ -1,5 +1,7 @@
 """BR-037: an enquiry becomes a tenancy without anybody typing it again."""
 
+from lxml import etree
+
 from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
@@ -59,6 +61,28 @@ class TestLeadToTenancy(TransactionCase):
         lead.c2p_lease_ids.action_cancel()
         lead.action_create_tenancy()
         self.assertEqual(len(lead.c2p_lease_ids), 2)
+
+    def _enquiry_form(self):
+        """The form as a leasing agent is sent it. Not as the superuser, who
+        is in none of this module's groups and is sent neither element."""
+        return etree.fromstring(self.env["crm.lead"].with_user(self.agent).get_view(view_type="form")["arch"])
+
+    def test_create_tenancy_is_offered_before_a_unit_is_chosen(self):
+        """It waited for the unit, so on a new enquiry the button was not on
+        the form at all, and nothing there said a unit would bring it. Found
+        in front of the client on 24 December 2026. Pressed without a unit it
+        says what it needs, which the test below this one holds it to."""
+        button = self._enquiry_form().xpath("//button[@name='action_create_tenancy']")
+        self.assertEqual(len(button), 1)
+        self.assertNotIn("c2p_unit_id", button[0].get("invisible"))
+
+    def test_the_unit_sits_with_the_person_at_the_top_of_the_enquiry(self):
+        """It was a group of its own below the notebook, under every tab."""
+        form = self._enquiry_form()
+        unit = form.xpath("//field[@name='c2p_unit_id']")
+        self.assertEqual(len(unit), 1)
+        self.assertTrue(unit[0].xpath("ancestor::group[@name='lead_partner']"))
+        self.assertFalse(form.xpath("//notebook/following::field[@name='c2p_unit_id']"))
 
     def test_it_needs_a_unit_and_a_person(self):
         with self.assertRaisesRegex(UserError, "unit"):

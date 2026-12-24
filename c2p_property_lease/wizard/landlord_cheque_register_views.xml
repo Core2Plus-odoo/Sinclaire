@@ -18,6 +18,9 @@
                         <field name="company_id" invisible="1"/>
                     </group>
                 </group>
+                <div class="alert alert-info" role="alert" invisible="not standing_note">
+                    <field name="standing_note" readonly="1" nolabel="1"/>
+                </div>
                 <field name="line_ids">
                     <list editable="bottom">
                         <field name="maturity_date"/>

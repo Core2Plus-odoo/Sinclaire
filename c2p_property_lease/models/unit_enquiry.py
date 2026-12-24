@@ -14,6 +14,62 @@ from odoo.exceptions import UserError
 PROPERTY_GROUP = "c2p_property_lease.group_property_user"
 SALES_GROUP = "sales_team.group_sale_salesman"
 
+# BRD §4.2, BR-033: the eleven stages an enquiry passes through, in order.
+# (name, the stage Odoo ships that becomes it, whether reaching it wins the
+# enquiry). Four of Odoo's own are renamed rather than left beside ours: a
+# pipeline with New and Enquiry in it has two first columns. Which stage wins
+# is the client's to say (OD-39); the last does until they have.
+LEASING_STAGES = [
+    ("Enquiry", "crm.stage_lead1", False),
+    ("Contacted", None, False),
+    ("Qualified", "crm.stage_lead2", False),
+    ("Viewing Scheduled", None, False),
+    ("Viewed", None, False),
+    ("Offer Made", "crm.stage_lead3", False),
+    ("Negotiation", None, False),
+    ("Reserved", None, False),
+    ("Contract Signed", None, False),
+    ("Registration Pending", None, False),
+    ("Moved In", "crm.stage_lead4", True),
+]
+LEASING_STAGES_SET_UP = "c2p_property_lease.leasing_stages_set_up"
+
+
+class CrmStage(models.Model):
+    _inherit = "crm.stage"
+
+    @api.model
+    def _c2p_set_up_leasing_stages(self):
+        """Put BR-033's stages on the pipeline, once for each database.
+
+        Set-up of a standard app, which is the first rung: the stages are
+        Odoo's own records and nothing here adds a field or a rule to them.
+
+        A stage is found by its name before anything is made, because on the
+        client's database these were set by hand on 24 December 2026 and a
+        second Enquiry beside the first would be the defect this module keeps
+        finding. And it runs once, marked by a parameter: after that the
+        pipeline is the client's to rename, reorder or cut, and an upgrade
+        that put a removed stage back would be taking that away.
+        """
+        params = self.env["ir.config_parameter"].sudo()
+        if params.get_bool(LEASING_STAGES_SET_UP):
+            return
+        stages = self.sudo()
+        names = {name for name, _standard, _wins in LEASING_STAGES}
+        for position, (name, standard, wins) in enumerate(LEASING_STAGES, start=1):
+            stage = stages.search([("name", "=", name)], limit=1)
+            if not stage and standard:
+                shipped = self.env.ref(standard, raise_if_not_found=False)
+                if shipped and shipped.name not in names:
+                    stage = shipped.sudo()
+            values = {"name": name, "sequence": position, "is_won": wins}
+            if stage:
+                stage.write(values)
+            else:
+                stages.create(values)
+        params.set_bool(LEASING_STAGES_SET_UP, True)
+
 
 class CrmLead(models.Model):
     _inherit = "crm.lead"

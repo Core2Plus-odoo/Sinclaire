@@ -142,7 +142,7 @@ did not, the answer is still `NOT RUN`.
 The series moved from 19.0 to 20.0 on 2026-12-20
 (`docs/project/NS-006_ODOO20_PORT.md`). Every line below is a failure a real
 Odoo 20 produced against this code, in the order it produced them. The first
-two stop an install. The last three stop nothing, which is why they are here.
+two stop an install. Three of them stop nothing, which is why they are here.
 
 - **`ir.model.access` and `ir.rule` are gone; both are `ir.access`.** One
   model, one file: `security/ir.access.csv` with `id, name, model_id,
@@ -185,8 +185,12 @@ two stop an install. The last three stop nothing, which is why they are here.
   `t-out`, and make the report's test assert a *value* that only an
   expression could have produced - asserting the headings passes on a page
   with every figure missing.
+- **`ir.config_parameter` has no `get_param` or `set_param`.** The calls are
+  typed: `get_bool`, `get_int`, `get_float`, `get_str`, and a `set_` for
+  each. The old name raises `AttributeError`, and from a `<function>` in a
+  data file that stops the upgrade as the file loads.
 
-`tools/validate_manifests.py` refuses the first three by name.
+`tools/validate_manifests.py` refuses the first three and the last by name.
 
 ## Odoo 19 specifics that have bitten here
 
