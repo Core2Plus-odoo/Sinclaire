@@ -328,6 +328,24 @@ class TestThe360ViewsLoad(PortfolioCase):
         view = self.env.ref("sinclaire_workspace.view_unit_form_360")
         self.env["c2p.unit"].get_views([(view.id, "form")])
 
+    def test_the_tiles_keep_their_figures_and_the_list_below_gives_way(self):
+        """Found on production, 24 December 2026: the Occupancy, Coverage and
+        Break-even tiles showed a label and no number. The rule that hides
+        the duplicated figures in the field list was written as a bare
+        `//field[@name=...]`, and the tiles this same view puts above the
+        sheet were its first match, so it hid the tiles and left the
+        duplicates. The test below this one reads the xpaths' own text, which
+        was right all along; this one reads the form a user is served."""
+        from lxml import etree
+
+        arch = etree.fromstring(self.env["c2p.building"].get_view(view_type="form")["arch"])
+        for name in ("occupancy_rate", "coverage_ratio", "breakeven_occupancy"):
+            tile = arch.xpath(f"//div[contains(@class, 'sin-grid')]//field[@name='{name}']")
+            self.assertEqual(len(tile), 1, name)
+            self.assertFalse(tile[0].get("invisible"), f"the {name} tile is hidden")
+            listed = arch.xpath(f"//sheet//field[@name='{name}']")
+            self.assertEqual([node.get("invisible") for node in listed], ["operating_model != 'brokerage'"], name)
+
     def test_a_brokerage_building_keeps_its_raw_figures(self):
         """The KPI row is hidden for brokerage, so the fields it replaces must
         reappear. The two conditions are complementary on purpose: neither
