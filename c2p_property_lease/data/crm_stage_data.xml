@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- BR-033. Not records: on a database where the stages already exist
+         under these names, records would add a second set beside them. The
+         method finds each by name first, and runs once (see its docstring). -->
+    <function model="crm.stage" name="_c2p_set_up_leasing_stages"/>
+
+</odoo>

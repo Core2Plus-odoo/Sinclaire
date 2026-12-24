@@ -29,7 +29,10 @@ that the one copy of each figure in the sheet is shown for brokerage only. With
 the old path restored that test fails and the rest pass. The module's 109
 tests pass on an upgraded database.
 
-**Verified on Enterprise.** RESULTS_ENTERPRISE
+**Verified on Enterprise**, 24 December 2026: the Odoo.sh staging build took
+the upgrade to `20.0.1.8.2`, and a head-lease building opened in a browser
+shows a number on all five tiles (occupancy, gross margin, coverage,
+break-even occupancy, vacant), where three had shown none.
 
 **Remaining decisions.** None.
 

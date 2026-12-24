@@ -12,6 +12,11 @@
     </record>
 
     <menuitem id="menu_property_operations" name="Operations" parent="menu_property_root" sequence="10"/>
+    <!-- Where a tenancy starts. Odoo's own pipeline, opened from the app the
+         leasing team works in; shown to those who may open enquiries at all. -->
+    <menuitem id="menu_enquiries" name="Enquiries" parent="menu_property_operations"
+              action="crm.crm_lead_action_pipeline" sequence="3"
+              groups="sales_team.group_sale_salesman"/>
     <menuitem id="menu_lease" name="Leases" parent="menu_property_operations" action="action_lease" sequence="10"/>
     <menuitem id="menu_lease_expiring" name="Expiring Leases" parent="menu_property_operations"
               action="action_lease_expiring" sequence="20"/>

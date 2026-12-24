@@ -23,7 +23,9 @@ from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 
+from . import cheque_schedule
 from .account_move import LIVE_INVOICE_STATES
+from .head_lease import CHEQUE_PLAN
 
 # The states a cheque reaches by being presented. One of these with no ledger
 # entry behind it was presented before this system kept the accounts.
@@ -70,6 +72,27 @@ class HeadLeaseBilling(models.Model):
                 )
 
     # ------------------------------------------------------------ the schedule
+    def _standing_cheques(self):
+        """The cheques that each stand against an instalment, billed here or not.
+
+        A cancelled cheque stands for nothing. One given to make good a cheque
+        that bounced pays the instalment of the cheque it replaces, so it is
+        not a second instalment (BR-117).
+        """
+        self.ensure_one()
+        cheques = self.sudo().payment_ids.filtered(lambda p: p.pdc_state != "cancelled")
+        return cheques - cheques.replacement_payment_id
+
+    def _cheques_still_to_write(self, schedule):
+        """The lines of a proposed schedule this head lease has no cheque for yet."""
+        self.ensure_one()
+        return cheque_schedule.still_to_write(self, self._standing_cheques(), CHEQUE_PLAN, schedule)
+
+    def _refuse_second_schedule(self, days):
+        """BR-113. Issue Landlord Cheques writes the signed schedule, and writes it once."""
+        self.ensure_one()
+        cheque_schedule.refuse_second_schedule(self, self._standing_cheques(), CHEQUE_PLAN, days)
+
     def _rent_cheques(self):
         """The cheques that each stand for an instalment of the signed schedule.
 
@@ -84,9 +107,7 @@ class HeadLeaseBilling(models.Model):
         paid.
         """
         self.ensure_one()
-        cheques = self.sudo().payment_ids.filtered(lambda p: p.pdc_state != "cancelled")
-        cheques -= cheques.replacement_payment_id
-        return cheques.filtered(lambda p: p.move_id or p.pdc_state not in PRESENTED_STATES)
+        return self._standing_cheques().filtered(lambda p: p.move_id or p.pdc_state not in PRESENTED_STATES)
 
     def _landlord_instalments(self):
         """[(date due, amount, cheques)], oldest first: the schedule as signed.

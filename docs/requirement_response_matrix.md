@@ -83,7 +83,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | ID | § | Requirement | Pri | Class | Module / model | Approach | Phase | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | BR-032 | 4.2 | All enquiries in CRM regardless of source (portal, website, WhatsApp, phone, walk-in, referral, broker, email, manual) | Must | Cfg | `crm.lead` | CRM pipeline | S2 | — |
-| BR-033 | 4.2 | Eleven CRM stages: Enquiry → Contacted → Qualified → Viewing Scheduled → Viewed → Offer Made → Negotiation → Reserved → Contract Signed → Registration Pending → Moved In | Must | Cfg | `crm.stage` | Stage set | S2 | — |
+| BR-033 | 4.2 | Eleven CRM stages: Enquiry → Contacted → Qualified → Viewing Scheduled → Viewed → Offer Made → Negotiation → Reserved → Contract Signed → Registration Pending → Moved In | Must | Cfg | `crm.stage` | Set up on Odoo's own pipeline, in order, once for each database; four of the stages Odoo ships are renamed rather than left beside them. Which stage wins the enquiry is OD-39 | S2 | Built |
 | BR-034 | 4.2 | Lost enquiries closed with a reason | Must | Std | `crm.lead` | Lost reasons | S2 | — |
 | BR-035 | 4.2 | Duplicate-contact warning; unit matching by type, dates, price, furnishing, location | Should | Cus | `crm.lead` | Duplicate detection + matcher | S2 | — |
 | BR-036 | 4.2 | **Approval required before sending** offers below approved minimum rent, non-standard deposits, free periods, waived charges or daily-rental exceptions | Must | Cus | `c2p.lease` | Pending Approval state | S2 | — |
@@ -186,7 +186,7 @@ Dependencies on client decisions are named inline as `OD-nn` and are tracked in
 | BR-110 | 6.1 | Separate products and accounts for rent, deposit, commission, registration fees, service charges, utilities, maintenance recharge, penalties, discounts, refunds, credit notes and write-offs | Must | Cfg | `product` | Rent, head lease rent and the security deposit are products, each with its own account; a deposit is invoiced only where its product posts to a liability account (NS-020). The other charges wait for their treatment to be agreed | S2 | Partial |
 | BR-111 | 6.1 | Company, building, unit, lease, tenant, analytic, tax treatment and source stamped on every entry | Must | Cus | `account.move.line` | Analytic distribution | S2 | Partial |
 | BR-112 | 6.1 | **Duplicate invoice generation prevented**; schedule line linked to invoice and payment | Must | Cus | `account.move` | Idempotency | S2 | Built |
-| BR-113 | 6.2 | Cheque schedules from lease or head lease with controlled manual change before confirmation | Must | Cus | `account.payment` | Wizard | S2 | Built |
+| BR-113 | 6.2 | Cheque schedules from lease or head lease with controlled manual change before confirmation | Must | Cus | `account.payment` | Wizard, its lines editable before confirmation. A schedule is written once: opened again it lists only the instalments without a cheque, and a second cheque for an instalment or one beyond the term's instalments is refused | S2 | Built |
 | BR-114 | 6.2 | Daily views for instruments due, overdue, deposited, uncleared, bounced, replaced or missing | Must | Rep | `account.payment` | Expected and Replaced states added; register filters cover every state | S2 | Built |
 | BR-115 | 6.2 | Physical custody and handover recorded with user, date/time and acknowledgement | Must | Cus | `account.payment` | Custody history | S2 | Built |
 | BR-116 | 6.2, 6.3.1 | **Landlord-name cheques**: collected and held by New Sinclair, deposited to the landlord's bank account on the rent due date, with payee, tenant obligation, due date, custody, deposit date, deposit evidence and cleared/bounced status — **never company rent revenue or company cash** | Must | Cus | `account.payment`, custody account | Custody control account (C1, OD-02) | S2 | — |
@@ -298,9 +298,9 @@ than an agreed deliverable.
 
 | Status | Count |
 | --- | --- |
-| Built | 21 |
+| Built | 22 |
 | Partial | 40 |
-| Not started | 125 |
+| Not started | 124 |
 
 186 requirements, BR-001 to BR-186 with no gaps or duplicates, of which **3
 carry the BRD's own IDs** (BR-001 to BR-003). Counts are generated from the

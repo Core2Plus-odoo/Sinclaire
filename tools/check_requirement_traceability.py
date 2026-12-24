@@ -58,7 +58,6 @@ BR_CITE = re.compile(r"\bBR-\d{3}\b")
 #           enforced by creating no portal users. Nothing in the repository can
 #           evidence it; it needs a configuration export instead.
 #   BR-068  models/lease.py, _rent_product and the yearly default
-#   BR-113  wizard/pdc_register.py, action_confirm
 #   BR-183  browser-based, mobile-responsive access - a property of Odoo,
 #           classified `Std`. It was never work and arguably should not sit in
 #           the Built count at all.
@@ -67,7 +66,6 @@ BR_CITE = re.compile(r"\bBR-\d{3}\b")
 KNOWN_UNTRACEABLE = {
     "BR-008",
     "BR-068",
-    "BR-113",
     "BR-183",
 }
 

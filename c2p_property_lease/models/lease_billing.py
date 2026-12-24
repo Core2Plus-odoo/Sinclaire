@@ -12,6 +12,7 @@ from odoo import fields
 from odoo import models
 from odoo.exceptions import UserError
 
+from . import cheque_schedule
 from .account_move import LIVE_INVOICE_STATES
 from .lease import CHEQUE_PLAN
 
@@ -87,6 +88,25 @@ class LeaseBilling(models.Model):
         return held
 
     # --------------------------------------------------------------- schedule
+    def _standing_cheques(self):
+        """The cheques that each stand against an instalment.
+
+        A cancelled cheque stands for nothing, and one that bounced and was
+        made good is stood in for by its replacement.
+        """
+        self.ensure_one()
+        return self.sudo().payment_ids.filtered(lambda p: p.pdc_state not in WITHDRAWN_CHEQUE_STATES)
+
+    def _cheques_still_to_write(self, schedule):
+        """The lines of a proposed schedule this tenancy has no cheque for yet."""
+        self.ensure_one()
+        return cheque_schedule.still_to_write(self, self._standing_cheques(), CHEQUE_PLAN, schedule)
+
+    def _refuse_second_schedule(self, days):
+        """BR-113. Register PDCs writes the agreed schedule, and writes it once."""
+        self.ensure_one()
+        cheque_schedule.refuse_second_schedule(self, self._standing_cheques(), CHEQUE_PLAN, days)
+
     def _cheques_by_instalment(self, periods):
         """The cheque standing against each instalment, or none.
 
@@ -100,11 +120,7 @@ class LeaseBilling(models.Model):
         def due(cheque):
             return cheque.maturity_date or cheque.date
 
-        cheques = (
-            self.sudo()
-            .payment_ids.filtered(lambda p: p.pdc_state not in WITHDRAWN_CHEQUE_STATES)
-            .sorted(lambda p: (due(p), p.id))
-        )
+        cheques = self._standing_cheques().sorted(lambda p: (due(p), p.id))
         if len(cheques) == len(periods):
             return list(cheques)
         matched = []
