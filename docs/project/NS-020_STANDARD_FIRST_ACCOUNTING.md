@@ -83,8 +83,17 @@ or on the landlord's fiscal position.
   dependency (hard rule 2) and the three tests of the period skip without it.
 - *Based on* is one setting for every deferred expense of the company.
 - A bill is spread only once it is posted. Each bill carries the whole term, so
-  one posted in the tenth month owes nine months of cost on that day. What Odoo
-  does with those months is Odoo's, and is recorded under *Verified* below.
+  one posted in the tenth month owes nine months of cost on that day. Odoo puts
+  each of those months' share in its own month where that month is still open,
+  and on the day of posting where it is locked (seen on Enterprise, below). So
+  the months come out right the first time only if finance posts every bill of
+  a head lease when it starts. Each keeps its own date and due date, and Odoo
+  posts a bill dated ahead.
+- Odoo puts the building on both lines of every entry it makes, the prepaid one
+  as well as the cost. The total of a building's analytic account therefore
+  shows the whole bill at once. A profit figure by building has to be read from
+  the cost and income accounts, not from the analytic total. Nothing here reads
+  the analytic total today; the reports still to be built must not.
 - A head lease that ends early goes on being spread until finance credits or
   resets its bills.
 - Unchanged from NS-019: the cheque wizard proposes one year of equal cheques;
@@ -115,12 +124,74 @@ or on the landlord's fiscal position.
   opened without a page error.
 - The repository gates and `tools/tests` pass.
 
-**NOT RUN.** Anything on Enterprise. In particular Odoo's own spreading of a
-landlord bill has not been seen with this code: not the entries it makes, not
-the building on them, not a bill posted late, not a credit note.
+**Verified on Enterprise**, 24 December 2026: the Odoo.sh staging build,
+rebuilt as a fresh copy of production on this branch's commit, worked by hand
+through the same actions a user has. Set there for the run and nowhere else: a
+cost account on the Head Lease Rent product, a prepaid account as Odoo's
+deferred expense account, *Based on* days, and the Batch Payment app.
+
+- *The upgrade.* `20.0.1.46.0` to `20.0.1.47.0` over production's data: 152
+  modules loaded, no error. Four warnings, all the `compute_sudo` message on
+  the acquisition costing fields that every build has carried since before this
+  work. The log shows the deposit account carried onto the product.
+- *Bills.* Activating a head lease with four cheques raised four draft bills:
+  the product, its cost account, the building, no tax, and the lease's first
+  and last day on Odoo's two fields.
+- *Odoo's spread.* Posting one bill of 300,000 made Odoo create thirteen
+  entries of its own: the whole bill moved to prepaid, then twelve monthly
+  charges by days (25,479.45 for a 31-day month, 23,013.70 for February), the
+  last taking the rounding, 300,000.00 in all. The months already past were
+  posted in their own months; the rest wait as drafts that post on their date.
+  None carries this module's stamp.
+- *A bill posted late into a locked month.* With a lock date set after two of
+  the months, their shares were posted on the day of posting and the locked
+  months were not touched. The lock date was removed afterwards.
+- *A bill dated ahead.* A bill dated the following month posted, and the
+  months before its date were charged in those months against prepaid, which
+  is the accrued balance BR-028 expects.
+- *Taking a bill back.* Reset to Draft removed all thirteen of its entries. A
+  credit note made with Odoo's own wizard carried the head lease and the same
+  period, and Odoo spread it as the mirror of the bill.
+- *Rent Charged From.* The draft bill followed the new date; the posted ones
+  kept theirs and were named in the note on the head lease.
+- *A landlord cheque.* Presented, it posted the payment and the bill showed In
+  Payment. Clearing it by hand was refused. Matched to a statement line in
+  Odoo's Bank Matching screen, it cleared by itself and the bill showed Paid.
+- *A deposit.* Create Invoices drafted it on the Security Deposit product to
+  the carried liability account with no tax. Paid and matched to the bank, the
+  tenancy showed it held. Terminating the tenancy drafted the credit note out
+  of the same account, and posting it left nothing held.
+- *Batch Payment.* Two deposited tenant cheques were put in one batch and one
+  statement line was matched to the batch in Bank Matching. Both cheques
+  cleared by themselves. No code was needed.
+- *Reports.* Odoo's Deferred Expense report showed the rent account with what
+  was charged before the period, in it, and still to come. Every posted line in
+  the database summed to nil.
+- *Ending early.* Terminating the head lease touched no bill and left the note
+  counting them.
+
+**NOT RUN.**
+
+- The three automated tests that need the Accounting app have not run on
+  Enterprise: there is no test run on the staging build. What they assert was
+  done by hand, above.
+- Odoo's scheduled posting of the entries dated ahead. Scheduled actions are
+  switched off on a staging build.
+- Odoo's other way of making these entries, by finance at each close and
+  grouped. Only the default, on posting, was run.
+- An outgoing batch of landlord cheques.
+
+**Seen on the way, not part of this change.** In Odoo 20 an ordinary payment
+registered on a journal whose payment method has no outstanding account makes
+no entry of its own: the invoice shows In Payment and stays open until the bank
+line is matched. So a deposit paid by transfer counts as held on its tenancy
+only once the bank confirms it. A cheque from the register is not affected,
+because the register posts it. This is how NS-018 has behaved on Enterprise
+since it was deployed.
 
 **Remaining decisions.** OD-35, OD-36, OD-37, each reworded for this change.
 OD-35 is now a question of when finance posts, not of code.
 
-**Next action.** One run on the Enterprise staging build, with Odoo's deferred
-expense settings filled in provisionally, before this reaches production.
+**Next action.** C2P's decision on the merge. Then, on production and on
+standard screens: the cost account on the Head Lease Rent product, Odoo's
+deferred expense account and basis, and the Batch Payment app if it is wanted.
