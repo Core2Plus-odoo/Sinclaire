@@ -1,6 +1,9 @@
+from lxml import etree
+
 from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
+from odoo.tools.safe_eval import safe_eval
 
 from .common import confirm_by_bank
 
@@ -100,6 +103,21 @@ class TestHeadLease(TransactionCase):
         # registering four of them here would test nothing extra.
         lease._activate_as_loaded()
         return lease
+
+    def test_a_bank_account_created_from_the_head_lease_is_the_landlords(self):
+        """Found on production, 24 December 2026: creating the landlord's
+        account from this form failed with "Missing required field 'Partner'".
+        Odoo 20's bank account form shows no Partner box outside developer
+        mode and takes the holder from `default_partner_id`, so the field has
+        to hand the landlord over. Asserted on the view the user is served,
+        and then on what Odoo does with that context."""
+        arch = etree.fromstring(self.env["c2p.head.lease"].get_view(view_type="form")["arch"])
+        field = arch.xpath("//field[@name='landlord_bank_id']")[0]
+        context = safe_eval(field.get("context") or "{}", {"landlord_id": self.landlord.id})
+        self.assertEqual(context.get("default_partner_id"), self.landlord.id)
+        Bank = self.env["res.partner.bank"].with_context(**context)
+        account = Bank.create({"account_number": "AE460331000000000222"})
+        self.assertEqual(account.partner_id, self.landlord)
 
     def test_instalment_splits_the_annual_amount(self):
         self.assertEqual(self._head_lease().instalment_amount, 35000.0)
