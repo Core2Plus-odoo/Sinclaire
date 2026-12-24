@@ -22,11 +22,8 @@ class C2pLeaseChequeException(models.Model):
 
     _c2p_approval_category = "c2p_property_approvals.approval_category_cheque_exception"
     _c2p_approval_requester = "requested_by_id"
-    # An exception has no Withdrawn: it is rejected, not taken back. So a
-    # request cancelled in Approvals leaves it Requested, to be submitted
-    # again there or refused - which is why "cancel" stands beside "draft".
     _c2p_approval_statuses = {
-        "draft": ("new", "pending", "cancel"),
+        "draft": ("new", "pending"),
         "approved": ("approved",),
         "rejected": ("refused",),
         # The follow-up's two outcomes. Both follow an approval and neither
@@ -34,6 +31,12 @@ class C2pLeaseChequeException(models.Model):
         "fulfilled": ("approved",),
         "breached": ("approved",),
     }
+    # No outcome for a cancelled request, on purpose. An exception has no
+    # Withdrawn: once asked for it is approved or it is rejected, and the
+    # person who asked may do neither. Cancelling its request is therefore
+    # refused rather than given a state to land in - the alternative, seen on
+    # the Enterprise build, was an exception left Requested behind a request
+    # its owner could cancel and then had no right to reopen.
     _c2p_approval_outcomes = {"approved": "action_approve", "refused": "action_reject"}
 
     @api.model_create_multi
