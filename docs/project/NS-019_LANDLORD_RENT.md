@@ -1,5 +1,14 @@
 # NS-019. Landlord rent reaches the accounts
 
+> **Withdrawn in part on 24 December 2026 (NS-020, `20.0.1.47.0`).** The bills,
+> the cheques and the loaded head leases below stand. *The cost, by day* and
+> *Amendments* do not: the monthly entries were this module doing what Odoo's
+> deferred expenses already do, and they were removed with their three settings
+> and the two balances on the head lease. Each bill line now carries the lease
+> period and Odoo spreads it. `NS-020_STANDARD_FIRST_ACCOUNTING.md` has what
+> replaced them, and what the client must set. The rest of this file is left as
+> written, as the record of what was merged at `20.0.1.46.0`.
+
 **Task.** A head lease could be activated, its cheques presented and cleared,
 and the year closed, with no entry in the landlord's account and no rent in the
 building's costs. This is the landlord's side of NS-018.

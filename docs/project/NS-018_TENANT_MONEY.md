@@ -46,11 +46,14 @@ without an entry.
   for the instalments that start inside it, with a note asking finance to check
   them against the contract.
 
-**To set before the first invoice is posted.** The Tenant Deposits account
-(Settings, Property Acquisition, Tenant money), and Odoo's own Deferred Revenue
-account: where the Accounting app is installed it refuses to post an invoice
-carrying a period until that account is chosen. The VAT on the two rent
-products must be confirmed as well (see `data/product_data.xml`).
+**To set before the first invoice is posted.** The income account of the
+Security Deposit product, which must be a liability account (until
+`20.0.1.47.0` this was a setting of this module; NS-020 moved it to the
+product, where Odoo keeps the account of everything else it invoices), and
+Odoo's own Deferred Revenue account: where the Accounting app is installed it
+refuses to post an invoice carrying a period until that account is chosen. The
+VAT on the two rent products must be confirmed as well (see
+`data/product_data.xml`).
 
 **Verified.** In this container against Odoo 20 Community: the four addons
 install, and their test suites pass. One residential and one commercial tenancy

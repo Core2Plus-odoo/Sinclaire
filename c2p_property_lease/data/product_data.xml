@@ -9,12 +9,22 @@
              product - commercial rent is standard-rated at 5%, residential
              rent is exempt - and the correct tax records depend on the
              company's fiscal localisation. Set them during configuration and
-             confirm before the first invoice run. -->
+             confirm before the first invoice run.
+
+             The same goes for accounts. Each product's income or expense
+             account is where its lines are posted, and it is finance's to
+             set on the product: Head Lease Rent to the rent cost account,
+             Security Deposit to the deposit liability account. -->
 
         <record id="product_head_lease_rent" model="product.template">
             <field name="name">Head Lease Rent</field>
             <field name="type">service</field>
             <field name="sale_ok" eval="False"/>
+            <!-- Odoo gives a new product the company's default purchase tax.
+                 Which head leases carry VAT is OD-37, so none is given here.
+                 A landlord bill takes no tax from this product either way;
+                 see _landlord_bill_line_vals. -->
+            <field name="supplier_taxes_id" eval="[(5, 0, 0)]"/>
             <field name="description_purchase">Amount payable to the landlord under an underwriting agreement.</field>
         </record>
 
@@ -30,6 +40,19 @@
             <field name="type">service</field>
             <field name="purchase_ok" eval="False"/>
             <field name="description_sale">Commercial tenancy rent. Standard-rated for UAE VAT.</field>
+        </record>
+
+        <!-- A deposit is owed back, so it is a liability and never income
+             (BRD 6.1). The account is the product's income account, set by
+             finance for each company; until it is a liability account no
+             deposit is invoiced. No tax: a deposit is not a supply, and a
+             deposit line takes none from this product whatever it carries. -->
+        <record id="product_security_deposit" model="product.template">
+            <field name="name">Security Deposit</field>
+            <field name="type">service</field>
+            <field name="purchase_ok" eval="False"/>
+            <field name="taxes_id" eval="[(5, 0, 0)]"/>
+            <field name="description_sale">Tenant security deposit. Held for the tenant and owed back.</field>
         </record>
 
 

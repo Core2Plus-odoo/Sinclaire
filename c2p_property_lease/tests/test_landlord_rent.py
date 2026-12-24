@@ -5,9 +5,12 @@ follows the cheques: one bill for each date in the signed payment schedule.
 What is a cost follows the calendar: the same money by day over the term,
 "regardless of payment dates, free periods, deposits or PDCs" (BR-028).
 
-Before this a head lease could be activated, its cheques presented and cleared,
-and the year closed, without one entry in the landlord's account or one dirham
-of rent in the building's costs. So these tests assert on the ledger.
+Standard Odoo answers both. The bills are ordinary vendor bills on the Head
+Lease Rent product, and the spreading is Odoo's own deferred expenses, driven
+by the period each bill line carries. So what is tested here is what this
+module adds: the schedule read off the cheques, the bills it raises, and the
+cheques reaching the ledger. Odoo's deferral is Odoo's to test; the tests that
+touch its fields run only where the Accounting app is installed.
 """
 
 from dateutil.relativedelta import relativedelta
@@ -21,8 +24,9 @@ from odoo.tests.common import new_test_user
 
 from .common import building_vals
 from .common import confirm_by_bank
+from .common import head_lease_rent_product
 from .common import head_lease_vals
-from .common import landlord_rent_accounts
+from .common import landlord_rent_cost_account
 
 RENT = 1200000.0
 
@@ -33,7 +37,8 @@ class LandlordRentCase(TransactionCase):
         super().setUpClass()
         cls.landlord = cls.env["res.partner"].create({"name": "Rent Landlord"})
         cls.building = cls.env["c2p.building"].create(building_vals(cls.env, "LRT", owner_id=cls.landlord.id))
-        cls.prepaid, cls.expense, cls.journal = landlord_rent_accounts(cls.env)
+        cls.product = head_lease_rent_product(cls.env)
+        cls.cost = landlord_rent_cost_account(cls.env)
         cls.bank = cls.env["account.journal"].search(
             [("type", "=", "bank"), ("company_id", "=", cls.env.company.id)], limit=1
         )
@@ -98,12 +103,12 @@ class LandlordRentCase(TransactionCase):
     def _bills(self, head):
         return head.move_ids.filtered(lambda m: m.move_type == "in_invoice").sorted("c2p_instalment_date")
 
-    def _entries(self, head):
-        return head.move_ids.filtered("c2p_rent_period_end").sorted("date")
-
-    def _charged(self, entries):
-        """What these entries charge to the building."""
-        return sum(entries.line_ids.filtered(lambda ln: ln.account_id == self.expense).mapped("balance"))
+    def _needs_odoo_deferrals(self):
+        """Odoo's deferred expense fields come with the Accounting app
+        (Enterprise), a soft dependency. Without it a landlord bill is an
+        ordinary bill and there is nothing of ours to assert."""
+        if "deferred_start_date" not in self.env["account.move.line"]._fields:
+            self.skipTest("the Accounting app (deferred expenses) is not installed")
 
     def _owed_to_landlord(self):
         """The landlord's payable, straight from the ledger. Positive: owed."""
@@ -141,19 +146,22 @@ class TestLandlordBills(LandlordRentCase):
         )
         self.assertEqual(bills.partner_id, self.landlord)
         self.assertEqual(bills.c2p_instrument_id, cheques)
-        self.assertEqual(bills.invoice_line_ids.account_id, self.prepaid, "Paid ahead, not a cost yet.")
-        self.assertFalse(
-            any(line.analytic_distribution for line in bills.invoice_line_ids),
-            "The building is charged by the rent entries, not by the bill as well.",
-        )
+        lines = bills.invoice_line_ids
+        self.assertEqual(lines.product_id, self.product)
+        self.assertEqual(lines.account_id, self.cost, "The account finance set on the product.")
+        analytic = str(self.building.analytic_account_id.id)
+        self.assertTrue(all(line.analytic_distribution == {analytic: 100.0} for line in lines))
 
     def test_no_vat_is_guessed_on_a_landlord_bill(self):
         """Which head leases carry VAT, and on what share, is the client's to
-        say (OD-37). A default tax on the account would otherwise put the same
-        VAT on every head lease, residential or not."""
+        say (OD-37). Left to Odoo a bill line takes the product's vendor
+        taxes, or failing those the account's default ones, and Odoo gives a
+        product the company's default purchase tax when it creates it. Either
+        would put the same VAT on every head lease, residential or not."""
         tax = self.env.company.account_purchase_tax_id
         self.assertTrue(tax, "the condition this test exists for")
-        self.prepaid.tax_ids = tax
+        self.product.supplier_taxes_id = tax
+        self.cost.tax_ids = tax
         head, _cheques = self._running()
         self.assertFalse(self._bills(head).invoice_line_ids.tax_ids)
 
@@ -234,12 +242,6 @@ class TestLandlordBills(LandlordRentCase):
         head.with_user(self.finance).action_raise_landlord_bills()
         self.assertEqual(len(self._bills(head)), 4)
 
-    def test_with_no_account_chosen_nothing_is_billed_and_the_reason_is_recorded(self):
-        self.env.company.c2p_landlord_prepaid_account_id = False
-        head, _cheques = self._running()
-        self.assertFalse(head.move_ids)
-        self.assertIn("Paid Ahead account", " ".join(head.message_ids.mapped("body")))
-
     def test_a_bill_that_no_longer_agrees_with_its_cheque_is_pointed_out(self):
         """Not corrected: the bill may be right and the cheque due for replacement."""
         head, cheques = self._running()
@@ -248,181 +250,81 @@ class TestLandlordBills(LandlordRentCase):
         self.assertEqual(self._bills(head)[1].amount_total, 300000.0)
         self.assertIn("no longer agree", " ".join(head.message_ids.mapped("body")))
 
-
-@tagged("post_install", "-at_install")
-class TestLandlordRentIsChargedByDay(LandlordRentCase):
-    def test_no_rent_is_charged_until_finance_posts_a_bill(self):
-        """The entries post themselves, so nobody outside finance starts them."""
+    def test_a_credit_note_from_the_landlord_belongs_to_the_head_lease(self):
+        """A discount is given by taking a cheque back and writing a smaller
+        one. Unstamped, the credit would be missing from the head lease it
+        reduces."""
         head, _cheques = self._running()
-        self.assertFalse(self._entries(head))
+        bill = self._bills(head)[0]
+        bill.action_post()
+        credit = bill._reverse_moves([{"invoice_date": self.today}])
+        self.assertEqual(credit.c2p_head_lease_id, head)
+        self.assertEqual(head.bill_count, 5)
 
-    def test_cancelling_a_draft_bill_charges_nothing_while_none_is_posted(self):
-        """Every change to a landlord's bills rebuilds the entries, so the rule
-        has to hold there and not only on the day of activation."""
+    def test_terminating_a_head_lease_leaves_its_bills_for_finance(self):
+        """What the landlord gives back is a settlement, not a calculation."""
         head, _cheques = self._running()
-        self._bills(head)[3].button_cancel()
-        self.assertFalse(self._entries(head))
-
-    def test_posting_the_first_bill_spreads_the_whole_contract_by_day(self):
-        """BR-028. The whole contract, not the one bill posted: the other
-        three are as much a cost of the year as the first."""
-        head, _cheques = self._running()
-        self._bills(head)[0].action_post()
-        entries = self._entries(head)
-        days = (head.date_end - head.date_start).days + 1
-        self.assertEqual(len(entries), 12)
-        self.assertAlmostEqual(self._charged(entries), RENT, places=2)
-        for entry in entries:
-            month = (entry.date - entry.date.replace(day=1)).days + 1
-            self.assertEqual(entry.date, entry.date + relativedelta(day=31), "dated the last day of its month")
-            self.assertAlmostEqual(self._charged(entry), RENT * month / days, delta=0.011)
-            self.assertEqual(entry.line_ids.account_id, self.expense | self.prepaid)
-        cost = entries.line_ids.filtered(lambda ln: ln.account_id == self.expense)
-        analytic = str(self.building.analytic_account_id.id)
-        self.assertTrue(all(ln.analytic_distribution == {analytic: 100.0} for ln in cost))
-
-    def test_the_cost_does_not_follow_the_cheque_dates(self):
-        """ "Regardless of payment dates": one cheque on the first day and four
-        spread over the year cost the building the same each month."""
-        other = self.env["c2p.building"].create(building_vals(self.env, "LRU", owner_id=self.landlord.id))
-        quarterly, _cheques = self._running()
-        upfront = self._head_lease(building=other)
-        self._issue(upfront, [(upfront.date_start, RENT)])
-        upfront.action_activate()
-        for head in (quarterly, upfront):
-            self._bills(head)[0].action_post()
-        self.assertEqual(
-            [self._charged(entry) for entry in self._entries(quarterly)],
-            [self._charged(entry) for entry in self._entries(upfront)],
-        )
-
-    def test_entries_from_today_on_post_themselves_and_earlier_ones_wait_for_finance(self):
-        """An entry dated before today would rewrite a month already reported."""
-        head, _cheques = self._running(start=self.start - relativedelta(months=2))
-        self._bills(head)[0].action_post()
-        entries = self._entries(head)
-        behind = entries.filtered(lambda m: m.date < self.today)
-        self.assertEqual(len(behind), 2)
-        self.assertEqual(set(behind.mapped("auto_post")), {"no"})
-        self.assertEqual(set((entries - behind).mapped("auto_post")), {"at_date"})
-        self.assertEqual(set(entries.mapped("state")), {"draft"})
-
-    def test_a_cancelled_bill_changes_the_months_ahead_and_not_the_months_behind(self):
-        """BR-028: "amendments create reversal/delta, never overwrite posted
-        periods"."""
-        head, _cheques = self._running(start=self.start - relativedelta(months=2))
         bills = self._bills(head)
         bills[0].action_post()
-        first = self._entries(head)[0]
-        first.action_post()
-        charged = self._charged(first)
-        bills[3].button_cancel()
-        self.assertEqual((first.state, self._charged(first)), ("posted", charged))
-        entries = self._entries(head)
-        self.assertEqual(len(entries), 12)
-        self.assertAlmostEqual(self._charged(entries), RENT - 300000.0, places=2)
-        self.assertEqual(min((entries - first).mapped("date")), first.date + relativedelta(months=1, day=31))
+        head.action_terminate()
+        self.assertEqual(bills.mapped("state"), ["posted", "draft", "draft", "draft"])
+        self.assertIn("1 posted", " ".join(head.message_ids.mapped("body")))
 
-    def test_a_credit_note_from_the_landlord_reduces_what_is_still_to_charge(self):
-        """A discount is given by taking a cheque back and writing a smaller one."""
+
+@tagged("post_install", "-at_install")
+class TestLandlordRentIsSpreadByOdoo(LandlordRentCase):
+    def test_this_module_makes_no_entry_of_its_own_for_the_cost(self):
+        """The first build of landlord rent charged it with monthly entries of
+        its own, where Odoo's deferred expenses already do that. This fails if
+        an entry of ours comes back."""
         head, _cheques = self._running()
-        bill = self._bills(head)[0]
-        bill.action_post()
-        credit = bill._reverse_moves([{"invoice_date": self.today}])
-        self.assertEqual(credit.c2p_head_lease_id, head, "Unstamped, the credit would reduce nothing.")
-        credit.invoice_line_ids.price_unit = 100000.0
-        credit.action_post()
-        self.assertAlmostEqual(self._charged(self._entries(head)), RENT - 100000.0, places=2)
-
-    def test_a_change_after_the_last_day_is_one_entry_that_waits_for_finance(self):
-        """Every day already has its entry, so there is nothing to spread the
-        difference over, and nobody has agreed to it posting itself."""
-        head, _cheques = self._running(start=self.start - relativedelta(years=1))
-        bill = self._bills(head)[0]
-        bill.action_post()
-        entries = self._entries(head)
-        entries.action_post()
-        credit = bill._reverse_moves([{"invoice_date": self.today}])
-        credit.invoice_line_ids.price_unit = 100000.0
-        credit.action_post()
-        late = self._entries(head) - entries
-        self.assertEqual((late.state, late.auto_post, late.date), ("draft", "no", self.today))
-        self.assertAlmostEqual(self._charged(late), -100000.0, places=2)
-        self.assertEqual(set(entries.mapped("state")), {"posted"})
-
-    def test_rent_brought_in_as_an_opening_balance_is_spread_too(self):
-        """The figure is read from the paid-ahead account, so a head lease
-        loaded part-way through its term needs only its balance posting."""
-        head = self._head_lease(state="active")
-        equity = self.env["account.account"].create(
-            {"name": "Opening Balances (test)", "code": "399902", "account_type": "equity"}
-        )
-        self.env["account.move"].create(
-            {
-                "move_type": "entry",
-                "c2p_head_lease_id": head.id,
-                "line_ids": [
-                    (0, 0, {"account_id": self.prepaid.id, "debit": 500000.0}),
-                    (0, 0, {"account_id": equity.id, "credit": 500000.0}),
-                ],
-            }
-        ).action_post()
-        self.assertAlmostEqual(self._charged(self._entries(head)), 500000.0, places=2)
-
-    def test_finance_can_start_the_charge_later_than_the_lease(self):
-        """Whether a rent-free period delays the cost is not ours to decide.
-        The date is finance's, and the money is the same either way."""
-        head, _cheques = self._running()
-        self._bills(head)[0].action_post()
-        head.recognition_start = head.date_start + relativedelta(months=1)
-        entries = self._entries(head)
-        self.assertEqual(len(entries), 11)
-        self.assertEqual(entries[0].date, head.date_start + relativedelta(months=1, day=31))
-        self.assertAlmostEqual(self._charged(entries), RENT, places=2)
+        self._bills(head).action_post()
+        ours = self.env["account.move"].search([("c2p_head_lease_id", "=", head.id)])
+        self.assertEqual(set(ours.mapped("move_type")), {"in_invoice"})
 
     def test_the_charge_cannot_start_outside_the_term(self):
         head = self._head_lease()
         with self.assertRaises(ValidationError):
             head.recognition_start = head.date_end + relativedelta(days=1)
 
-    def test_rent_paid_ahead_is_what_was_billed_less_what_was_charged(self):
-        head, _cheques = self._running(start=self.start - relativedelta(months=2))
-        self._bills(head)[0].action_post()
-        first = self._entries(head)[0]
-        first.action_post()
-        head.invalidate_recordset()
-        self.assertAlmostEqual(head.rent_recognised, self._charged(first), places=2)
-        self.assertAlmostEqual(head.prepaid_rent, 300000.0 - self._charged(first), places=2)
-
-    def test_a_period_cannot_be_charged_twice(self):
+    def test_every_bill_line_carries_the_whole_lease_as_its_period(self):
+        """BR-028, "regardless of payment dates": the period is the lease's on
+        every bill, whenever its cheque falls. Odoo spreads each bill over it."""
+        self._needs_odoo_deferrals()
         head, _cheques = self._running()
-        self._bills(head)[0].action_post()
-        entry = self._entries(head)[0]
-        with self.assertRaises(ValidationError):
-            self.env["account.move"].create(
-                {
-                    "move_type": "entry",
-                    "journal_id": self.journal.id,
-                    "date": entry.date,
-                    "c2p_head_lease_id": head.id,
-                    "c2p_rent_period_end": entry.c2p_rent_period_end,
-                }
-            )
+        lines = self._bills(head).invoice_line_ids
+        self.assertEqual(set(lines.mapped("deferred_start_date")), {head.date_start})
+        self.assertEqual(set(lines.mapped("deferred_end_date")), {head.date_end})
 
-    def test_terminating_the_head_lease_stops_the_entries_still_to_come(self):
+    def test_finance_can_start_the_charge_later_than_the_lease(self):
+        """Whether a rent-free period delays the cost is not ours to decide
+        (OD-36). The date is finance's, and a draft bill follows it."""
+        self._needs_odoo_deferrals()
         head, _cheques = self._running()
-        self._bills(head)[0].action_post()
-        self.assertTrue(self._entries(head))
-        head.action_terminate()
-        self.assertFalse(self._entries(head).filtered(lambda m: m.date > self.today))
+        later = head.date_start + relativedelta(months=1)
+        head.recognition_start = later
+        lines = self._bills(head).invoice_line_ids
+        self.assertEqual(set(lines.mapped("deferred_start_date")), {later})
+        self.assertEqual(set(lines.mapped("deferred_end_date")), {head.date_end})
 
-    def test_with_no_cost_account_chosen_no_rent_is_charged(self):
-        self.env.company.c2p_landlord_rent_expense_account_id = False
+    def test_a_posted_bill_keeps_its_period_and_is_pointed_out(self):
+        """Odoo has already spread it. Changing that means resetting the bill,
+        which is finance's to do knowingly."""
+        self._needs_odoo_deferrals()
+        company = self.env.company
+        company.deferred_expense_journal_id = self.env["account.journal"].search(
+            [("type", "=", "general"), ("company_id", "=", company.id)], limit=1
+        )
+        company.deferred_expense_account_id = self.env["account.account"].create(
+            {"name": "Rent Paid Ahead (test)", "code": "139901", "account_type": "asset_prepayments"}
+        )
         head, _cheques = self._running()
-        self._bills(head)[0].action_post()
-        self.assertFalse(self._entries(head))
-        with self.assertRaisesRegex(UserError, "Settings"):
-            head.with_user(self.finance).action_refresh_rent_entries()
+        bills = self._bills(head)
+        bills[0].action_post()
+        head.recognition_start = head.date_start + relativedelta(months=1)
+        self.assertEqual(bills[0].invoice_line_ids.deferred_start_date, head.date_start)
+        self.assertEqual(set(bills[1:].invoice_line_ids.mapped("deferred_start_date")), {head.recognition_start})
+        self.assertIn("still spread over the earlier", " ".join(head.message_ids.mapped("body")))
 
 
 @tagged("post_install", "-at_install")

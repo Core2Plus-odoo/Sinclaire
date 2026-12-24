@@ -1,20 +1,21 @@
 """What the company owes its landlords, and when that rent is a cost.
 
-The agreement answers those as two separate questions, so they are kept apart
-here (BR-028). What is *owed* follows the cheques: one bill for each date in
-the signed payment schedule. What is a *cost* follows the calendar: the same
-money spread evenly by day over the term, whatever the cheque dates were.
+The agreement answers those as two separate questions (BR-028), and standard
+Odoo answers both. What is *owed* follows the cheques: one vendor bill for each
+date in the signed payment schedule. What is a *cost* follows the calendar:
+each bill line carries the period the rent is for, and Odoo's own deferred
+expenses spread it over those days and report it.
+
+The first build of this charged the rent with monthly entries of its own, kept
+three settings to do it, and showed its own two balances. Odoo already does
+that job, so all of it is gone and nothing here posts, spreads or reports a
+cost. What is left is the part Odoo has no record for: reading the schedule off
+the cheque register and raising the bills.
 
 The client's accounts workflow describes a different shape - the whole contract
 booked as advance rent on the first day. Which of the two it is to be is OD-35;
 this is the BRD's, chosen by C2P on 24 December 2026.
-
-The paid-ahead account sits between the two. Its balance is the rent billed
-ahead of the days it pays for, or, when it is negative, the days already used
-and not yet billed. Nothing here keeps that figure: it is read from the ledger.
 """
-
-from dateutil.relativedelta import relativedelta
 
 from odoo import api
 from odoo import fields
@@ -32,9 +33,8 @@ PRESENTED_STATES = ("deposited", "cleared", "bounced", "replaced")
 class HeadLeaseBilling(models.Model):
     _inherit = "c2p.head.lease"
 
-    move_ids = fields.One2many("account.move", "c2p_head_lease_id", string="Bills and Rent Entries", copy=False)
-    bill_count = fields.Integer(compute="_compute_landlord_ledger", compute_sudo=True)
-    rent_entry_count = fields.Integer(compute="_compute_landlord_ledger", compute_sudo=True)
+    move_ids = fields.One2many("account.move", "c2p_head_lease_id", string="Landlord Bills", copy=False)
+    bill_count = fields.Integer(compute="_compute_bill_count", compute_sudo=True)
     # OD-36. BR-028 says the rent is spread "regardless of ... free periods";
     # the client's landlord rent workbook starts the charge once the free
     # period has ended. Not ours to settle, so the date is a fact finance can
@@ -45,52 +45,20 @@ class HeadLeaseBilling(models.Model):
         tracking=True,
         help="Leave empty to charge the rent as a cost from the first day of the lease. "
         "Set a later date only where finance has agreed that the cost starts later, "
-        "for instance once a rent-free period has ended.",
-    )
-    prepaid_rent = fields.Monetary(
-        compute="_compute_landlord_ledger",
-        compute_sudo=True,
-        string="Rent Paid Ahead",
-        help="Billed by the landlord and not yet charged as a cost, read from the ledger. "
-        "Negative when days have been used that are not yet billed.",
-    )
-    rent_recognised = fields.Monetary(
-        compute="_compute_landlord_ledger",
-        compute_sudo=True,
-        string="Rent Charged to Date",
-        help="Landlord rent posted as a cost of this building so far, read from the ledger.",
+        "for instance once a rent-free period has ended. Each landlord bill carries "
+        "this period, and Odoo spreads the bill over it.",
     )
 
-    @api.depends(
-        "move_ids.state",
-        "move_ids.move_type",
-        "move_ids.line_ids.balance",
-        "move_ids.line_ids.account_id",
-        "company_id.c2p_landlord_prepaid_account_id",
-        "company_id.c2p_landlord_rent_expense_account_id",
-    )
-    def _compute_landlord_ledger(self):
+    @api.depends("move_ids.state", "move_ids.move_type")
+    def _compute_bill_count(self):
         for rec in self:
-            live = rec.move_ids.filtered(lambda m: m.state != "cancel")
-            rec.bill_count = len(live.filtered(lambda m: m.move_type in ("in_invoice", "in_refund")))
-            rec.rent_entry_count = len(live.filtered("c2p_rent_period_end"))
-            posted = rec.move_ids.filtered(lambda m: m.state == "posted").line_ids
-            company = rec.company_id
-            rec.prepaid_rent = sum(
-                posted.filtered(lambda ln, a=company.c2p_landlord_prepaid_account_id: ln.account_id == a).mapped(
-                    "balance"
-                )
-            )
-            rec.rent_recognised = sum(
-                posted.filtered(lambda ln, a=company.c2p_landlord_rent_expense_account_id: ln.account_id == a).mapped(
-                    "balance"
-                )
+            rec.bill_count = len(
+                rec.move_ids.filtered(lambda m: m.state != "cancel" and m.move_type in ("in_invoice", "in_refund"))
             )
 
     @api.constrains("recognition_start", "date_start", "date_end")
     def _check_recognition_start(self):
-        """Outside the term there are no days to spread the rent over, and the
-        whole contract would land on one date."""
+        """Outside the term there are no days to spread the rent over."""
         for rec in self:
             start = rec.recognition_start
             if start and not (rec.date_start <= start <= rec.date_end):
@@ -153,6 +121,63 @@ class HeadLeaseBilling(models.Model):
             )
         )
 
+    def _rent_product(self):
+        """The product a landlord bill line carries, resolved by XML ID.
+
+        Its expense account is finance's to set on the product, where Odoo
+        keeps it for every other purchase, and not a setting of this module.
+        """
+        template = self.env.ref("c2p_property_lease.product_head_lease_rent", raise_if_not_found=False)
+        product = template.product_variant_id if template else False
+        if not product:
+            raise UserError(
+                self.env._(
+                    "The Head Lease Rent product is missing. Repair the module data before raising a landlord bill."
+                )
+            )
+        return product
+
+    def _rent_period(self):
+        """(first day, last day) the rent is a cost for."""
+        self.ensure_one()
+        return self.recognition_start or self.date_start, self.date_end
+
+    def _landlord_bill_line_vals(self, due, amount):
+        self.ensure_one()
+        product = self._rent_product()
+        analytic = self.building_id.analytic_account_id
+        line = {
+            "product_id": product.id,
+            "name": self.env._(
+                "Head lease rent – %(building)s, instalment due %(due)s",
+                building=self.building_id.name,
+                due=due,
+            ),
+            "quantity": 1,
+            "price_unit": amount,
+            # The building is charged through the bill, as any purchase is.
+            # Odoo's deferral carries the same analytic account onto each
+            # month it charges.
+            "analytic_distribution": {str(analytic.id): 100.0} if analytic else False,
+            # No VAT is guessed. Whether a head lease carries any, on what
+            # share of a mixed building, and whether it is inside the cheque,
+            # is OD-37. Left to Odoo the line takes the product's vendor
+            # taxes, or failing those the account's, and Odoo gives a product
+            # the company's default purchase tax when it creates it, which
+            # nobody chose. Finance adds the VAT on the draft where the
+            # landlord charges it.
+            "tax_ids": [(5, 0, 0)],
+        }
+        # BR-028. The period the rent is for, on Odoo's own fields: its
+        # deferred expenses then spread the line over those days, whenever the
+        # cheque falls. The two fields belong to the Accounting app
+        # (Enterprise), a soft dependency like Subscriptions, so they are
+        # filled in only where they exist; the bill is an ordinary one without.
+        if "deferred_start_date" in self.env["account.move.line"]._fields:
+            start, end = self._rent_period()
+            line.update(deferred_start_date=start, deferred_end_date=end)
+        return line
+
     def _landlord_bill_vals(self, due, amount, cheques):
         self.ensure_one()
         return {
@@ -169,30 +194,7 @@ class HeadLeaseBilling(models.Model):
             "c2p_building_id": self.building_id.id,
             "c2p_instalment_date": due,
             "c2p_instrument_id": cheques[:1].id,
-            "invoice_line_ids": [
-                (
-                    0,
-                    0,
-                    {
-                        "name": self.env._(
-                            "Head lease rent – %(building)s, instalment due %(due)s",
-                            building=self.building_id.name,
-                            due=due,
-                        ),
-                        "quantity": 1,
-                        "price_unit": amount,
-                        # Paid ahead, not a cost: the cost is charged by day
-                        # (BR-028). So no analytic account here either, or the
-                        # building would be charged once now and again later.
-                        "account_id": self.company_id.c2p_landlord_prepaid_account_id.id,
-                        # No VAT is guessed. Whether a head lease carries any,
-                        # on what share of a mixed building, and whether it is
-                        # inside the cheque, is OD-37. Finance adds it on the
-                        # draft where the landlord charges it.
-                        "tax_ids": [(5, 0, 0)],
-                    },
-                )
-            ],
+            "invoice_line_ids": [(0, 0, self._landlord_bill_line_vals(due, amount))],
         }
 
     def _raise_landlord_bills(self):
@@ -209,14 +211,6 @@ class HeadLeaseBilling(models.Model):
         # What is created is a draft; posting it is not something this grants.
         for rec in self.sudo():
             rec = rec.with_company(rec.company_id)
-            if not rec.company_id.c2p_landlord_prepaid_account_id:
-                rec.message_post(
-                    body=self.env._(
-                        "No landlord bills raised: no Landlord Rent Paid Ahead account is set for %s.",
-                        rec.company_id.name,
-                    )
-                )
-                continue
             schedule = rec._landlord_instalments()
             if not schedule:
                 rec.message_post(
@@ -264,16 +258,6 @@ class HeadLeaseBilling(models.Model):
             "context": {"create": False, "default_move_type": "in_invoice"},
         }
 
-    def action_view_rent_entries(self):
-        return {
-            "type": "ir.actions.act_window",
-            "name": self.env._("Landlord Rent Entries"),
-            "res_model": "account.move",
-            "views": [(self.env.ref("account.view_move_tree").id, "list"), (False, "form")],
-            "domain": [("c2p_head_lease_id", "in", self.ids), ("c2p_rent_period_end", "!=", False)],
-            "context": {"create": False},
-        }
-
     def action_view_cheques(self):
         action = super().action_view_cheques()
         # The register's list, which carries Deposit, Cleared and Bounced.
@@ -287,214 +271,56 @@ class HeadLeaseBilling(models.Model):
         for cheque in self.sudo().payment_ids.sorted(lambda p: (p.maturity_date or p.date, p.id)):
             cheque._settle_instalment()
 
-    # ------------------------------------------------- the cost, by day (BR-028)
-    def _rent_accounts(self):
-        """(paid-ahead account, rent cost account, journal), or nothing until
-        finance has chosen all three. None of them is guessed."""
-        self.ensure_one()
-        company = self.company_id
-        chosen = (
-            company.c2p_landlord_prepaid_account_id,
-            company.c2p_landlord_rent_expense_account_id,
-            company.c2p_landlord_rent_journal_id,
-        )
-        return chosen if all(chosen) else None
+    # --------------------------------------------- the period, when it changes
+    def _sync_rent_period(self):
+        """A draft bill follows the head lease; a posted one is finance's.
 
-    def _rent_entries(self):
-        return (
-            self.env["account.move"]
-            .sudo()
-            .search(
-                [
-                    ("c2p_head_lease_id", "in", self.ids),
-                    ("c2p_rent_period_end", "!=", False),
-                    ("state", "!=", "cancel"),
-                ]
-            )
-        )
-
-    def _paid_ahead_lines(self, states):
-        self.ensure_one()
-        return (
-            self.env["account.move.line"]
-            .sudo()
-            .search(
-                [
-                    ("move_id.c2p_head_lease_id", "=", self.id),
-                    ("account_id", "=", self.company_id.c2p_landlord_prepaid_account_id.id),
-                    ("parent_state", "in", states),
-                ]
-            )
-        )
-
-    def _rent_still_to_charge(self):
-        """Everything that is not yet a cost.
-
-        What the ledger holds as paid ahead, plus the bills finance has not
-        posted yet. Read this way round, and not as "contract less charged",
-        so that one figure answers for a credit note, an opening balance
-        brought from another system and an entry somebody reversed: each of
-        them moves the paid-ahead account, and nothing else needs telling.
+        Odoo has already spread a posted bill over the period it carried.
+        Changing that means resetting the bill, which removes and rebuilds
+        Odoo's entries, so it is pointed out and left for finance to do
+        knowingly.
         """
-        self.ensure_one()
-        posted = self._paid_ahead_lines(("posted",))
-        unposted_bills = self._paid_ahead_lines(("draft",)).filtered(lambda ln: ln.move_id.move_type == "in_invoice")
-        return self.currency_id.round(sum((posted | unposted_bills).mapped("balance")))
-
-    @staticmethod
-    def _month_slices(start, end):
-        """[(first day, last day)] for each calendar month, or part of one,
-        from `start` to `end` inclusive."""
-        slices, cursor = [], start
-        while cursor <= end:
-            month_end = cursor + relativedelta(day=31)
-            slices.append((cursor, min(month_end, end)))
-            cursor = month_end + relativedelta(days=1)
-        return slices
-
-    def _rent_entry_vals(self, accounts, first, last, amount, today):
-        self.ensure_one()
-        prepaid, expense, journal = accounts
-        analytic = self.building_id.analytic_account_id
-        label = self.env._(
-            "Landlord rent – %(building)s, %(first)s to %(last)s",
-            building=self.building_id.name,
-            first=first,
-            last=last,
-        )
-        debit, credit = (amount, 0.0) if amount > 0 else (0.0, -amount)
-        partner = self.landlord_id.id
-        return {
-            "move_type": "entry",
-            "journal_id": journal.id,
-            "company_id": self.company_id.id,
-            "date": last,
-            "ref": label,
-            "c2p_head_lease_id": self.id,
-            "c2p_building_id": self.building_id.id,
-            "c2p_rent_period_end": last,
-            # Odoo posts these on their own date, as it does its own deferrals.
-            # One dated before today would rewrite a month already reported,
-            # so it is left as a plain draft for finance to post knowingly.
-            "auto_post": "at_date" if last >= today else "no",
-            "line_ids": [
-                (
-                    0,
-                    0,
-                    {
-                        "name": label,
-                        "account_id": expense.id,
-                        "partner_id": partner,
-                        "debit": debit,
-                        "credit": credit,
-                        "analytic_distribution": {str(analytic.id): 100.0} if analytic else False,
-                    },
-                ),
-                (
-                    0,
-                    0,
-                    {"name": label, "account_id": prepaid.id, "partner_id": partner, "debit": credit, "credit": debit},
-                ),
-            ],
-        }
-
-    def _refresh_rent_entries(self):
-        """BR-028: rebuild the rent entries that have not been posted.
-
-        "Spread over the service period regardless of payment dates, free
-        periods, deposits or PDCs", so the rate is the money still to charge
-        divided by the days still to run, and a month costs its days at that
-        rate. The last entry takes whatever rounding is left, so the entries
-        always add up to the bills.
-
-        "Amendments create reversal/delta, never overwrite posted periods":
-        only drafts are rebuilt. A cheque replaced at a lower figure, a credit
-        note or a new end date changes the months ahead and leaves the months
-        behind as they were reported.
-
-        Nothing is built until finance has posted something for this head
-        lease. Until then nobody in finance has agreed to the figures, and
-        these entries post themselves.
-        """
-        Move = self.env["account.move"].sudo()
-        today = fields.Date.context_today(self)
+        if "deferred_start_date" not in self.env["account.move.line"]._fields:
+            return
         for rec in self.sudo():
-            accounts = rec._rent_accounts()
-            if not accounts or rec.state != "active":
-                continue
-            entries = rec._rent_entries()
-            posted = entries.filtered(lambda m: m.state == "posted")
-            (entries - posted).unlink()
-            if not rec._paid_ahead_lines(("posted",)):
-                continue
-            first = rec.recognition_start or rec.date_start
-            if posted:
-                first = max(first, max(posted.mapped("c2p_rent_period_end")) + relativedelta(days=1))
-            still = rec._rent_still_to_charge()
-            if rec.currency_id.is_zero(still):
-                continue
-            slices = rec._month_slices(first, rec.date_end)
-            # After the last day there is nothing left to spread over. What
-            # remains is one entry, and it waits for finance like any other
-            # that does not belong to a month still ahead.
-            late = not slices
-            if late:
-                slices = [(max(first, today), max(first, today))]
-            days = sum((last - start).days + 1 for start, last in slices)
-            vals_list, done_days, done_amount = [], 0, 0.0
-            for start, last in slices:
-                done_days += (last - start).days + 1
-                upto = rec.currency_id.round(still * done_days / days)
-                if not rec.currency_id.is_zero(upto - done_amount):
-                    vals = rec._rent_entry_vals(accounts, start, last, upto - done_amount, today)
-                    vals_list.append({**vals, "auto_post": "no"} if late else vals)
-                done_amount = upto
-            made = Move.create(vals_list)
-            waiting = made.filtered(lambda m: m.auto_post == "no")
-            if waiting:
+            period = rec._rent_period()
+            bills = rec.move_ids.filtered(lambda m: m.move_type == "in_invoice" and m.state in LIVE_INVOICE_STATES)
+            lines = bills.invoice_line_ids.filtered("deferred_start_date")
+            lines.filtered(lambda ln: ln.parent_state == "draft").write(
+                {"deferred_start_date": period[0], "deferred_end_date": period[1]}
+            )
+            stale = lines.filtered(
+                lambda ln, p=period: ln.parent_state == "posted" and (ln.deferred_start_date, ln.deferred_end_date) != p
+            ).move_id
+            if stale:
                 rec.message_post(
                     body=self.env._(
-                        "Landlord rent entries dated before today, waiting for finance to post: %(count)s.",
-                        count=len(waiting),
+                        "The rent period changed. These posted bills are still spread over the earlier "
+                        "one, for finance to reset and post again: %s.",
+                        ", ".join(stale.mapped("name")),
                     )
                 )
 
-    def action_refresh_rent_entries(self):
-        if not self.env.user.has_group("account.group_account_invoice"):
-            raise UserError(self.env._("Rebuilding the landlord rent entries is a finance action."))
-        for rec in self:
-            if not rec._rent_accounts():
-                raise UserError(
-                    self.env._(
-                        "Choose the landlord rent accounts and journal in Settings before any rent can be charged."
-                    )
-                )
-        self._refresh_rent_entries()
-        return self.action_view_rent_entries()
-
-    def _stop_rent_entries(self):
-        """The head lease has ended early: nothing more is charged.
-
-        The entries still to come are removed. Bills and whatever sits paid
-        ahead are left exactly as they are, because what the landlord gives
-        back, and when, is a settlement and not a calculation.
-        """
-        today = fields.Date.context_today(self)
+    def _report_bills_left_standing(self):
+        """The head lease has ended early. What the landlord gives back, and
+        when, is a settlement and not a calculation, so no bill is touched:
+        finance is told what is still standing, and Odoo goes on spreading a
+        posted bill until they credit or reset it."""
         for rec in self.sudo():
-            ahead = rec._rent_entries().filtered(lambda m, t=today: m.state == "draft" and m.date > t)
-            if ahead:
-                ahead.unlink()
+            bills = rec.move_ids.filtered(lambda m: m.move_type == "in_invoice" and m.state in LIVE_INVOICE_STATES)
+            if bills:
                 rec.message_post(
                     body=self.env._(
-                        "Landlord rent entries still to come, removed: %(count)s. Draft bills and any "
-                        "rent paid ahead are left for finance to settle with the landlord.",
-                        count=len(ahead),
+                        "Landlord bills left as they are, for finance to settle with the landlord: "
+                        "%(draft)s draft, %(posted)s posted.",
+                        draft=len(bills.filtered(lambda m: m.state == "draft")),
+                        posted=len(bills.filtered(lambda m: m.state == "posted")),
                     )
                 )
 
     # ------------------------------------------------------------- transitions
     def write(self, vals):
-        """BR-015 and BR-028 hang on the transition, not the button.
+        """BR-015 hangs on the transition, not the button.
 
         `state` is an ordinary field here and the status bar writes it, so a
         hook on Activate alone would be walked round. A head lease created
@@ -506,7 +332,7 @@ class HeadLeaseBilling(models.Model):
         ending = self.filtered(lambda r: r.state == "active") if target == "terminated" else self.browse()
         result = super().write(vals)
         starting._raise_landlord_bills()
-        ending._stop_rent_entries()
-        if {"recognition_start", "date_end"} & set(vals):
-            self._refresh_rent_entries()
+        ending._report_bills_left_standing()
+        if {"recognition_start", "date_start", "date_end"} & set(vals):
+            self._sync_rent_period()
         return result

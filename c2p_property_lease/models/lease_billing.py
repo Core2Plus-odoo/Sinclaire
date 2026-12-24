@@ -18,6 +18,9 @@ from .lease import CHEQUE_PLAN
 # A cheque in one of these no longer stands against an instalment.
 WITHDRAWN_CHEQUE_STATES = ("cancelled", "replaced")
 
+# BRD §6.1. A deposit is owed back, so the only accounts it may sit in.
+DEPOSIT_ACCOUNT_TYPES = ("liability_current", "liability_non_current")
+
 
 class LeaseBilling(models.Model):
     _inherit = "c2p.lease"
@@ -60,10 +63,28 @@ class LeaseBilling(models.Model):
         """
         for rec in self:
             rec.invoice_count = len(rec.invoice_ids)
-            deposits = rec._tenancy_chain().invoice_ids.filtered(lambda m: m.c2p_is_deposit and m.state == "posted")
-            owed_back = deposits.line_ids.filtered(lambda ln: ln.account_id.internal_group == "liability")
-            invoiced = deposits.filtered(lambda m: m.move_type == "out_invoice")
-            rec.deposit_received = 0.0 - sum(owed_back.mapped("balance")) - sum(invoiced.mapped("amount_residual"))
+            invoiced = rec._posted_deposit_moves().filtered(lambda m: m.move_type == "out_invoice")
+            owed_back = sum(rec._deposit_held_by_account().values())
+            rec.deposit_received = owed_back - sum(invoiced.mapped("amount_residual"))
+
+    def _posted_deposit_moves(self):
+        """Every posted document of this tenancy's deposit, and of the
+        tenancies it renews."""
+        self.ensure_one()
+        return self._tenancy_chain().invoice_ids.filtered(lambda m: m.c2p_is_deposit and m.state == "posted")
+
+    def _deposit_held_by_account(self):
+        """{account: what the ledger owes the tenant in it}.
+
+        The one reading of where a deposit sits: the figure on the tenancy and
+        the credit note that releases it are both drawn from this, so they
+        cannot disagree about which lines are the deposit.
+        """
+        held = {}
+        for line in self._posted_deposit_moves().line_ids:
+            if line.account_id.internal_group == "liability":
+                held[line.account_id] = held.get(line.account_id, 0.0) - line.balance
+        return held
 
     # --------------------------------------------------------------- schedule
     def _cheques_by_instalment(self, periods):
@@ -333,9 +354,36 @@ class LeaseBilling(models.Model):
                 )
 
     # ---------------------------------------------------------------- deposit
-    def _deposit_line_vals(self, amount):
-        account = self.company_id.c2p_tenant_deposit_account_id
+    def _deposit_product(self):
+        """The product a deposit line carries, resolved by XML ID."""
+        template = self.env.ref("c2p_property_lease.product_security_deposit", raise_if_not_found=False)
+        product = template.product_variant_id if template else False
+        if not product:
+            raise UserError(
+                self.env._(
+                    "The Security Deposit product is missing. Repair the module data before invoicing a deposit."
+                )
+            )
+        return product
+
+    def _deposit_account(self):
+        """Where a deposit is posted: the Security Deposit product's income
+        account for this company, and only when that is a liability.
+
+        BRD §6.1: a deposit is owed back to the tenant and is never income.
+        The account is finance's to set on the product, where Odoo keeps it for
+        every other charge (BR-110). Left unset, Odoo would fall back to the
+        product category's income account and report the deposit as revenue,
+        so an account of any other kind counts as none.
+        """
+        self.ensure_one()
+        account = self._deposit_product().with_company(self.company_id).property_account_income_id
+        return account if account.account_type in DEPOSIT_ACCOUNT_TYPES else account.browse()
+
+    def _deposit_line_vals(self, amount, account):
+        product = self._deposit_product()
         return {
+            "product_id": product.id,
             "name": self.env._(
                 "Security deposit – Unit %(unit)s, %(building)s",
                 unit=self.unit_id.name,
@@ -343,11 +391,18 @@ class LeaseBilling(models.Model):
             ),
             "quantity": 1,
             "price_unit": amount,
+            # Stated, and not left for Odoo to work out from the product, so
+            # that a fiscal position or a later change to the product cannot
+            # move a deposit out of the liability it was checked against.
             "account_id": account.id,
+            # A deposit is not a supply, so it never carries VAT. Stated, and
+            # not read from the product: Odoo gives a product the company's
+            # default sales tax when it creates it, and every other company's
+            # as well, so a tax can be on the product that nobody chose.
             "tax_ids": [(5, 0, 0)],
         }
 
-    def _deposit_move_vals(self, move_type, amount):
+    def _deposit_move_vals(self, move_type, lines):
         return {
             "move_type": move_type,
             "partner_id": self.tenant_id.id,
@@ -356,7 +411,7 @@ class LeaseBilling(models.Model):
             "c2p_building_id": self.building_id.id,
             "invoice_origin": self.name,
             "c2p_is_deposit": True,
-            "invoice_line_ids": [(0, 0, self._deposit_line_vals(amount))],
+            "invoice_line_ids": [(0, 0, line) for line in lines],
         }
 
     def _raise_deposit_invoice(self):
@@ -367,10 +422,12 @@ class LeaseBilling(models.Model):
         Move = self.env["account.move"].sudo()
         if not self.security_deposit:
             return Move
-        if not self.company_id.c2p_tenant_deposit_account_id:
+        account = self._deposit_account()
+        if not account:
             self.message_post(
                 body=self.env._(
-                    "The security deposit was not invoiced: no Tenant Deposits account is set for %s.",
+                    "The security deposit was not invoiced: the Security Deposit product has no "
+                    "liability account as its income account for %s.",
                     self.company_id.name,
                 )
             )
@@ -385,7 +442,7 @@ class LeaseBilling(models.Model):
         due = self.security_deposit - sum(m.amount_total * (-1 if m.move_type == "out_refund" else 1) for m in asked)
         if self.currency_id.compare_amounts(due, 0.0) <= 0:
             return Move
-        vals = self._deposit_move_vals("out_invoice", due)
+        vals = self._deposit_move_vals("out_invoice", [self._deposit_line_vals(due, account)])
         return Move.create(
             {
                 **vals,
@@ -407,7 +464,18 @@ class LeaseBilling(models.Model):
         ):
             return Move
         lease = self.sudo().with_company(self.company_id)
-        release = Move.create(lease._deposit_move_vals("out_refund", self.deposit_received))
+        # Out of the account each part of the deposit sits in, which is not
+        # necessarily the one the product names today: finance can point the
+        # product elsewhere after a deposit was taken, and the increase a
+        # renewal asks for then sits in a second account. Released from the
+        # product's account, the first would hold the tenant's money for ever.
+        remaining, lines = self.deposit_received, []
+        for account, held in lease._deposit_held_by_account().items():
+            part = min(held, remaining)
+            if self.currency_id.compare_amounts(part, 0.0) > 0:
+                lines.append(lease._deposit_line_vals(part, account))
+                remaining -= part
+        release = Move.create(lease._deposit_move_vals("out_refund", lines))
         self.message_post(body=self.env._("Draft credit note raised to release the deposit, for finance to post."))
         return release
 

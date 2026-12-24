@@ -5,36 +5,12 @@ from odoo import models
 class ResCompany(models.Model):
     _inherit = "res.company"
 
-    # The account is finance's to choose: the UAE chart ships none for tenants'
-    # deposits, and a code invented here would be a guess in their ledger.
-    c2p_tenant_deposit_account_id = fields.Many2one(
-        "account.account",
-        string="Tenant Deposits Account",
-        domain="[('account_type', 'in', ('liability_current', 'liability_non_current'))]",
-        help="Security deposits held for tenants. A liability: the money is owed back.",
-    )
-    # Landlord rent (BR-028). Three choices, all finance's: where a landlord's
-    # bill sits until its days are used, where the cost then goes, and the
-    # journal the daily spread is posted in. Without all three no rent entry is
-    # made, because a guessed account is worse than a missing entry.
-    c2p_landlord_prepaid_account_id = fields.Many2one(
-        "account.account",
-        string="Landlord Rent Paid Ahead Account",
-        domain="[('account_type', 'in', ('asset_prepayments', 'asset_current'))]",
-        help="Landlord bills are posted here. The balance is rent billed ahead of the days it pays for.",
-    )
-    c2p_landlord_rent_expense_account_id = fields.Many2one(
-        "account.account",
-        string="Landlord Rent Cost Account",
-        domain="[('account_type', 'in', ('expense', 'expense_direct_cost'))]",
-        help="Where landlord rent is charged, day by day, against each building.",
-    )
-    c2p_landlord_rent_journal_id = fields.Many2one(
-        "account.journal",
-        string="Landlord Rent Journal",
-        domain="[('type', '=', 'general')]",
-        help="The journal the monthly landlord rent entries are posted in.",
-    )
+    # No accounts are chosen here. Where a security deposit is posted, and
+    # where landlord rent is charged, are the accounts on the two products
+    # (Security Deposit, Head Lease Rent); how landlord rent is spread is
+    # Odoo's own deferred expense setting. Each had a setting of this module
+    # until 20.0.1.47.0, beside the place Odoo already keeps it.
+
     # Who an acquisition is handed to when nobody has said otherwise. The
     # client asked for this by name - their Head of Accounts as the Finance
     # reviewer and their CEO as the approver, every time a building enters the
@@ -62,14 +38,6 @@ class ResCompany(models.Model):
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
-    c2p_tenant_deposit_account_id = fields.Many2one(related="company_id.c2p_tenant_deposit_account_id", readonly=False)
-    c2p_landlord_prepaid_account_id = fields.Many2one(
-        related="company_id.c2p_landlord_prepaid_account_id", readonly=False
-    )
-    c2p_landlord_rent_expense_account_id = fields.Many2one(
-        related="company_id.c2p_landlord_rent_expense_account_id", readonly=False
-    )
-    c2p_landlord_rent_journal_id = fields.Many2one(related="company_id.c2p_landlord_rent_journal_id", readonly=False)
     c2p_acquisition_finance_user_id = fields.Many2one(
         related="company_id.c2p_acquisition_finance_user_id", readonly=False
     )

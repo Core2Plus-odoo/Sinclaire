@@ -215,14 +215,18 @@ def confirm_by_bank(cheques):
     return cheques
 
 
+def deposit_product(env):
+    return env.ref("c2p_property_lease.product_security_deposit").product_variant_id
+
+
 def deposit_account(env):
-    """The company's Tenant Deposits account, chosen as finance would."""
-    company = env.company
-    if not company.c2p_tenant_deposit_account_id:
-        company.c2p_tenant_deposit_account_id = env["account.account"].create(
-            {"name": "Tenant Deposits", "code": "239901", "account_type": "liability_current"}
-        )
-    return company.c2p_tenant_deposit_account_id
+    """The liability account finance sets on the Security Deposit product."""
+    product = deposit_product(env).with_company(env.company)
+    if product.property_account_income_id.code != "239901":
+        product.property_account_income_id = env["account.account"].search([("code", "=", "239901")], limit=1) or env[
+            "account.account"
+        ].create({"name": "Tenant Deposits", "code": "239901", "account_type": "liability_current"})
+    return product.property_account_income_id
 
 
 def pay_invoice(invoice):
@@ -241,26 +245,15 @@ def receive_deposit(lease):
     return pay_invoice(lease._raise_deposit_invoice())
 
 
-def landlord_rent_accounts(env):
-    """The three choices finance makes before landlord rent can be charged."""
-    company = env.company
-    if not company.c2p_landlord_prepaid_account_id:
-        Account = env["account.account"]
-        company.write(
-            {
-                "c2p_landlord_prepaid_account_id": Account.create(
-                    {"name": "Landlord Rent Paid Ahead", "code": "139901", "account_type": "asset_prepayments"}
-                ).id,
-                "c2p_landlord_rent_expense_account_id": Account.create(
-                    {"name": "Head Lease Rent", "code": "409901", "account_type": "expense_direct_cost"}
-                ).id,
-                "c2p_landlord_rent_journal_id": env["account.journal"]
-                .create({"name": "Landlord Rent", "code": "LRNT", "type": "general"})
-                .id,
-            }
-        )
-    return (
-        company.c2p_landlord_prepaid_account_id,
-        company.c2p_landlord_rent_expense_account_id,
-        company.c2p_landlord_rent_journal_id,
-    )
+def head_lease_rent_product(env):
+    return env.ref("c2p_property_lease.product_head_lease_rent").product_variant_id
+
+
+def landlord_rent_cost_account(env):
+    """The expense account finance sets on the Head Lease Rent product."""
+    product = head_lease_rent_product(env).with_company(env.company)
+    if product.property_account_expense_id.code != "409901":
+        product.property_account_expense_id = env["account.account"].search([("code", "=", "409901")], limit=1) or env[
+            "account.account"
+        ].create({"name": "Head Lease Rent", "code": "409901", "account_type": "expense_direct_cost"})
+    return product.property_account_expense_id
