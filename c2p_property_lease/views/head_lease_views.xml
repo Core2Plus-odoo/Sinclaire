@@ -99,8 +99,14 @@
                             <field name="cheque_count"/>
                             <field name="instalment_amount"/>
                             <field name="security_deposit"/>
+                            <!-- The context is what lets an account be created
+                                 from here. Odoo 20's bank account form shows no
+                                 Partner box outside developer mode and takes the
+                                 holder from `default_partner_id`; without it the
+                                 save fails on a required field nobody can see. -->
                             <field name="landlord_bank_id"
-                                   domain="[('partner_id','=',landlord_id)]"/>
+                                   domain="[('partner_id','=',landlord_id)]"
+                                   context="{'default_partner_id': landlord_id}"/>
                             <field name="escalation_pct"/>
                             <field name="paid_amount"/>
                             <field name="outstanding_amount"/>
