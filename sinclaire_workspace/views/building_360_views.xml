@@ -128,16 +128,23 @@
               market rent of all units, contracted rent - because those are
               the inputs somebody checks when a coverage figure looks wrong.
             -->
-            <xpath expr="//field[@name='gross_margin']" position="attributes">
+            <!--
+              `//sheet//field`, not `//field`. The KPI row above is inserted
+              before the sheet by this same view, so by the time these run a
+              bare `//field` path for the occupancy figure finds the tile
+              first and hides that: the tiles showed a label and no number,
+              and the duplicates stayed. Found on production, 24 December 2026.
+            -->
+            <xpath expr="//sheet//field[@name='gross_margin']" position="attributes">
                 <attribute name="invisible">operating_model != 'brokerage'</attribute>
             </xpath>
-            <xpath expr="//field[@name='coverage_ratio']" position="attributes">
+            <xpath expr="//sheet//field[@name='coverage_ratio']" position="attributes">
                 <attribute name="invisible">operating_model != 'brokerage'</attribute>
             </xpath>
-            <xpath expr="//field[@name='breakeven_occupancy']" position="attributes">
+            <xpath expr="//sheet//field[@name='breakeven_occupancy']" position="attributes">
                 <attribute name="invisible">operating_model != 'brokerage'</attribute>
             </xpath>
-            <xpath expr="//field[@name='occupancy_rate']" position="attributes">
+            <xpath expr="//sheet//field[@name='occupancy_rate']" position="attributes">
                 <attribute name="invisible">operating_model != 'brokerage'</attribute>
             </xpath>
             <xpath expr="//field[@name='code']" position="before">
