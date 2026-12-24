@@ -173,26 +173,29 @@ that the bridge touches; it is a fast loop, not the proof.
 
 - The upgrade to `20.0.1.51.0` and the install of the bridge from Apps both
   completed; the install took six seconds.
-- 57 checks, run as six users - a requester, a property manager, two named
-  approvers holding no property role, a requester who is also named, and an
-  Approvals Officer - inside savepoints that were all rolled back. 57 of 57 as
-  expected, and the counts of users, partners, approval requests, approval
-  types and the three records were the same after as before.
-- Eight of the 57 are the app by itself on a request raised by hand: it is
+- 54 checks on the code as it is here, run as six users - a requester, a
+  property manager, two named approvers holding no property role, a requester
+  who is also named, and an Approvals Officer - inside savepoints that were all
+  rolled back. 54 of 54 as expected, and the counts of users, partners,
+  approval requests, approval types and the three records were the same after
+  as before.
+- Eight of the 54 are the app by itself on a request raised by hand: it is
   pending once its owner submits it; an officer decides another approver's
   line; an approval is taken back; the request gains an approver, and gains
   one from an officer who does not own it; the owner cancels; the owner cannot
   take it back to draft; an officer can.
-- The first run was 53 of 58. All five traced to one fact about the app, the
-  owner's missing right to reopen a cancelled request, and two of them were on
-  an exception's request. That is the origin of the rule above.
+- The first run, of an earlier version, was 53 of 58. All five traced to one
+  fact about the app, the owner's missing right to reopen a cancelled request,
+  and two of them were on an exception's request. That is the origin of the
+  rule above.
 - The two screens were opened and looked at: the exception with its request
   shown and no Approve or Reject, and the approval request with its owner,
   type, contact, amount, reference, summary, the to-do for the approver and the
   way back to the record. Looking found three things the tests had not, all
-  fixed: a count of nought was dropped from the summary, because it was tested
-  against `False`; the deadline was printed as `01/07/2027`; and the button's
-  icon was an `fa-` name, which Odoo 20 draws as a placeholder.
+  fixed, and looked at again afterwards: a count of nought was dropped from
+  the summary, because it was tested against `False`; the deadline was printed
+  as `01/07/2027`; and the button's icon was an `fa-` name, which Odoo 20
+  draws as a placeholder.
 
 **In CI**: the eleven gates, and the Odoo tests on the four modules CI can
 install. **NOT RUN in CI:** every test of `c2p_property_approvals`.
