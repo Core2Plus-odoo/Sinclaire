@@ -107,10 +107,21 @@ database upgraded from `20.0.1.49.0`:
   now refuses it by name.
 - The eleven pre-push gates pass.
 
-**On Enterprise: NOT RUN** at the time of writing. The cheque wizards post
-nothing, and the stages and the form are CRM's own in both editions, so no
-difference is expected; that is a plan until the staging build has taken the
-upgrade.
+**Verified on Enterprise**, 24 December 2026, on the Odoo.sh staging build:
+
+- The upgrade to `20.0.1.50.0` loaded without error. Its only warnings are the
+  four standing `compute_sudo` notices.
+- A database that had Odoo's four stages came out with the eleven, in order,
+  under the same ids as the database where they were set by hand.
+- On a head lease of 39 months, Issue Landlord Cheques offered four lines and
+  issued them; opened again it offered none and said why on the form; the same
+  four lines typed in were refused; started a year on, a few days early, it
+  offered the second year.
+- Register PDCs offered nothing on a tenancy with its cheques in, and the whole
+  schedule on one with none.
+- The enquiry form is served with Create Tenancy on every opportunity without a
+  tenancy and the Unit in the contact group, and Property, Operations has
+  Enquiries.
 
 ## Reconciliation
 
@@ -129,4 +140,4 @@ Baseline counts: Built 21 to 22, Not started 125 to 124.
 
 ## Next action
 
-C2P's decision on the merge, after the staging build has taken the upgrade.
+C2P's decision on the merge.

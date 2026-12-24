@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!--
+      Three approval types and nobody named on any of them. Who approves a
+      cheque exception, a cheque hold or a third-party undertaking is the
+      client's to say (OD-11) and is said here, in Approvals, by naming
+      approvers on the type. Until somebody is named a request stays on its own
+      Approve and Reject buttons, decided as before.
+
+      noupdate: the approvers, the minimum and the wording belong to whoever
+      administers Approvals once this has loaded, and an upgrade must not put
+      them back.
+    -->
+    <record id="approval_category_cheque_exception" model="approval.category">
+        <field name="name">Cheque exception</field>
+        <field name="description">Activating a tenancy before all of its cheques are in hand. Raised from the exception itself.</field>
+        <field name="sequence">90</field>
+        <field name="has_partner">optional</field>
+        <field name="has_reference">optional</field>
+        <field name="has_amount">optional</field>
+        <field name="requirer_document">optional</field>
+        <field name="approval_minimum">1</field>
+    </record>
+
+    <record id="approval_category_cheque_hold" model="approval.category">
+        <field name="name">Cheque hold</field>
+        <field name="description">Presenting a tenant's cheque later than its date. Raised from the hold request itself.</field>
+        <field name="sequence">91</field>
+        <field name="has_partner">optional</field>
+        <field name="has_reference">optional</field>
+        <field name="has_amount">optional</field>
+        <field name="requirer_document">optional</field>
+        <field name="approval_minimum">1</field>
+    </record>
+
+    <record id="approval_category_cheque_undertaking" model="approval.category">
+        <field name="name">Third-party cheque undertaking</field>
+        <field name="description">Accepting rent cheques signed by somebody other than the tenant. Raised from the undertaking itself.</field>
+        <field name="sequence">92</field>
+        <field name="has_partner">optional</field>
+        <field name="has_reference">optional</field>
+        <field name="requirer_document">optional</field>
+        <field name="approval_minimum">1</field>
+    </record>
+</odoo>

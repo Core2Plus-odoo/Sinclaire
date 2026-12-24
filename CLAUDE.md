@@ -7,13 +7,14 @@ stand*. This file is *how to work here*.
 ## What this is
 
 Odoo 20 Enterprise property-management modules for **New Sinclair Property
-Management LLC**, built by C2P Consultants. Four addons, in three layers:
+Management LLC**, built by C2P Consultants. Five addons, in three layers:
 
 | Module | Layer | What it is |
 | --- | --- | --- |
 | `sinclaire_base` | 1 | Company branding, shared config, and the `sin-*` design tokens and components |
 | `c2p_property_lease` | 2 | Buildings, units, tenancies, head leases, cheque register, bank facilities |
 | `c2p_ceo_command_center` | 2 | Leadership dashboard over the above |
+| `c2p_property_approvals` | 2 | The rules that let three decisions be taken in Odoo's Approvals app — a bridge, installed only where Approvals is |
 | `sinclaire_workspace` | 3 | Role-aware workspaces and the 360 screens — presentation only |
 
 Versions are in the manifests; this table deliberately does not repeat them,
@@ -66,6 +67,17 @@ An Enterprise app stays a soft dependency (hard rule 2), so the standard answer
 is often *fill in Odoo's own field where it exists* and behave as an ordinary
 record where it does not. And a standard feature that has not been run on the
 Enterprise build is a plan, not a finding: say `NOT RUN` until it has.
+
+One case cannot be soft. Where our rules have to sit **on the Enterprise app's
+own records**, a registry check cannot carry them, because a model that may not
+exist cannot be inherited. Those rules go in a bridge module of their own that
+names the app in `depends` - `c2p_property_approvals` is the only one (NS-025) -
+so the modules beneath it still install and are tested on Community. The price
+is that CI cannot install the bridge: `tools/ci_addons.py` reports it as
+skipped, its tests run only on a database that has the app, and the task record
+says where that was. Never put a stand-in for an Enterprise app anywhere in this
+repository to get round that. Odoo.sh lists this repository ahead of Enterprise
+on the addons path, so a folder here named for the app is the one it would load.
 
 ## Engineering standard
 
@@ -304,6 +316,15 @@ learned the hard way:
   the audit trail is at stake. It is **not** acceptable for a privileged act:
   the cheque-exception approver check deliberately ignores its context key,
   because otherwise the bypass just moves one layer down.
+
+- **A standard app that routes is not yet a control.** NS-025 moved three
+  decisions into Approvals, and Approvals by itself lets an officer decide on
+  anybody's line, lets a request gain an approver, and lets an approval be
+  taken back. The rules that close those sit on the approver lines and on
+  `write`, each paired with a test of what the app does on a request of its
+  own - a refusal proves nothing about our rule if the app would have refused
+  anyway. Two records then hold one decision, so one map says how their states
+  correspond and every path that changes either ends by asserting it.
 
 - **A control that has to be relaxed becomes a setting that ships on.** It is
   not deleted and not commented out. NS-021 is the pattern: the document hold

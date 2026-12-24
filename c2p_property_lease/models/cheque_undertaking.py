@@ -46,6 +46,10 @@ UNDERTAKING_STATES = [
 # once as a result.
 PENDING_STATES = ("submitted",)
 
+# Reaching either is the privileged act - accepting, or refusing, somebody
+# else's cheque - so both are guarded on the write and not only in the action.
+DECISION_STATES = ("approved", "rejected")
+
 # The state a cheque is covered by. Anything else is not entitlement.
 COVERING_STATES = ("approved",)
 
@@ -243,6 +247,31 @@ class C2pChequeUndertaking(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        """Who may decide is checked on the write, whatever the context says.
+
+        Until NS-025 `_check_approver` ran only in Approve and Reject, so the
+        context key those actions set was the whole of the control: a user
+        with write access who set it could approve an undertaking they had
+        raised themselves by writing `state`. The same fault was in the hold
+        request and is closed the same way there.
+        """
+        target = vals.get("state")
+        deciding = self.filtered(lambda rec: rec.state != target) if target in DECISION_STATES else self.browse()
+        if deciding:
+            deciding._check_approver()
+            if any(rec.state not in PENDING_STATES for rec in deciding):
+                raise UserError(self.env._("Only a submitted undertaking can be decided."))
+        self._check_write_is_allowed(vals)
+        if not deciding:
+            return super().write(vals)
+        # Whoever passed the check above is who decided, whatever the caller
+        # wrote, and only on the undertakings being decided now.
+        decided = {**vals, "approved_by_id": self.env.uid, "decision_date": fields.Datetime.now()}
+        super(C2pChequeUndertaking, deciding).write(decided)
+        settled = self - deciding
+        return super(C2pChequeUndertaking, settled).write(vals) if settled else True
+
+    def _check_write_is_allowed(self, vals):
         if "state" in vals and not self.env.context.get(STATE_MOVE_CONTEXT_KEY):
             raise UserError(
                 self.env._(
@@ -262,7 +291,6 @@ class C2pChequeUndertaking(models.Model):
             )
         if any(f in vals for f in DECISION_FIELDS) and not self.env.context.get(STATE_MOVE_CONTEXT_KEY):
             raise UserError(self.env._("The decision fields are written by the decision, not by hand."))
-        return super().write(vals)
 
     def _set_state(self, target, **extra):
         self.with_context(**{STATE_MOVE_CONTEXT_KEY: True}).write({"state": target, **extra})

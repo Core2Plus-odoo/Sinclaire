@@ -40,6 +40,30 @@ with the module's records (repoint the XML ID via Settings → Technical →
 External Identifiers) rather than leaving duplicates — subscriptions created
 before the module was installed reference the pre-existing products.
 
+## Decisions in Approvals (Enterprise only)
+
+`c2p_property_approvals` moves the decision on a cheque exception, a cheque hold
+and a third-party undertaking into Odoo's Approvals app. It needs Approvals,
+which is an Enterprise app, and installs by itself when Approvals is installed
+on a database that has the property module; on an existing database with both,
+install it from Apps after Update Apps List.
+
+Installing it changes nothing by itself. It adds three approval types -
+*Cheque exception*, *Cheque hold*, *Third-party cheque undertaking* - with
+nobody named on them, and a request raised while nobody is named is decided as
+before, on its own record. To hand a decision over, open the type under
+Approvals → Configuration → Approval Types and name its approvers. From then on:
+
+- a new request is sent to them and is decided by their Approve or Refuse on
+  the approval request, not on the property record;
+- the person who raised it is left off, and if the type then names fewer
+  others than its minimum the request stays on the old rule, with a note on
+  the record saying so;
+- requests raised before the approvers were named stay where they were.
+
+Who to name, and how many must approve, is the client's decision (OD-40). The
+types are not overwritten by an upgrade.
+
 ## Backfilling the demo data
 
 ```bash

@@ -193,6 +193,45 @@ class TestChequeHold(TransactionCase):
         self.assertEqual(hold.state, "approved")
         self.assertEqual(hold.decided_by_id, self.other_manager)
 
+    def test_the_context_key_does_not_carry_a_manager_past_their_own_request(self):
+        """Catches a past defect, closed in NS-025. The approver check ran only
+        in the two actions, so the key their own write sets was the whole of
+        the control: written with it, `state` moved for anybody holding write
+        access. A manager is the subject because the role does hold that
+        access - an agent refused here could have been refused by the access
+        rows instead, and the test would have passed against the fault."""
+        cheque = self._cheque()
+        hold = self._request(cheque, user=self.manager)
+        with self.assertRaises(UserError):
+            hold.with_user(self.manager).with_context(c2p_hold_state_recorded=True).write({"state": "approved"})
+        self.assertEqual(hold.state, "requested")
+
+    def test_the_context_key_does_not_let_a_user_who_is_not_a_manager_decide(self):
+        """The same defect from the other side: the role, not the requester."""
+        cheque = self._cheque()
+        hold = self._request(cheque, user=self.manager)
+        with self.assertRaisesRegex(UserError, "Only a property manager"):
+            hold.with_user(self.agent).with_context(c2p_hold_state_recorded=True).write({"state": "rejected"})
+        self.assertEqual(hold.state, "requested")
+
+    def test_a_decision_records_who_made_it_whatever_the_write_named(self):
+        """With the key, the write could also name a colleague as the decider."""
+        cheque = self._cheque()
+        hold = self._request(cheque, user=self.agent)
+        hold.with_user(self.manager).with_context(c2p_hold_state_recorded=True).write(
+            {"state": "approved", "decided_by_id": self.other_manager.id}
+        )
+        self.assertEqual(hold.decided_by_id, self.manager)
+
+    def test_deciding_one_hold_does_not_re_sign_another(self):
+        """A write across several holds stamps only the ones it decides."""
+        first = self._request(self._cheque(), user=self.agent)
+        first.with_user(self.other_manager).action_approve()
+        second = self._request(self._cheque(), user=self.agent)
+        (first | second).with_user(self.manager).with_context(c2p_hold_state_recorded=True).write({"state": "approved"})
+        self.assertEqual(first.decided_by_id, self.other_manager)
+        self.assertEqual(second.decided_by_id, self.manager)
+
     def test_a_rejected_hold_leaves_the_cheque_alone(self):
         cheque = self._cheque()
         original = cheque.date

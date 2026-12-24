@@ -21,13 +21,14 @@ is derived rather than observed, it says so.
 
 Odoo 20 **Enterprise** property-management modules (19 until 2026-12-20;
 `docs/project/NS-006_ODOO20_PORT.md`) for New Sinclair Property
-Management LLC, on Odoo.sh. Four addons in three layers:
+Management LLC, on Odoo.sh. Five addons in three layers:
 
 | Module | Layer | Licence | What it is |
 | --- | --- | --- | --- |
 | `sinclaire_base` | 1 | LGPL-3 | Branding, shared config, the `sin-*` design tokens and components |
 | `c2p_property_lease` | 2 | **OPL-1** | Buildings, units, tenancies, head leases, cheque register, bank facilities, tenancy events |
 | `c2p_ceo_command_center` | 2 | **OPL-1** | Leadership dashboard over the above |
+| `c2p_property_approvals` | 2 | **OPL-1** | Bridge to Odoo's Approvals app (Enterprise): three decisions are taken there, by the people named on three approval types. Not installable in CI |
 | `sinclaire_workspace` | 3 | LGPL-3 | Role-aware workspaces, the 360 screens, the lease reports — presentation only |
 
 Versions live in the manifests and are deliberately not repeated here; a
