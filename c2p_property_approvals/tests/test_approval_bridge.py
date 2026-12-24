@@ -237,6 +237,9 @@ class TestChequeExceptionInApprovals(ApprovalBridgeCase):
         # What the approver is asked to judge travels with the request.
         self.assertIn("Tenant relocating from abroad", request.reason)
         self.assertEqual(request.partner_id, self.tenant)
+        # Nought is a fact too. It was dropped from the first version of the
+        # summary, which tested values against False - and 0 == False.
+        self.assertIn("<strong>Cheques received:</strong> 0", request.reason)
 
     def test_the_named_approver_approving_in_approvals_approves_the_exception(self):
         """And is recorded as having decided it, holding no property role."""
