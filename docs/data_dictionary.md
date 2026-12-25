@@ -321,7 +321,7 @@ extension of a standard model — `c2p_property_lease`
 | `original_due_date` |  | Date |  |  |  | _compute_is_on_hold (stored) |  |
 | `owner_deposit_bank_id` | Deposited Into | Many2one |  |  | res.partner.bank |  |  |
 | `payee_partner_id` | Payee | Many2one |  |  | res.partner | _compute_payee (stored) |  |
-| `pdc_state` |  | Selection |  | held | dynamic |  | yes |
+| `pdc_state` | Cheque Status | Selection |  | held | dynamic |  | yes |
 | `replacement_payment_id` | Replaced By | Many2one |  |  | account.payment |  |  |
 | `unit_id` |  | Many2one |  |  | related: lease_id.unit_id |  |  |
 
