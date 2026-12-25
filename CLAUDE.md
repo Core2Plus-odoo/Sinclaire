@@ -154,7 +154,7 @@ did not, the answer is still `NOT RUN`.
 The series moved from 19.0 to 20.0 on 2026-12-20
 (`docs/project/NS-006_ODOO20_PORT.md`). Every line below is a failure a real
 Odoo 20 produced against this code, in the order it produced them. The first
-two stop an install. Three of them stop nothing, which is why they are here.
+two stop an install. Four of them stop nothing, which is why they are here.
 
 - **`ir.model.access` and `ir.rule` are gone; both are `ir.access`.** One
   model, one file: `security/ir.access.csv` with `id, name, model_id,
@@ -201,8 +201,15 @@ two stop an install. Three of them stop nothing, which is why they are here.
   typed: `get_bool`, `get_int`, `get_float`, `get_str`, and a `set_` for
   each. The old name raises `AttributeError`, and from a `<function>` in a
   data file that stops the upgrade as the file loads.
+- **Font Awesome is gone.** An icon is the name of a Material Symbol:
+  `icon="payments"` on a button, `<i class="oi" data-icon="payments"/>` in a
+  page. Nothing fails on an `fa-` name. The button draws a dash, the label
+  draws nothing, the view loads and every test passes - so forty-eight of
+  them went through the port and were found on a screen four days later
+  (NS-026). The names that exist are the ones in Odoo's own icon font; take
+  one that Odoo's views already use, and look at the button once.
 
-`tools/validate_manifests.py` refuses the first three and the last by name.
+`tools/validate_manifests.py` refuses the first three and the last two by name.
 
 ## Odoo 19 specifics that have bitten here
 

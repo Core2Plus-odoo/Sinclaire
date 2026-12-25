@@ -60,21 +60,21 @@
                 <field name="waiver_reason" optional="hide"/>
                 <field name="note" optional="hide"/>
                 <field name="level" column_invisible="1"/>
-                <button name="action_receive" type="object" string="Received" icon="fa-inbox"
+                <button name="action_receive" type="object" string="Received" icon="inbox"
                         invisible="state not in ('required','rejected','expired')"/>
-                <button name="action_verify" type="object" string="Verify" icon="fa-check"
+                <button name="action_verify" type="object" string="Verify" icon="check"
                         invisible="state != 'received'"
                         groups="c2p_property_lease.group_property_administrator"/>
-                <button name="action_reject" type="object" string="Reject" icon="fa-times"
+                <button name="action_reject" type="object" string="Reject" icon="close"
                         invisible="state not in ('received','verified')"
                         groups="c2p_property_lease.group_property_administrator"/>
-                <button name="action_not_applicable" type="object" string="N/A" icon="fa-ban"
+                <button name="action_not_applicable" type="object" string="N/A" icon="block"
                         invisible="state not in ('required','received')"
                         groups="c2p_property_lease.group_property_administrator"/>
-                <button name="action_waive" type="object" string="Waive" icon="fa-unlock"
+                <button name="action_waive" type="object" string="Waive" icon="lock_open"
                         invisible="state in ('verified','waived','not_applicable')"
                         groups="c2p_property_lease.group_ceo"/>
-                <button name="action_reset" type="object" string="Reset" icon="fa-undo"
+                <button name="action_reset" type="object" string="Reset" icon="undo"
                         invisible="state == 'required'"/>
             </list>
         </field>

@@ -87,5 +87,52 @@ class TestXmlTraps(unittest.TestCase):
         self.assertEqual(self.errors_for("ir.access"), [])
 
 
+class TestIconTraps(unittest.TestCase):
+    """Odoo 20 has no Font Awesome. Nothing fails on the old names; the button
+    draws a dash and the label draws nothing, which is how forty-eight of them
+    reached production (NS-026)."""
+
+    def errors_for(self, arch):
+        tree = ElementTree.ElementTree(ElementTree.fromstring(f"<odoo><form>{arch}</form></odoo>"))
+        errors = []
+        validate.check_v20_icons(Path("views.xml"), tree, errors)
+        return errors
+
+    def test_a_font_awesome_name_on_a_button_is_reported(self):
+        errors = self.errors_for('<button name="action_x" type="object" icon="fa-money"/>')
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("Material Symbol", errors[0])
+        self.assertIn("fa-money", errors[0])
+
+    def test_a_font_awesome_class_in_a_page_is_reported(self):
+        for arch in ('<i class="fa fa-building-o"/>', '<span class="me-1 fa-check"/>'):
+            with self.subTest(arch=arch):
+                errors = self.errors_for(arch)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("data-icon", errors[0])
+
+    def test_the_odoo_20_forms_are_not_reported(self):
+        clean = (
+            '<button name="action_x" type="object" icon="payments"/>'
+            '<i class="oi" data-icon="business"/>'
+            '<button name="action_y" type="object" icon="a_module,static/description/icon.png"/>'
+        )
+        self.assertEqual(self.errors_for(clean), [])
+
+    def test_a_class_that_only_begins_with_the_letters_is_left_alone(self):
+        """`fa` is two letters. A class named `fade` or `o_fa_thing` is not an icon."""
+        self.assertEqual(self.errors_for('<div class="fade o_fa_thing far-left"/>'), [])
+
+    def test_the_repository_itself_has_none(self):
+        """The gate ran clean on the day it was written only because the
+        forty-eight were fixed in the same change. This is what keeps it so."""
+        errors = []
+        for xml_file in sorted(REPO.rglob("*.xml")):
+            if ".git" in xml_file.parts:
+                continue
+            validate.check_v20_icons(xml_file, ElementTree.parse(xml_file), errors)
+        self.assertEqual(errors, [])
+
+
 if __name__ == "__main__":
     unittest.main()

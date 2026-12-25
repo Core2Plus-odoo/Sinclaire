@@ -283,8 +283,14 @@ class HeadLeaseBilling(models.Model):
         action = super().action_view_cheques()
         # The register's list, which carries Deposit, Cleared and Bounced.
         # Odoo's own payment list has none of them, and offers a Confirm that
-        # is refused on a cheque the register owns.
-        action["views"] = [(self.env.ref("c2p_property_lease.view_pdc_list").id, "list"), (False, "form")]
+        # is refused on a cheque the register owns. The landlord's reading of
+        # it: the tenant register heads the party "Tenant", and here the
+        # party is the landlord.
+        action["views"] = [
+            (self.env.ref("c2p_property_lease.view_landlord_cheque_list").id, "list"),
+            (False, "form"),
+        ]
+        action["search_view_id"] = [self.env.ref("c2p_property_lease.view_landlord_cheque_search").id, "search"]
         return action
 
     def _settle_presented_cheques(self):

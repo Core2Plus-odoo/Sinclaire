@@ -14,7 +14,14 @@
                             <div class="text-muted small">Portfolio, cash and risk at a glance</div>
                         </div>
                         <div class="d-flex gap-3">
-                            <span><field name="company_id" options="{'no_create': True}"/></span>
+                            <!-- A single company has nothing to choose between,
+                                 and the box cut the company's name short. The
+                                 field stays on the page either way, because
+                                 every figure below is computed from it. -->
+                            <field name="company_id" invisible="1"/>
+                            <span class="o_c2p_company" groups="base.group_multi_company">
+                                <field name="company_id" options="{'no_create': True}"/>
+                            </span>
                             <span><field name="date_from"/></span>
                             <span><field name="date_to"/></span>
                             <field name="currency_id" invisible="1"/>
@@ -26,7 +33,7 @@
                         <div class="col-12 col-sm-6 col-xl-3">
                             <div class="o_c2p_card o_c2p_accent o_c2p_accent_positive"
                                  invisible="occupancy_rate &lt; 85">
-                                <div class="o_c2p_label"><i class="fa fa-building-o"/>Occupancy</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="business"/>Occupancy</div>
                                 <div class="o_c2p_value o_c2p_positive">
                                     <field name="occupancy_rate" digits="[16,1]" nolabel="1"/>%
                                 </div>
@@ -40,7 +47,7 @@
                             </div>
                             <div class="o_c2p_card o_c2p_accent o_c2p_accent_warning"
                                  invisible="occupancy_rate &gt;= 85 or occupancy_rate &lt; 70">
-                                <div class="o_c2p_label"><i class="fa fa-building-o"/>Occupancy</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="business"/>Occupancy</div>
                                 <div class="o_c2p_value o_c2p_warning">
                                     <field name="occupancy_rate" digits="[16,1]" nolabel="1"/>%
                                 </div>
@@ -54,7 +61,7 @@
                             </div>
                             <div class="o_c2p_card o_c2p_accent o_c2p_accent_danger"
                                  invisible="occupancy_rate &gt;= 70">
-                                <div class="o_c2p_label"><i class="fa fa-building-o"/>Occupancy</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="business"/>Occupancy</div>
                                 <div class="o_c2p_value o_c2p_danger">
                                     <field name="occupancy_rate" digits="[16,1]" nolabel="1"/>%
                                 </div>
@@ -70,7 +77,7 @@
 
                         <div class="col-12 col-sm-6 col-xl-3">
                             <div class="o_c2p_card o_c2p_accent">
-                                <div class="o_c2p_label"><i class="fa fa-line-chart"/>Contracted Rent</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="show_chart"/>Contracted Rent</div>
                                 <div class="o_c2p_value">
                                     <field name="contracted_rent" nolabel="1"/>
                                 </div>
@@ -83,7 +90,7 @@
 
                         <div class="col-12 col-sm-6 col-xl-3">
                             <div class="o_c2p_card o_c2p_accent o_c2p_accent_warning">
-                                <div class="o_c2p_label"><i class="fa fa-hourglass-half"/>Rent at Risk</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="hourglass_top"/>Rent at Risk</div>
                                 <div class="o_c2p_value o_c2p_warning">
                                     <field name="expiring_rent" nolabel="1"/>
                                 </div>
@@ -98,7 +105,7 @@
 
                         <div class="col-12 col-sm-6 col-xl-3">
                             <div class="o_c2p_card o_c2p_accent o_c2p_accent_danger">
-                                <div class="o_c2p_label"><i class="fa fa-exclamation-triangle"/>Revenue Foregone</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="warning"/>Revenue Foregone</div>
                                 <div class="o_c2p_value o_c2p_danger">
                                     <field name="vacant_market_rent" nolabel="1"/>
                                 </div>
@@ -114,7 +121,7 @@
                     <div class="row g-3">
                         <div class="col-12 col-lg-4">
                             <div class="o_c2p_card">
-                                <div class="o_c2p_label"><i class="fa fa-th-large"/>Portfolio</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="grid_view"/>Portfolio</div>
                                 <div class="o_c2p_row"><span>Buildings</span>
                                     <span class="o_c2p_row_value"><field name="building_count" nolabel="1"/></span></div>
                                 <div class="o_c2p_row"><span>Units</span>
@@ -130,7 +137,7 @@
 
                         <div class="col-12 col-lg-4">
                             <div class="o_c2p_card">
-                                <div class="o_c2p_label"><i class="fa fa-calendar-o"/>Renewal Pipeline</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="calendar_today"/>Renewal Pipeline</div>
                                 <div class="o_c2p_row"><span>Within 30 days</span>
                                     <span class="o_c2p_row_value"><field name="expiring_30" nolabel="1"/></span></div>
                                 <div class="o_c2p_row"><span>31 – 60 days</span>
@@ -146,7 +153,7 @@
 
                         <div class="col-12 col-lg-4">
                             <div class="o_c2p_card">
-                                <div class="o_c2p_label"><i class="fa fa-money"/>Cheque Position</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="payments"/>Cheque Position</div>
                                 <div class="o_c2p_row"><span>Expected, not received</span>
                                     <span class="o_c2p_row_value"><field name="pdc_expected_amount" nolabel="1"/></span></div>
                                 <div class="o_c2p_row"><span>In hand</span>
@@ -170,7 +177,7 @@
                     <div class="row g-3">
                         <div class="col-12 col-lg-4">
                             <div class="o_c2p_card">
-                                <div class="o_c2p_label"><i class="fa fa-handshake-o"/>Underwriting</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="handshake"/>Underwriting</div>
                                 <div class="o_c2p_row"><span>Committed to landlords</span>
                                     <span class="o_c2p_row_value"><field name="head_lease_cost" nolabel="1"/></span></div>
                                 <div class="o_c2p_row"><span>Contracted tenant rent</span>
@@ -200,7 +207,7 @@
 
                         <div class="col-12 col-lg-4">
                             <div class="o_c2p_card">
-                                <div class="o_c2p_label"><i class="fa fa-sign-out"/>Landlord Cheques</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="logout"/>Landlord Cheques</div>
                                 <div class="o_c2p_row"><span>Due in 30 days</span>
                                     <span class="o_c2p_row_value"><field name="landlord_due_30" nolabel="1"/></span></div>
                                 <div class="o_c2p_row"><span>Due in 90 days</span>
@@ -219,7 +226,7 @@
 
                         <div class="col-12 col-lg-4">
                             <div class="o_c2p_card">
-                                <div class="o_c2p_label"><i class="fa fa-university"/>Cash and Facilities</div>
+                                <div class="o_c2p_label"><i class="oi" data-icon="account_balance"/>Cash and Facilities</div>
                                 <div class="o_c2p_row"><span>Tenant cheques in, 90 days</span>
                                     <span class="o_c2p_row_value"><field name="tenant_inflow_90" nolabel="1"/></span></div>
                                 <div class="o_c2p_row"><span>Net 90-day position</span>
@@ -246,13 +253,13 @@
                     <div class="o_c2p_section_title">Analyse</div>
                     <div class="o_c2p_actions">
                         <button name="action_lease_expiry_profile" type="object"
-                                string="Expiry Profile" icon="fa-bar-chart" class="btn-primary"/>
+                                string="Expiry Profile" icon="bar_chart" class="btn-primary"/>
                         <button name="action_rent_by_building" type="object"
-                                string="Rent by Building" icon="fa-table" class="btn-primary"/>
+                                string="Rent by Building" icon="table" class="btn-primary"/>
                         <button name="action_open_unit_mix" type="object"
-                                string="Unit Mix" icon="fa-pie-chart" class="btn-primary"/>
+                                string="Unit Mix" icon="pie_chart" class="btn-primary"/>
                         <button name="action_open_cheque_register" type="object"
-                                string="Cheque Register" icon="fa-list" class="btn-primary"/>
+                                string="Cheque Register" icon="format_list_bulleted" class="btn-primary"/>
                     </div>
 
                     <div class="o_c2p_section_title">Act</div>

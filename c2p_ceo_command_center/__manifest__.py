@@ -1,6 +1,6 @@
 {
     "name": "C2P CEO Command Center",
-    "version": "20.0.1.2.9",
+    "version": "20.0.1.2.10",
     "category": "Services/Real Estate",
     "summary": "One screen of portfolio, cash and risk KPIs for the leadership team",
     "description": """
