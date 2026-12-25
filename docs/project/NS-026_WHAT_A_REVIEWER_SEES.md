@@ -131,9 +131,10 @@ nothing asserting that they agreed.
 In this container, against Odoo 20 **Community** built from source, on a
 database upgraded from `c2p_property_lease` `20.0.1.50.0`:
 
-- The four modules' tests, 852 in all, pass: none failed, none errored, and six
-  were skipped where they need an Enterprise app (Subscriptions, deferred
-  expenses). Nine are new, and one existing test changed what it expects.
+- The four modules' tests, 852 in all, pass on the final commit: none failed,
+  none errored, and six were skipped where they need an Enterprise app
+  (Subscriptions, deferred expenses). Nine are new, and one existing test
+  changed what it expects.
 - The eleven new and changed tests were run against the code as it was on
   `main`. Every one that names a defect fails there by assertion: the title
   reads `c2p.ceo.dashboard,NewId_0x...`; the head lease's list heads the party
@@ -146,7 +147,33 @@ database upgraded from `c2p_property_lease` `20.0.1.50.0`:
   they were, and none now.
 - The eleven pre-push gates pass.
 
-**Verified on Enterprise:** see the end of this record.
+**Verified on Enterprise**, 25 December 2026, on the Odoo.sh staging build,
+which carries the Approvals app and the bridge module:
+
+- The upgrade to the three new versions loaded without error. Its five
+  warnings are all the standing `compute_sudo` notice.
+- The Command Center is titled "Command Center" on the page and on the browser
+  tab. Its card labels and its four Analyse buttons draw their icons, and the
+  company box is not shown to a user with one company. Looked at on screen.
+- A tenancy's three stat buttons draw their icons, and none of the seventy-three
+  icons on that form carries an old name.
+- A draft head lease without subleasing permission lists it in the banner.
+- Landlord Cheques from a head lease and from both menus opens the landlord's
+  list and search: Landlord, Head Lease, Cheque Status, with Deposit and Cancel
+  drawn. Looked at on screen. The Command Center's three cheque figures return
+  the register's list and the landlord's list.
+
+**The column name needed an upgrade to appear, and that is hard rule 3 again.**
+It was pushed to staging as a second commit under a version staging already
+had. The build succeeded and the column still read "Pdc State": Odoo serves a
+field's label from `ir.model.fields`, and only a module upgrade writes it
+there. Upgrading the module by hand on staging produced the new name.
+Production goes from `20.0.1.51.0` to `20.0.1.52.0` in one deploy, so its
+upgrade runs.
+
+**NOT RUN on Enterprise:** the Odoo test suite, which CI runs on Community;
+and the company box as a user with two companies sees it, since the staging
+database has one.
 
 ## Reconciliation
 
