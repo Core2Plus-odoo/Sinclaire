@@ -326,6 +326,22 @@ class TestTheViewsLoad(CollectionsCase):
             self._domain_of("sinclaire_workspace.action_landlord_cheques"),
         )
 
+    def test_the_landlord_cheque_screen_calls_the_party_the_landlord(self):
+        """It opened on whichever payment list Odoo ranked first, and searched
+        with the Collections search, which asks for the "Tenant". Both views
+        are now the property module's own, read from the landlord's side."""
+        action = self.env.ref("sinclaire_workspace.action_landlord_cheques")
+        # Read through the action, as the screen is: whichever views it opens.
+        views = self.env["account.payment"].get_views(
+            [(action.view_id.id, "list"), (action.search_view_id.id, "search")]
+        )["views"]
+        for kind in ("list", "search"):
+            with self.subTest(kind=kind):
+                party = etree.fromstring(views[kind]["arch"]).xpath("//field[@name='partner_id']")[0]
+                self.assertEqual(party.get("string"), "Landlord")
+        self.assertEqual(action.view_id, self.env.ref("c2p_property_lease.view_landlord_cheque_list"))
+        self.assertEqual(action.search_view_id, self.env.ref("c2p_property_lease.view_landlord_cheque_search"))
+
     def test_a_manager_sees_the_collections_menus(self):
         """Gated on the manager group because these screens read and write
         account.payment, which needs billing access."""

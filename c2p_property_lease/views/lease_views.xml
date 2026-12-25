@@ -75,30 +75,30 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_enquiry" type="object" class="oe_stat_button" icon="fa-handshake-o"
+                        <button name="action_view_enquiry" type="object" class="oe_stat_button" icon="handshake"
                                 groups="sales_team.group_sale_salesman" invisible="not lead_id">
                             <div class="o_stat_info"><span class="o_stat_text">Enquiry</span></div>
                         </button>
                         <field name="lead_id" invisible="1" groups="sales_team.group_sale_salesman"/>
-                        <button name="action_view_pdcs" type="object" class="oe_stat_button" icon="fa-money">
+                        <button name="action_view_pdcs" type="object" class="oe_stat_button" icon="payments">
                             <field name="pdc_count" widget="statinfo" string="Cheques"/>
                         </button>
-                        <button name="action_view_invoices" type="object" class="oe_stat_button" icon="fa-file-text-o"
+                        <button name="action_view_invoices" type="object" class="oe_stat_button" icon="description"
                                 groups="account.group_account_readonly,account.group_account_invoice">
                             <field name="invoice_count" widget="statinfo" string="Invoices"/>
                         </button>
                         <button name="action_view_moveouts" type="object"
-                                class="oe_stat_button" icon="fa-sign-out"
+                                class="oe_stat_button" icon="logout"
                                 invisible="not moveout_count">
                             <field name="moveout_count" widget="statinfo" string="Move-Outs"/>
                         </button>
                         <button name="action_view_cheque_exceptions" type="object"
-                                class="oe_stat_button" icon="fa-exclamation-triangle"
+                                class="oe_stat_button" icon="warning"
                                 invisible="not cheque_exception_count">
                             <field name="cheque_exception_count" widget="statinfo" string="Exceptions"/>
                         </button>
                         <button name="action_view_events" type="object"
-                                class="oe_stat_button" icon="fa-flag">
+                                class="oe_stat_button" icon="flag">
                             <field name="event_count" widget="statinfo" string="Events"/>
                         </button>
                     </div>
@@ -163,7 +163,7 @@
                                 Needed before signing: <field name="documents_outstanding" class="d-inline"/>
                             </div>
                             <button name="action_build_tenant_file" type="object" string="Refresh Checklist"
-                                    class="btn-link" icon="fa-refresh"/>
+                                    class="btn-link" icon="refresh"/>
                             <field name="document_check_ids" nolabel="1"/>
                         </page>
                         <page string="Cheques" name="cheques">

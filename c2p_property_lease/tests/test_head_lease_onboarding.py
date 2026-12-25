@@ -156,17 +156,44 @@ class TestSubleasingPermission(OnboardingCase):
 
     def test_an_agreement_forbidding_subleasing_cannot_be_activated(self):
         head = self._head_lease(self._building("OSF"), sublease_permitted=False)
-        with self.assertRaises(ValidationError) as caught:
+        with self.assertRaises(UserError) as caught:
             head.action_activate()
         self.assertIn("subleasing", str(caught.exception).lower())
+        self.assertEqual(head.state, "draft")
 
-    def test_the_message_offers_the_right_alternative(self):
-        """If the landlord will not permit subleasing, the arrangement is
-        management, not underwriting. Saying so saves an argument."""
+    def test_the_screen_names_subleasing_before_activate_refuses_it(self):
+        """The rule stood only in a constraint, outside the list that the
+        banner and the button share.
+
+        A head lease complete in everything else showed no banner and read as
+        ready. On one being onboarded, the banner was worked through item by
+        item until it cleared - and Activate then refused for a reason the
+        screen had never named (walk-through of 2026-12-24). The list is the
+        one place a reader looks, so the rule is in it now.
+        """
+        head = self._head_lease(self._building("OSN"), sublease_permitted=False)
+        self.assertFalse(head.is_activatable)
+        self.assertIn("Subleasing permitted", head.activation_blockers)
+        head.sublease_permitted = True
+        self.assertTrue(head.is_activatable, head.activation_blockers)
+        head.action_activate()
+        self.assertEqual(head.state, "active")
+
+    def test_the_rule_still_stands_on_the_transition(self):
+        """The status bar writes `state` directly and never reads the list.
+        The constraint is what stops that write, and it says what the
+        arrangement is instead: if the landlord will not permit subleasing it
+        is management, not underwriting."""
         head = self._head_lease(self._building("OSA"), sublease_permitted=False)
         with self.assertRaises(ValidationError) as caught:
-            head.action_activate()
+            head.state = "active"
         self.assertIn("Owner Management", str(caught.exception))
+
+    def test_permission_cannot_be_withdrawn_from_a_running_head_lease(self):
+        head = self._head_lease(self._building("OSW"))
+        head.action_activate()
+        with self.assertRaises(ValidationError):
+            head.sublease_permitted = False
 
 
 class TestRenewalIsNotAnOverlap(OnboardingCase):

@@ -50,18 +50,18 @@
                 <field name="collection_bucket" column_invisible="1"/>
                 <field name="currency_id" column_invisible="1"/>
                 <button name="action_pdc_receive" type="object" string="Received"
-                        icon="fa-inbox" invisible="pdc_state not in ('expected',)"/>
+                        icon="inbox" invisible="pdc_state not in ('expected',)"/>
                 <button name="action_pdc_deposit" type="object" string="Deposit"
-                        icon="fa-university" invisible="pdc_state not in ('held',)"/>
+                        icon="account_balance" invisible="pdc_state not in ('held',)"/>
                 <button name="action_pdc_clear" type="object" string="Cleared"
-                        icon="fa-check" invisible="pdc_state not in ('deposited',)"/>
+                        icon="check" invisible="pdc_state not in ('deposited',)"/>
                 <!-- Clear and Bounce are offered only on a Deposited cheque:
                      an instrument cannot clear or be returned without having
                      been presented (status_matrix.md §3). Every button here is
                      checked against PDC_TRANSITIONS by
                      tools/tests/test_pdc_buttons.py. -->
                 <button name="action_pdc_bounce" type="object" string="Bounced"
-                        icon="fa-times" invisible="pdc_state not in ('deposited',)"/>
+                        icon="close" invisible="pdc_state not in ('deposited',)"/>
             </list>
         </field>
     </record>
@@ -160,7 +160,10 @@
         <field name="res_model">account.payment</field>
         <field name="view_mode">list,form</field>
         <field name="domain">[('head_lease_id','!=',False)]</field>
-        <field name="search_view_id" ref="view_collections_search"/>
+        <!-- The landlord's reading of the register: the party is the
+             landlord, and the tenant's columns are left out. -->
+        <field name="view_id" ref="c2p_property_lease.view_landlord_cheque_list"/>
+        <field name="search_view_id" ref="c2p_property_lease.view_landlord_cheque_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">No landlord cheques issued</p>
             <p>

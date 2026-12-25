@@ -22,10 +22,10 @@
                 <field name="state" widget="badge"/>
                 <field name="currency_id" column_invisible="1"/>
                 <button name="action_approve" type="object" string="Approve"
-                        icon="fa-check" invisible="state != 'requested'"
+                        icon="check" invisible="state != 'requested'"
                         groups="c2p_property_lease.group_property_manager"/>
                 <button name="action_reject" type="object" string="Reject"
-                        icon="fa-times" invisible="state != 'requested'"
+                        icon="close" invisible="state != 'requested'"
                         groups="c2p_property_lease.group_property_manager"/>
             </list>
         </field>

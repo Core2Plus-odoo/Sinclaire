@@ -66,7 +66,7 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_enquiries" type="object" class="oe_stat_button" icon="fa-handshake-o"
+                        <button name="action_view_enquiries" type="object" class="oe_stat_button" icon="handshake"
                                 groups="sales_team.group_sale_salesman">
                             <field name="enquiry_count" widget="statinfo" string="Open Enquiries"/>
                         </button>
