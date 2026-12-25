@@ -40,16 +40,56 @@
                 <field name="state"/>
                 <field name="currency_id" column_invisible="1"/>
                 <button name="action_pdc_receive" type="object" string="Received"
-                        icon="fa-inbox" invisible="pdc_state not in ('expected',)"/>
+                        icon="inbox" invisible="pdc_state not in ('expected',)"/>
                 <button name="action_pdc_deposit" type="object" string="Deposit"
-                        icon="fa-university" invisible="pdc_state not in ('held',)"/>
+                        icon="account_balance" invisible="pdc_state not in ('held',)"/>
                 <button name="action_pdc_clear" type="object" string="Cleared"
-                        icon="fa-check" invisible="pdc_state not in ('deposited',)"/>
+                        icon="check" invisible="pdc_state not in ('deposited',)"/>
                 <button name="action_pdc_bounce" type="object" string="Bounced"
-                        icon="fa-times" invisible="pdc_state not in ('deposited',)"/>
+                        icon="close" invisible="pdc_state not in ('deposited',)"/>
                 <button name="action_pdc_cancel" type="object" string="Cancel"
-                        icon="fa-ban" invisible="pdc_state not in ('expected','held')"/>
+                        icon="block" invisible="pdc_state not in ('expected','held')"/>
             </list>
+        </field>
+    </record>
+
+    <!--
+      The same register read from the other side. A landlord cheque is ours,
+      drawn to the landlord under a head lease, so the party on the row is the
+      landlord, and the columns about a tenant's cheque - the unit, who signed
+      it, whose funds it is - have nothing to say here. Until 2026-12-25 the
+      head lease opened the tenant register, which headed the landlord's name
+      "Tenant".
+
+      Inherited rather than copied, so the row buttons stay the register's own
+      and tools/tests/test_pdc_buttons.py goes on checking one set of them.
+    -->
+    <record id="view_landlord_cheque_list" model="ir.ui.view">
+        <field name="name">account.payment.landlord.cheque.list</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="view_pdc_list"/>
+        <field name="mode">primary</field>
+        <!-- Never the default list for a payment opened from anywhere else. -->
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list position="attributes">
+                <attribute name="string">Landlord Cheques</attribute>
+            </list>
+            <field name="partner_id" position="attributes">
+                <attribute name="string">Landlord</attribute>
+            </field>
+            <field name="partner_id" position="after">
+                <field name="head_lease_id"/>
+            </field>
+            <field name="drawer_partner_id" position="replace"/>
+            <field name="is_third_party" position="replace"/>
+            <field name="payee_partner_id" position="replace"/>
+            <field name="unit_id" position="replace"/>
+            <field name="building_id" position="replace"/>
+            <field name="operating_model" position="replace"/>
+            <field name="is_owner_funds" position="replace"/>
+            <field name="owner_deposit_bank_id" position="replace"/>
+            <field name="instalment_invoice_ids" position="replace"/>
         </field>
     </record>
 
@@ -102,5 +142,14 @@
         <field name="view_mode">list</field>
         <field name="view_id" ref="view_pdc_list"/>
         <field name="act_window_id" ref="action_pdc_register"/>
+    </record>
+
+    <!-- Bound here and not on the action, which is declared in
+         head_lease_views.xml and loads before this file. -->
+    <record id="action_landlord_cheques_view" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_landlord_cheque_list"/>
+        <field name="act_window_id" ref="action_landlord_cheques"/>
     </record>
 </odoo>

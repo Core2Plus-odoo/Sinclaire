@@ -375,3 +375,32 @@ class TestCeoDashboard(TransactionCase):
                 {"graph", "pivot"} & set(action["view_mode"].split(",")),
                 f"{method} should offer graph or pivot analysis",
             )
+
+    def test_the_page_is_titled_by_its_name_not_by_its_model(self):
+        """The Command Center is a form on a record that is never saved.
+
+        With no name of its own Odoo titled it "c2p.ceo.dashboard,NewId_0x..."
+        at the top left of the page and on the browser tab: the first thing
+        on the first screen a reviewer opens (walk-through of 2026-12-24).
+        The unsaved record is the one the page shows, so that is the one
+        asserted first.
+        """
+        self.assertEqual(self.env["c2p.ceo.dashboard"].new({}).display_name, "Command Center")
+        self.assertEqual(self._dashboard().display_name, "Command Center")
+
+    def test_cheque_figures_open_on_the_registers_own_lists(self):
+        """A cheque is an account.payment, and Odoo's own payment list shows
+        neither the unit nor the cheque's state. The landlord's figure opens
+        the landlord's reading of the register, which does not call a
+        landlord a tenant."""
+        dash = self._dashboard()
+        for method, expected in (
+            ("action_open_cheques_in_hand", "c2p_property_lease.view_pdc_list"),
+            ("action_open_bounced_cheques", "c2p_property_lease.view_pdc_list"),
+            ("action_open_landlord_cheques", "c2p_property_lease.view_landlord_cheque_list"),
+        ):
+            with self.subTest(method=method):
+                action = getattr(dash, method)()
+                views = action.get("views") or []
+                self.assertEqual([view_id for view_id, mode in views if mode == "list"], [self.env.ref(expected).id])
+                self.assertEqual([mode for _id, mode in views], action["view_mode"].split(","))

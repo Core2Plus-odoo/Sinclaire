@@ -16,7 +16,7 @@
                         invisible="type != 'opportunity' or c2p_lease_count"/>
             </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
-                <button name="action_view_tenancies" type="object" class="oe_stat_button" icon="fa-key"
+                <button name="action_view_tenancies" type="object" class="oe_stat_button" icon="key"
                         groups="c2p_property_lease.group_property_user"
                         invisible="not c2p_lease_count">
                     <field name="c2p_lease_count" widget="statinfo" string="Tenancy"/>

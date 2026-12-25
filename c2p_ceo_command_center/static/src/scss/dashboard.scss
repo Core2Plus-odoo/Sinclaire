@@ -17,6 +17,10 @@
 
     padding: 4px 0 24px;
 
+    // Wide enough for a company's whole name. Shown only where there is more
+    // than one company to choose from.
+    .o_c2p_company { min-width: 20rem; }
+
     .o_c2p_section_title {
         font-size: 12px;
         font-weight: 600;
@@ -60,7 +64,7 @@
         color: var(--c2p-muted);
         margin-bottom: 6px;
 
-        > .fa { opacity: 0.7; }
+        > .oi { opacity: 0.7; }
     }
 
     // Tabular figures keep the columns of numbers aligned.

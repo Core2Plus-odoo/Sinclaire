@@ -442,10 +442,29 @@ class CeoDashboard(models.TransientModel):
             shortfall = max(0.0, -rec.net_position_90)
             rec.funding_gap = rec.currency_id.round(max(0.0, shortfall - available))
 
+    def _compute_display_name(self):
+        """The page's own name, where the record's would otherwise show.
+
+        The Command Center is a form on a record that is never saved. A model
+        with no name field titles such a record by its technical name and its
+        temporary id, and that is what stood at the top left of the page and
+        on the browser tab - the first thing on the first screen a reviewer
+        opens (seen on the walk-through of 2026-12-24).
+        """
+        for rec in self:
+            rec.display_name = self.env._("Command Center")
+
     # ------------------------------------------------------------------ actions
-    def _drill(self, name, model, domain, view_mode="list,form"):
+    def _drill(self, name, model, domain, view_mode="list,form", list_view=None):
+        """Open the records behind a figure.
+
+        ``list_view`` names the list to use where Odoo's default is the wrong
+        one. A cheque is an ``account.payment``, and Odoo's own payment list
+        shows neither the tenant's unit nor the cheque's state, and offers a
+        Confirm that the register refuses.
+        """
         self.ensure_one()
-        return {
+        action = {
             "type": "ir.actions.act_window",
             "name": name,
             "res_model": model,
@@ -453,6 +472,10 @@ class CeoDashboard(models.TransientModel):
             "domain": domain,
             "context": {"create": False},
         }
+        if list_view:
+            modes = view_mode.split(",")
+            action["views"] = [(self.env.ref(list_view).id if mode == "list" else False, mode) for mode in modes]
+        return action
 
     def action_open_vacant_units(self):
         return self._drill(
@@ -485,6 +508,7 @@ class CeoDashboard(models.TransientModel):
                 ("is_landlord_cheque", "=", False),
                 ("pdc_state", "=", "bounced"),
             ],
+            list_view="c2p_property_lease.view_pdc_list",
         )
 
     def action_open_cheques_in_hand(self):
@@ -497,6 +521,7 @@ class CeoDashboard(models.TransientModel):
                 ("is_landlord_cheque", "=", False),
                 ("pdc_state", "=", "held"),
             ],
+            list_view="c2p_property_lease.view_pdc_list",
         )
 
     def action_open_vacant_market_rent(self):
@@ -551,6 +576,7 @@ class CeoDashboard(models.TransientModel):
                 ("head_lease_id", "!=", False),
                 ("pdc_state", "in", ("held", "deposited")),
             ],
+            list_view="c2p_property_lease.view_landlord_cheque_list",
         )
 
     def action_open_bank_facilities(self):

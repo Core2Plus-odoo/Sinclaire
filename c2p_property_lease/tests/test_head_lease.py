@@ -166,6 +166,54 @@ class TestHeadLease(TransactionCase):
         self.assertEqual(self.building.head_lease_id, head)
         self.assertEqual(self.building.head_lease_cost, 140000.0)
 
+    def _list_arch(self, view):
+        return etree.fromstring(self.env["account.payment"].get_view(view.id, "list")["arch"])
+
+    def test_the_landlord_cheque_list_calls_the_party_the_landlord(self):
+        """Landlord Cheques on a head lease opened the tenant register, which
+        heads the party "Tenant" and carries the unit, who signed the cheque
+        and whose funds it is. A cheque we drew to a landlord has none of
+        those (walk-through of 2026-12-24)."""
+        head = self._head_lease()
+        action = head.action_view_cheques()
+        # Read from the action, as the screen is: whichever list it opens.
+        list_ids = [view_id for view_id, mode in action["views"] if mode == "list"]
+        arch = self._list_arch(self.env["ir.ui.view"].browse(list_ids))
+        self.assertEqual(arch.xpath("//field[@name='partner_id']")[0].get("string"), "Landlord")
+        self.assertTrue(arch.xpath("//field[@name='head_lease_id']"))
+        for tenant_only in ("unit_id", "building_id", "drawer_partner_id", "is_third_party", "is_owner_funds"):
+            with self.subTest(column=tenant_only):
+                self.assertFalse(arch.xpath(f"//field[@name='{tenant_only}']"))
+        self.assertEqual(list_ids, [self.env.ref("c2p_property_lease.view_landlord_cheque_list").id])
+
+    def test_the_landlord_list_keeps_the_registers_own_buttons(self):
+        """Inherited, not copied. A second set of row buttons would be a
+        second copy of the transition table, and the test that checks the
+        buttons against the table reads only the views it knows."""
+
+        def buttons(xmlid):
+            arch = self._list_arch(self.env.ref(xmlid))
+            return [(button.get("name"), button.get("invisible")) for button in arch.xpath("//button")]
+
+        register = buttons("c2p_property_lease.view_pdc_list")
+        self.assertTrue(register, "the register has lost its buttons, so this compares nothing")
+        self.assertEqual(buttons("c2p_property_lease.view_landlord_cheque_list"), register)
+
+    def test_the_landlord_cheques_menu_opens_the_same_list(self):
+        action = self.env.ref("c2p_property_lease.action_landlord_cheques")
+        landlord_list = self.env.ref("c2p_property_lease.view_landlord_cheque_list")
+        self.assertEqual([view_id for view_id, mode in action.views if mode == "list"], [landlord_list.id])
+        self.assertEqual(action.search_view_id, self.env.ref("c2p_property_lease.view_landlord_cheque_search"))
+
+    def test_neither_landlord_view_is_the_default_for_a_payment(self):
+        """They are bound to their actions by name. Ranked with the rest they
+        could become the list or the search Odoo picks for any payment opened
+        without one, which is every payment screen in Accounting."""
+        for xmlid in ("view_landlord_cheque_list", "view_landlord_cheque_search"):
+            view = self.env.ref(f"c2p_property_lease.{xmlid}")
+            default = self.env["ir.ui.view"].default_view("account.payment", view.type)
+            self.assertNotEqual(default, view.id, xmlid)
+
     def test_landlord_cheques_are_flagged_as_outbound(self):
         head = self._head_lease()
         journal = self.env["account.journal"].search(

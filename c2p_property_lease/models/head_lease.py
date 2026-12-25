@@ -54,6 +54,16 @@ HEAD_LEASE_REQUIREMENTS = [
         "Property insurance in force",
         lambda r: bool(r.insurance_expiry) and r.insurance_expiry >= fields.Date.context_today(r),
     ),
+    # BR-022, and the recurring defect once more. The rule itself is the
+    # constraint below, which stands on the transition. It was not in this
+    # list, so a head lease with everything else in place showed no banner,
+    # read as ready, and was refused by Activate for a reason the screen had
+    # never named (found on the walk-through of 2026-12-24).
+    (
+        "sublease_permitted",
+        "Subleasing permitted by the landlord agreement",
+        lambda r: bool(r.sublease_permitted),
+    ),
 ]
 
 
@@ -191,7 +201,8 @@ class HeadLease(models.Model):
         string="Subleasing Permitted",
         help="Whether the landlord agreement permits units to be sublet. A head "
         "lease is subleasing by definition, so an agreement that forbids it is "
-        "one that cannot be operated as a head lease.",
+        "one that cannot be operated as a head lease: record that building as "
+        "Owner Management instead.",
     )
     may_register_ejari = fields.Boolean(string="May Register Ejari", default=True)
     may_pursue_arrears = fields.Boolean(string="May Pursue Arrears", default=True)
@@ -372,6 +383,7 @@ class HeadLease(models.Model):
         "contracting_party",
         "collection_party",
         "insurance_expiry",
+        "sublease_permitted",
         "building_id.plot_no",
         "building_id.municipality_no",
     )

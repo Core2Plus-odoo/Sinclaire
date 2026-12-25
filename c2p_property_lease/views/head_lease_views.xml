@@ -61,10 +61,10 @@
                     <field name="is_activatable" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_cheques" type="object" class="oe_stat_button"
-                                icon="fa-money">
+                                icon="payments">
                             <field name="cheque_count_issued" widget="statinfo" string="Cheques"/>
                         </button>
-                        <button name="action_view_bills" type="object" class="oe_stat_button" icon="fa-file-text-o"
+                        <button name="action_view_bills" type="object" class="oe_stat_button" icon="description"
                                 groups="account.group_account_readonly,account.group_account_invoice">
                             <field name="bill_count" widget="statinfo" string="Bills"/>
                         </button>
@@ -198,11 +198,42 @@
         <field name="view_mode">list,form</field>
     </record>
 
+    <!--
+      The landlord's own search. The register's search and the workspace's
+      Collections search are the tenant's: they ask for the "Tenant" and
+      filter on whose funds a cheque is. Priority 90 so that it is never
+      picked as the default search for a payment anywhere else.
+    -->
+    <record id="view_landlord_cheque_search" model="ir.ui.view">
+        <field name="name">account.payment.landlord.cheque.search</field>
+        <field name="model">account.payment</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="cheque_no"/>
+                <field name="partner_id" string="Landlord"/>
+                <field name="head_lease_id"/>
+                <filter name="f_held" string="In Hand" domain="[('pdc_state','=','held')]"/>
+                <filter name="f_deposited" string="Deposited" domain="[('pdc_state','=','deposited')]"/>
+                <filter name="f_bounced" string="Bounced" domain="[('pdc_state','=','bounced')]"/>
+                <group>
+                    <filter name="g_landlord" string="Landlord" context="{'group_by':'partner_id'}"/>
+                    <filter name="g_head_lease" string="Head Lease" context="{'group_by':'head_lease_id'}"/>
+                    <filter name="g_state" string="Status" context="{'group_by':'pdc_state'}"/>
+                    <filter name="g_maturity" string="Month" context="{'group_by':'maturity_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Its list is bound in account_payment_views.xml, which loads later and
+         holds the register the list inherits. -->
     <record id="action_landlord_cheques" model="ir.actions.act_window">
         <field name="name">Landlord Cheques</field>
         <field name="res_model">account.payment</field>
         <field name="view_mode">list,form</field>
         <field name="domain">[('head_lease_id', '!=', False)]</field>
+        <field name="search_view_id" ref="view_landlord_cheque_search"/>
     </record>
 
 </odoo>

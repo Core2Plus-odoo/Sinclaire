@@ -54,7 +54,7 @@
             <form>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_units" type="object" class="oe_stat_button" icon="fa-building-o">
+                        <button name="action_view_units" type="object" class="oe_stat_button" icon="business">
                             <field name="unit_count" widget="statinfo" string="Units"/>
                         </button>
                     </div>

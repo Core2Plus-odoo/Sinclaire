@@ -85,6 +85,7 @@ def check_xml(errors: list[str]) -> None:
         check_search_view_groups(xml_file, tree, errors)
         check_renamed_v19_domain_fields(xml_file, tree, errors)
         check_removed_v20_models(xml_file, tree, errors)
+        check_v20_icons(xml_file, tree, errors)
 
 
 # Models Odoo 20 removed outright, with what replaced them. Unlike a removed
@@ -134,6 +135,44 @@ def check_removed_v20_models(xml_file: Path, tree: ElementTree.ElementTree, erro
             errors.append(
                 f'{xml_file}: <record model="{record.get("model")}"> - Odoo 20 removed this model and '
                 f"the install fails on it. Instead: {remedy}."
+            )
+
+
+def check_v20_icons(xml_file: Path, tree: ElementTree.ElementTree, errors: list[str]) -> None:
+    """Refuse Font Awesome names, which Odoo 20 no longer draws.
+
+    Odoo 20 ships no Font Awesome stylesheet. An icon is the name of a
+    Material Symbol, written into the page as `data-icon` and drawn by a
+    ligature font: `icon="payments"` on a button, `<i class="oi"
+    data-icon="payments"/>` in a page.
+
+    Nothing fails on the old names. A button with `icon="fa-money"` draws a
+    dash; one with `icon="fa-flag"` draws a dash and then a flag, because the
+    old name happens to end in a new one; `<i class="fa fa-building-o"/>`
+    draws nothing at all. Thirty-six buttons and twelve labels went through
+    the 20.0 port that way and were found by looking at the screen on
+    2026-12-24 (NS-026). No test notices: the arch is valid, the view loads
+    and every button still works.
+
+    The name itself is not checked here, because the set that exists is the
+    font's and the font is Odoo's. A name that is not in it draws its own
+    letters, which at least is visible - so look at the button once.
+    """
+    for element in tree.iter():
+        if not isinstance(element.tag, str):
+            continue  # a comment or a processing instruction
+        icon = element.get("icon", "")
+        if icon.startswith("fa-") or icon.startswith("fa "):
+            errors.append(
+                f'{xml_file}: <{element.tag} icon="{icon}"> - Odoo 20 has no Font Awesome and draws '
+                f'this as a dash. Use the name of a Material Symbol, as Odoo\'s own views do: icon="check".'
+            )
+        classes = element.get("class", "").split()
+        if "fa" in classes or any(name.startswith("fa-") for name in classes):
+            errors.append(
+                f'{xml_file}: <{element.tag} class="{element.get("class")}"> - Odoo 20 has no Font Awesome '
+                f'and draws nothing here. Write <i class="oi" data-icon="..."/> with the name of a '
+                f"Material Symbol."
             )
 
 
