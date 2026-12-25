@@ -146,7 +146,9 @@ class AccountPayment(models.Model):
     cheque_bank = fields.Char(string="Drawn On")
     maturity_date = fields.Date(help="Date the cheque may be banked.")
     is_pdc = fields.Boolean(string="Post-Dated Cheque", compute="_compute_is_pdc", store=True)
-    pdc_state = fields.Selection(PDC_STATES, default="held", copy=False, tracking=True)
+    # Named, because the default label for this field is "Pdc State", and that
+    # is what headed the column on every cheque list and every tracked change.
+    pdc_state = fields.Selection(PDC_STATES, string="Cheque Status", default="held", copy=False, tracking=True)
 
     # ---------------------------------------------------------- BR-047, payer
     drawer_partner_id = fields.Many2one(

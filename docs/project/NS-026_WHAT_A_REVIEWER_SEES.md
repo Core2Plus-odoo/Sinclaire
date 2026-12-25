@@ -96,6 +96,11 @@ else.
 Used by: Landlord Cheques on the head lease, both Landlord Cheques menus, and
 the Command Center's landlord figure.
 
+**The cheque status column** was headed "Pdc State" on every cheque list and in
+every tracked change, the label Odoo derives from a field with none. The field
+is named "Cheque Status". Seen when the landlord's list was first looked at on
+the staging build.
+
 **The activation list.** `HEAD_LEASE_REQUIREMENTS` gains "Subleasing permitted
 by the landlord agreement". The banner and the button both read that list, so
 the banner now names it and the button's refusal lists it with the rest. The
