@@ -910,13 +910,22 @@ class C2pLease(models.Model):
         included, so the CEO is here as he is there. The second half is the
         record rules' answer and not a company typed again: a manager of
         another company is not told about a tenancy they cannot see.
+
+        Each is asked in their own companies, named outright. A browser
+        session carries the sender's in its context, Odoo refuses to work as a
+        user under a company that user is not in, and `with_context` puts the
+        key back when it is merely left out - so asking in the sender's context
+        raised, and one manager of another company would have stopped anybody
+        sending a tenancy for approval at all.
         """
         self.ensure_one()
         groups = self.env["res.groups"]
         for xmlid in APPROVER_GROUPS:
             groups |= self.env.ref(xmlid)
         users = groups.sudo().all_user_ids.filtered(lambda u: u.active and not u.share)
-        return users.filtered(lambda u: self.with_user(u).has_access("read"))
+        return users.filtered(
+            lambda u: self.with_user(u).with_context(allowed_company_ids=u.company_ids.ids).has_access("read")
+        )
 
     def _tell_the_approvers(self):
         """A tenancy waiting for approval is on the list of everyone who may

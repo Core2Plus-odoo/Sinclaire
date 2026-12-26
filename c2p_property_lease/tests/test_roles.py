@@ -322,12 +322,9 @@ class TestTheApproversAreTold(TransactionCase):
         self.assertEqual(self._todos(lease), before)
         self.assertEqual(len(before), len(before.user_id))
 
-    def test_a_manager_of_another_company_is_not_told(self):
-        """Told means able to open it. The record rules decide that, not a
-        company compared a second time in this module. Passes on the old code
-        for the same reason as the agent's test above."""
+    def _manager_of_another_company(self):
         other = self.env["res.company"].create({"name": "Told Other Co"})
-        outsider = new_test_user(
+        return new_test_user(
             self.env,
             login="c2p_told_lm_other",
             groups=f"{MODULE}.group_property_manager",
@@ -335,7 +332,28 @@ class TestTheApproversAreTold(TransactionCase):
             company_id=other.id,
             company_ids=[(6, 0, other.ids)],
         )
+
+    def test_a_manager_of_another_company_is_not_told(self):
+        """Told means able to open it. The record rules decide that, not a
+        company compared a second time in this module. Passes on the old code
+        for the same reason as the agent's test above."""
+        outsider = self._manager_of_another_company()
         self.assertNotIn(outsider, self._waiting_on(self._sent()))
+
+    def test_a_manager_of_another_company_does_not_stop_the_tenancy_being_sent(self):
+        """A browser session names the sender's companies in its context, and
+        Odoo refuses to work as a user under a company that user is not in.
+        Asking "can this approver open it" inside the sender's context
+        therefore raised, and nobody could send a tenancy at all once a manager
+        of another company existed. Found by reading, before it shipped: the
+        suite's own context names no company, so no other test here meets it."""
+        outsider = self._manager_of_another_company()
+        lease = self._lease()
+        in_a_session = lease.with_user(self.agent).with_context(allowed_company_ids=self.env.company.ids)
+        in_a_session.action_submit_for_approval()
+        self.assertEqual(lease.state, "pending_approval")
+        self.assertIn(self.manager, self._waiting_on(lease))
+        self.assertNotIn(outsider, self._waiting_on(lease))
 
     def test_approving_closes_it_for_everyone(self):
         """Done for the one who decided, gone for the rest. A to-do left open
