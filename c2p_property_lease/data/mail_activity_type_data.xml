@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- BR-072's hand-off: what each Leasing Director and Leasing Manager is
+         given when a tenancy is sent for approval (NS-027). A type of its own,
+         as Odoo's Time Off and Approvals have, so the to-dos can be found and
+         closed when the decision is taken without touching any other activity
+         on the tenancy. noupdate, as Odoo's own types are: the wording is the
+         client's to change. -->
+    <data noupdate="1">
+        <record id="mail_activity_tenancy_approval" model="mail.activity.type">
+            <field name="name">Tenancy Approval</field>
+            <field name="summary">Waiting for your approval</field>
+            <field name="icon">check_circle</field>
+            <field name="res_model">c2p.lease</field>
+            <field name="delay_count">0</field>
+            <field name="sequence">30</field>
+        </record>
+    </data>
+</odoo>

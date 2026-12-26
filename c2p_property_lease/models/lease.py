@@ -5,6 +5,7 @@ from odoo import fields
 from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
+from odoo.tools.misc import formatLang
 
 from .cheque_undertaking import COVERING_STATES as COVERING_UNDERTAKING_STATES
 from .document_requirement import SATISFIED
@@ -20,6 +21,18 @@ CHEQUE_PLAN = {1: 12, 2: 6, 3: 4, 4: 3, 6: 2, 12: 1}  # cheques -> months per in
 # what expiring means by reading the same tuple rather than both having 90
 # typed into them.
 RENEWAL_ALERT_DAYS = (90, 60, 30)
+
+# BR-072 names the two roles that approve a tenancy. One tuple: action_approve
+# refuses by it and the to-do that tells them a tenancy is waiting is addressed
+# by it. Two lists would be somebody allowed to approve what they are never
+# shown, or shown what they are then refused.
+APPROVER_GROUPS = (
+    "c2p_property_lease.group_leasing_director",
+    "c2p_property_lease.group_property_manager",
+)
+# Odoo's own activity, of a type of its own so that closing it can never take
+# a to-do somebody else left on the tenancy.
+APPROVAL_ACTIVITY = "c2p_property_lease.mail_activity_tenancy_approval"
 
 # BRD §3.2: Draft → Pending Approval → Offered → Awaiting Signature → Signed →
 # Registration Pending → Active → Under Notice → Renewed/Expired/Terminated/
@@ -629,8 +642,16 @@ class C2pLease(models.Model):
         starting = self.browse()
         if vals.get("state") == "active" and not self.env.context.get(self.LOADED_CONTEXT_KEY):
             starting = self.filtered(lambda r: r.state in PRE_ACTIVE_STATES)
+        # BR-072's hand-off, on the write for the reason the gates are: every
+        # route into and out of Pending Approval passes through here.
+        decided = self.browse()
+        if "state" in vals and vals["state"] != "pending_approval":
+            decided = self.filtered(lambda r: r.state == "pending_approval")
         result = super().write(vals)
         starting._raise_invoices()
+        if vals.get("state") == "pending_approval":
+            self._tell_the_approvers()
+        decided._close_the_approval_todos()
         if vals.get("state") in CLOSED_STATES:
             self._withdraw_unposted_invoices()
         if "tenant_id" in vals or "tenant_kind" in vals:
@@ -882,6 +903,71 @@ class C2pLease(models.Model):
     def action_submit_for_approval(self):
         self._advance("pending_approval", ("draft",))
 
+    def _approvers(self):
+        """Everyone BR-072 lets approve this tenancy and who can open it.
+
+        Read from the groups action_approve refuses by, implied groups
+        included, so the CEO is here as he is there. The second half is the
+        record rules' answer and not a company typed again: a manager of
+        another company is not told about a tenancy they cannot see.
+        """
+        self.ensure_one()
+        groups = self.env["res.groups"]
+        for xmlid in APPROVER_GROUPS:
+            groups |= self.env.ref(xmlid)
+        users = groups.sudo().all_user_ids.filtered(lambda u: u.active and not u.share)
+        return users.filtered(lambda u: self.with_user(u).has_access("read"))
+
+    def _tell_the_approvers(self):
+        """A tenancy waiting for approval is on the list of everyone who may
+        approve it.
+
+        The client's coordinator sent the first tenancy for approval on
+        25 December 2026 and it waited. The state changed, nothing was
+        scheduled and nobody followed the record, so the Leasing Manager and
+        the CEO had no way to know; the CEO was in the system the next day and
+        was not shown it. It is the failure `_hand_to` exists to prevent on an
+        acquisition: work sitting between two people because each thinks the
+        other has it.
+
+        Odoo's own activity, one for each approver, which is how its Approvals
+        app tells several approvers: it is in each one's clock menu and
+        notification, and each one's to mark done.
+
+        Only tenancies that are waiting, and only approvers not already told,
+        so calling it twice tells nobody twice - which is what lets the
+        migration that brings waiting tenancies up to date call this and
+        nothing else.
+        """
+        for rec in self.filtered(lambda r: r.state == "pending_approval"):
+            # sudo: who has been told, not which of those the sender may see.
+            told = rec.sudo().activity_search([APPROVAL_ACTIVITY]).user_id
+            for user in rec._approvers() - told:
+                rec.activity_schedule(
+                    APPROVAL_ACTIVITY,
+                    user_id=user.id,
+                    note=self.env._(
+                        "%(unit)s, %(tenant)s, %(rent)s a year. Approve it or cancel it from the tenancy.",
+                        unit=rec.unit_id.display_name,
+                        tenant=rec.tenant_id.display_name,
+                        rent=formatLang(self.env, rec.annual_rent, currency_obj=rec.currency_id),
+                    ),
+                )
+
+    def _close_the_approval_todos(self):
+        """The tenancy has left Pending Approval, so nobody is waited on.
+
+        Done for whoever moved it, if they were one of the people asked, so the
+        history carries their name against the decision. Removed for the rest:
+        a to-do left open on a decision already taken is how a list stops
+        being read. sudo for that half only - they are other people's, and the
+        person who cancels a tenancy is often not an approver.
+        """
+        if not self:
+            return
+        self.activity_feedback([APPROVAL_ACTIVITY], user_id=self.env.uid)
+        self.sudo().activity_unlink([APPROVAL_ACTIVITY])
+
     def action_approve(self):
         """BR-072: the Leasing Director or the Leasing Manager, and nobody else.
 
@@ -896,10 +982,7 @@ class C2pLease(models.Model):
         guess, and both groups now exist. What the roles may approve *up to* is
         OD-06's, still open; this is the floor, not the limit.
         """
-        if not self.env.su and not (
-            self.env.user.has_group("c2p_property_lease.group_leasing_director")
-            or self.env.user.has_group("c2p_property_lease.group_property_manager")
-        ):
+        if not self.env.su and not any(self.env.user.has_group(xmlid) for xmlid in APPROVER_GROUPS):
             raise UserError(
                 self.env._(
                     "Approving a departure from standard terms is a Leasing Director "

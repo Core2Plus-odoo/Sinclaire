@@ -14,7 +14,10 @@ What is under test:
   a control that has gone (CLAUDE.md);
 - a company can switch off the hold and the second-person rule (NS-021), each
   switch does only what it says, and a step that passes with documents
-  outstanding says so on the record.
+  outstanding says so on the record;
+- a company can switch off the copy as well (NS-027): a document is then
+  marked with nothing attached, its own history says so, and the other two
+  rules are where they were.
 
 Runs in CI only.
 """
@@ -326,10 +329,10 @@ class TestOwnerDocumentChecklist(TransactionCase):
         with self.assertRaises(ValidationError):
             self.env["c2p.document.requirement"].create({"name": "Second LOI", "code": "LOI"})
 
-    # ------------------------------------------ the two switches (NS-021)
-    def test_both_document_controls_are_on_until_a_company_switches_them_off(self):
+    # --------------------------------- the three switches (NS-021, NS-027)
+    def test_every_document_control_is_on_until_a_company_switches_it_off(self):
         """BR-038 is the contract; the relaxed setting is a company's choice,
-        so a company nobody has configured must hold both rules."""
+        so a company nobody has configured must hold every rule."""
         company = self.env["res.company"].create({"name": "Unconfigured Property Co"})
         for control in DOCUMENT_CONTROLS:
             self.assertTrue(company[control], control)
@@ -404,12 +407,105 @@ class TestOwnerDocumentChecklist(TransactionCase):
         with self.assertRaisesRegex(UserError, "Owner's Documents"):
             opp.with_user(self.bd).action_send_to_finance()
 
-    def test_neither_switch_lets_a_document_be_received_without_its_copy(self):
-        """A document marked Received with no copy is a false record, and
-        neither switch is about that."""
+    def test_neither_of_the_other_switches_lets_a_document_be_received_without_its_copy(self):
+        """A document marked Received with no copy is a false record, and the
+        hold and the second-person rule are not about that. The copy has a
+        switch of its own (NS-027) and this is every other control off."""
         opp = self._opportunity()
-        self.env.company.write(dict.fromkeys(DOCUMENT_CONTROLS, False))
+        others = [control for control in DOCUMENT_CONTROLS if control != "c2p_documents_need_copy"]
+        self.assertEqual(len(others), len(DOCUMENT_CONTROLS) - 1)
+        self.env.company.write(dict.fromkeys(others, False))
         with self.assertRaises(UserError):
+            self._line(opp, "TITLE_DEED").with_user(self.bd).action_receive()
+        with self.assertRaises(UserError):
+            self._line(opp, "TITLE_DEED").with_user(self.admin).action_verify()
+
+    # ------------------------------------------------ the copy (NS-027)
+    # The client's first reviewer ticked a document on 25 December 2026 with
+    # no file to hand, was refused, and went no further with the checklist.
+    # The first two tests failed against main at ad71ec5, where the refusal
+    # had no switch.
+
+    def _history(self, line):
+        return " ".join(line.message_ids.mapped("body"))
+
+    def test_with_the_copy_switched_off_a_document_is_received_with_nothing_attached(self):
+        opp = self._opportunity()
+        self.env.company.c2p_documents_need_copy = False
+        line = self._line(opp, "TITLE_DEED")
+        line.with_user(self.bd).action_receive()
+        self.assertEqual(line.state, "received")
+        self.assertEqual(line.received_by_id, self.bd)
+        self.assertFalse(line.sudo().attachment_ids)
+
+    def test_a_document_marked_with_no_copy_says_so_in_its_own_history(self):
+        """Received with nothing attached must not read the same as Received.
+        Relaxed on purpose leaves a record; quietly gone leaves none."""
+        opp = self._opportunity()
+        self.env.company.c2p_documents_need_copy = False
+        line = self._line(opp, "TITLE_DEED")
+        line.with_user(self.bd).action_receive()
+        self.assertIn("Marked Received with no copy attached", self._history(line))
+        self.assertIn("switched off", self._history(line))
+        line.with_user(self.admin).action_verify()
+        self.assertEqual(line.state, "verified")
+        self.assertIn("Marked Verified with no copy attached", self._history(line))
+
+    def test_with_the_copy_switched_off_a_document_that_has_its_copy_leaves_no_note(self):
+        opp = self._opportunity()
+        self.env.company.c2p_documents_need_copy = False
+        line = self._line(opp, "TITLE_DEED")
+        attach_copy(self.env, line, self.bd)
+        line.with_user(self.admin).action_verify()
+        self.assertEqual(line.state, "verified")
+        self.assertNotIn("no copy attached", self._history(line))
+
+    def test_the_copy_switch_does_not_let_the_receiver_verify(self):
+        """One control, one switch: the second pair of eyes is still asked
+        for, on a document that has no copy as on one that has."""
+        opp = self._opportunity()
+        self.env.company.c2p_documents_need_copy = False
+        line = self._line(opp, "TITLE_DEED")
+        line.with_user(self.admin).action_receive()
+        with self.assertRaisesRegex(UserError, "someone else must judge it"):
+            line.with_user(self.admin).action_verify()
+
+    def test_the_copy_switch_does_not_let_business_development_verify(self):
+        """Received by Admin, so that the only rule left to refuse Business
+        Development is whose lane verifying is. With Business Development as
+        the receiver as well, the second-person rule refused first and this
+        passed with the lane check taken out."""
+        opp = self._opportunity()
+        self.env.company.c2p_documents_need_copy = False
+        line = self._line(opp, "TITLE_DEED")
+        line.with_user(self.admin).action_receive()
+        with self.assertRaisesRegex(UserError, "Property Management's check"):
+            line.with_user(self.bd).action_verify()
+
+    def test_the_copy_switch_does_not_let_a_step_through_with_documents_outstanding(self):
+        """Ticking is still asked for. Only what a tick needs has changed."""
+        opp = self._opportunity()
+        self.env.company.c2p_documents_need_copy = False
+        with self.assertRaisesRegex(UserError, "Title Deed"):
+            opp.with_user(self.bd).action_send_to_finance()
+
+    def test_the_copy_switch_does_not_verify_a_document_nobody_received(self):
+        opp = self._opportunity()
+        self.env.company.c2p_documents_need_copy = False
+        with self.assertRaisesRegex(UserError, "not on file yet"):
+            self._line(opp, "TITLE_DEED").with_user(self.admin).action_verify()
+
+    def test_a_waiver_still_needs_its_reason_with_the_copy_switched_off(self):
+        opp = self._opportunity()
+        self.env.company.c2p_documents_need_copy = False
+        with self.assertRaisesRegex(UserError, "Record why"):
+            self._line(opp, "TITLE_DEED").with_user(self.ceo).action_waive()
+
+    def test_the_copy_is_asked_for_again_when_it_is_switched_back_on(self):
+        opp = self._opportunity()
+        self.env.company.c2p_documents_need_copy = False
+        self.env.company.c2p_documents_need_copy = True
+        with self.assertRaisesRegex(UserError, "Attach the copy"):
             self._line(opp, "TITLE_DEED").with_user(self.bd).action_receive()
 
     def test_switching_a_control_is_recorded_against_the_company(self):
