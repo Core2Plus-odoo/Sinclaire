@@ -864,7 +864,7 @@ chose. Once this is answered the answer belongs in standard set-up, on a
 product for each treatment or on the landlord's fiscal position, and the bill
 can take it from there.
 
-### OD-38. When the document hold and the second-person rule go back on — Open, and blocking go-live
+### OD-38. When the document hold, the second-person rule and the copy rule go back on — Open, and blocking go-live
 
 BR-038 and BR-077 hold a step until its mandatory documents are in, and the
 client's flow chart has one department collect a document and another verify
@@ -882,10 +882,24 @@ Every step that passes with documents outstanding says so on its own record,
 and switching either setting is noted on the company's contact, so the period
 and its effects can be read back afterwards.
 
-**Asked of the client:** confirmation that both rules are to be on from
+A third rule joined them on 26 December 2026 (NS-027): *A Document Is Received
+With Its Copy*. A document cannot be marked Received or Verified until its copy
+is attached to the checklist. NS-021 had left that one alone on purpose, and
+the client's first reviewer was then stopped by it on 25 December, ticking a
+document with no file to hand. C2P asked for it to be switchable for the review
+period on the same footing: on in a database nobody has configured, switching
+it noted on the company's contact, and a document marked with nothing attached
+says so in its own history. BR-038 as catalogued asks for a checklist with a
+verifier and a date, and BR-039 restricts who may see the copies; neither row
+says in words that a document is not Received until its copy is attached. The
+rule is this build's reading of what Received means, so it sits in this
+decision with the second-person rule. If the BRD's own section 4.2.1 says more
+than its row does, the BRD wins and the answer below settles it.
+
+**Asked of the client:** confirmation that all three rules are to be on from
 go-live, and whether any record created while they were off is to be brought
-up to the rule first - its documents collected and verified by a second
-person - or accepted as it stands.
+up to the rule first - its documents collected with their copies and verified
+by a second person - or accepted as it stands.
 
 ### OD-39. Which stage wins an enquiry — Open
 

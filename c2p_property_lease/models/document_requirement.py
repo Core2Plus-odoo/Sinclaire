@@ -350,11 +350,23 @@ class DocumentCheck(models.Model):
         for rec in self:
             # sudo: whether a copy exists, not whether this user may open it.
             if target in ("received", "verified") and not rec.sudo().attachment_ids:
-                raise UserError(
-                    self.env._(
-                        "Attach the copy of %s first. The checklist is where the document is "
-                        "kept, not only where it is ticked.",
-                        rec.requirement_id.display_name,
+                # A company can switch the copy off (NS-027), for a review of
+                # the process before the paper is to hand. The move then goes
+                # through and the document's own history says it has no copy:
+                # Received with nothing attached must not read the same as
+                # Received. A line with no company keeps the rule.
+                if rec.company_id.c2p_documents_need_copy or not rec.company_id:
+                    raise UserError(
+                        self.env._(
+                            "Attach the copy of %s first. The checklist is where the document is "
+                            "kept, not only where it is ticked.",
+                            rec.requirement_id.display_name,
+                        )
+                    )
+                rec.message_post(
+                    body=self.env._(
+                        "Marked %(state)s with no copy attached. Asking for the copy is switched off in Settings.",
+                        state=dict(rec._fields["state"]._description_selection(self.env))[target],
                     )
                 )
             if target in WAIVER_STATES and not (rec.waiver_reason or "").strip():

@@ -140,6 +140,14 @@ INSPECTION_STATUSES = [
 # bypass is a context key is not guarded (CLAUDE.md).
 STATE_MOVE_CONTEXT_KEY = "c2p_opportunity_state_recorded"
 
+# What a lead needs before somebody is sent to look at the building: each entry
+# is a field, or several any one of which will do. The refusal names them by
+# the label the form shows, read from the field itself. It used to describe
+# them in words of its own, and "who we are speaking to" sent the client's
+# first reviewer to the box labelled Speaking To - which was filled - while the
+# empty one was Agent / Owner Name (NS-027).
+INSPECTION_NEEDS = (("contact_name",), ("contact_phone", "contact_email"), ("location",))
+
 MODULE = "c2p_property_lease"
 
 
@@ -244,7 +252,9 @@ class C2pPropertyOpportunity(models.Model):
     # ------------------------------------------------- Business Development
     sourced_by_id = fields.Many2one("res.users", string="Sourced By", readonly=True)
     landlord_id = fields.Many2one("res.partner", string="Owner", tracking=True)
-    location = fields.Char(help="Area or community, as the owner describes it.")
+    # The label is here and not on the form, so that the form, the list and the
+    # refusal that asks for it all call it the same thing.
+    location = fields.Char(string="Area / Location", help="Area or community, as the owner describes it.")
     plot_no = fields.Char(string="Plot No.")
     building_configuration = fields.Char(help="e.g. G+4, as the title deed states it.")
     apartment_count = fields.Integer(string="Apartments")
@@ -835,22 +845,19 @@ class C2pPropertyOpportunity(models.Model):
         """Stage 1 to Stage 2. A lead is worth a visit once somebody can be
         rung about it and it can be found."""
         self._require("sourced")
+        either = self.env._(" or ")
         for rec in self:
             missing = [
-                label
-                for label, value in (
-                    (self.env._("who we are speaking to"), rec.contact_name),
-                    (self.env._("a phone number or an email"), rec.contact_phone or rec.contact_email),
-                    (self.env._("the area"), rec.location),
-                )
-                if not value
+                either.join(rec._fields[name]._description_string(self.env) for name in names)
+                for names in INSPECTION_NEEDS
+                if not any(rec[name] for name in names)
             ]
             if missing:
                 raise UserError(
                     self.env._(
-                        "%(name)s is not ready for a site inspection. Still needed: %(missing)s.",
+                        "%(name)s is not ready for a site inspection. Fill in first: %(missing)s.",
                         name=rec.display_name,
-                        missing=", ".join(missing),
+                        missing="; ".join(missing),
                     )
                 )
         self._set_state("inspection")

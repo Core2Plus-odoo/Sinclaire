@@ -256,6 +256,15 @@ class TestTenantFile(TransactionCase):
         with self.assertRaises(UserError):
             line.with_user(self.agent).action_receive()
 
+    def test_with_the_copy_switched_off_a_tenant_document_is_received_and_says_so(self):
+        """NS-027, on the tenant's side of the shared checklist. Failed
+        against main at ad71ec5, where the refusal had no switch."""
+        line = self._line(self._lease("FIL-142", self.person), "T_TIF")
+        self.env.company.c2p_documents_need_copy = False
+        line.with_user(self.agent).action_receive()
+        self.assertEqual(line.state, "received")
+        self.assertIn("no copy attached", " ".join(line.message_ids.mapped("body")))
+
     def test_a_leasing_agent_cannot_verify(self):
         line = self._line(self._lease("FIL-113", self.person), "T_QUOTATION")
         self._attach(line)

@@ -1,10 +1,12 @@
 from odoo import fields
 from odoo import models
 
-# The two document controls a company can switch. One tuple, read by the write
-# below and walked by the tests, so a third control cannot be added to the
-# company without its switching being recorded as well.
-DOCUMENT_CONTROLS = ("c2p_documents_hold_steps", "c2p_documents_second_person")
+# The document controls a company can switch. One tuple, read by the write
+# below and walked by the tests, so a control cannot be added to the company
+# without its switching being recorded as well. The third arrived that way
+# (NS-027), and the tests that walk the tuple covered it before it had any of
+# its own.
+DOCUMENT_CONTROLS = ("c2p_documents_hold_steps", "c2p_documents_second_person", "c2p_documents_need_copy")
 
 
 class ResCompany(models.Model):
@@ -63,6 +65,21 @@ class ResCompany(models.Model):
         help="On: whoever received a document cannot also verify, reject or set it aside. "
         "Off: the same person may do both. Who received and who verified are recorded either way.",
     )
+    # NS-021 left this one alone on purpose: a document marked Received with
+    # nothing attached is a false record, and neither of the two switches was
+    # about that. Then the client's first reviewer ticked a document on
+    # 25 December 2026 with no file to hand, was refused, and stopped using the
+    # checklist. A review of how the process runs cannot wait for the paper,
+    # so C2P asked for the rule to be switchable on the same footing. What
+    # keeps the record honest while it is off is that the document's own
+    # history says it was marked with no copy.
+    c2p_documents_need_copy = fields.Boolean(
+        string="A Document Is Received With Its Copy",
+        default=True,
+        help="On: a document cannot be marked Received or Verified until its copy is attached "
+        "to the checklist. Off: it can be marked with nothing attached, and the document's "
+        "history says so.",
+    )
 
     def write(self, vals):
         """Switching a control off is itself worth a record.
@@ -104,3 +121,4 @@ class ResConfigSettings(models.TransientModel):
     c2p_acquisition_admin_user_id = fields.Many2one(related="company_id.c2p_acquisition_admin_user_id", readonly=False)
     c2p_documents_hold_steps = fields.Boolean(related="company_id.c2p_documents_hold_steps", readonly=False)
     c2p_documents_second_person = fields.Boolean(related="company_id.c2p_documents_second_person", readonly=False)
+    c2p_documents_need_copy = fields.Boolean(related="company_id.c2p_documents_need_copy", readonly=False)

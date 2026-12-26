@@ -239,6 +239,15 @@ Still true on 20 unless a line above replaces it.
   assuming root passes.
 - Odoo demo data is off by default in v19 (`--with-demo`), so CI databases have
   a chart of accounts but no demo records.
+- **`with_user(somebody_else)` keeps the session's companies.** A browser
+  session carries `allowed_company_ids` in its context, Odoo raises `Access to
+  unauthorized or invalid companies` the moment it works as a user who is not
+  in them, and `with_context` puts the key back if it is merely left out. So
+  asking "can this other user open the record" inside a user's action must name
+  that user's own companies outright. The suite's context names no company, so
+  nothing here meets this unless a test sets the key itself (NS-027: it would
+  have stopped anybody sending a tenancy for approval once a manager of another
+  company existed).
 
 ## The recurring defect in this codebase
 
@@ -341,7 +350,8 @@ learned the hard way:
   on its own record, switching the setting is itself recorded, and an `OD-nn`
   marked as blocking go-live holds the question of when it goes back on. The
   tests then run both ways - and include one that the switch does only what
-  its name says.
+  its name says. NS-027 added the copy a document is received with on the same
+  footing, after the client's first reviewer was stopped by it.
 
 ## Style
 
@@ -353,3 +363,8 @@ under test. Keep that.
 When a test exists to catch a specific past defect, say so in its docstring —
 and make sure it actually fails against the old behaviour before trusting it.
 A test written against a bug makes the bug permanent; that has happened here.
+
+A test that a rule is *still* there needs the same proof the other way: take
+that one rule out and see the test fail. One written for NS-027 passed with its
+rule removed, because a second rule refused the same act first; the fixture
+has to leave the rule under test as the only thing that can refuse.

@@ -109,7 +109,7 @@
                             <field name="contact_role" widget="radio" options="{'horizontal': true}"/>
                             <field name="contact_phone" widget="phone"/>
                             <field name="contact_email" widget="email"/>
-                            <field name="location" string="Area / Location"/>
+                            <field name="location"/>
                             <field name="sourced_by_id"/>
                             <field name="company_id" invisible="1"/>
                             <field name="currency_id" invisible="1"/>
@@ -602,16 +602,19 @@
                             <field name="c2p_acquisition_admin_user_id"/>
                         </setting>
                     </block>
-                    <!-- Both are the client's controls and both ship switched
-                         on. They cover the owner's checklist and the tenant's
-                         file alike; this is the one settings page the module
-                         has, so they sit here (NS-021). -->
+                    <!-- All three are the client's controls and all three
+                         ship switched on. They cover the owner's checklist and
+                         the tenant's file alike; this is the one settings page
+                         the module has, so they sit here (NS-021, NS-027). -->
                     <block title="Documents">
                         <setting help="A step that needs documents is refused until they are in: Send to Finance, Verify &amp; Create Records, signing, activation, keys and closing a move-out. Switched off, the step goes through and the record's history notes what was outstanding.">
                             <field name="c2p_documents_hold_steps"/>
                         </setting>
                         <setting help="Whoever received a document cannot also verify it. Switched off, one person may do both. Who received and who verified is recorded either way.">
                             <field name="c2p_documents_second_person"/>
+                        </setting>
+                        <setting help="A document cannot be marked Received or Verified until its copy is attached. Switched off, it can be marked with nothing attached and the document's history says so.">
+                            <field name="c2p_documents_need_copy"/>
                         </setting>
                     </block>
                 </app>

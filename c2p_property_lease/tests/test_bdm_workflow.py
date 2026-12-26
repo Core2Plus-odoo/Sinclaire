@@ -23,6 +23,8 @@ Runs in CI only.
 
 from datetime import timedelta
 
+from lxml import etree
+
 from odoo import fields
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
@@ -30,6 +32,7 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.tests.common import new_test_user
 
+from ..models.property_opportunity import INSPECTION_NEEDS
 from ..models.property_opportunity import OPPORTUNITY_STAGES
 from ..models.property_opportunity import OPPORTUNITY_STATES
 from ..models.property_opportunity import STAGE_OF_STATE
@@ -216,17 +219,48 @@ class TestBdmWorkflow(BdmWorkflowCase):
     # ---------------------------------------------------- 1. new building lead
     def test_a_lead_nobody_can_be_rung_about_is_not_inspected(self):
         opp = self._lead(contact_phone=False)
-        with self.assertRaisesRegex(UserError, "phone number or an email"):
+        with self.assertRaisesRegex(UserError, "Phone or Email"):
             opp.action_start_inspection()
         opp.contact_email = "agent@example.com"
         opp.action_start_inspection()
         self.assertEqual(opp.state, "inspection")
 
     def test_a_lead_needs_a_name_and_an_area(self):
-        with self.assertRaisesRegex(UserError, "speaking to"):
+        with self.assertRaisesRegex(UserError, "Agent / Owner Name"):
             self._lead(contact_name=False).action_start_inspection()
-        with self.assertRaisesRegex(UserError, "the area"):
+        with self.assertRaisesRegex(UserError, "Area / Location"):
             self._lead(location=False).action_start_inspection()
+
+    def test_the_refusal_names_each_missing_box_by_the_label_on_the_form(self):
+        """The regression (NS-027). It said "who we are speaking to", and the
+        client's first reviewer looked at the box labelled Speaking To, which
+        was filled; the empty one was Agent / Owner Name. The words are now the
+        fields' own labels, and this reads the form to see that it shows each
+        box under that label and not one of its own."""
+        opp = self._lead(contact_name=False, contact_phone=False, location=False)
+        with self.assertRaises(UserError) as refused:
+            opp.action_start_inspection()
+        message = str(refused.exception)
+        self.assertNotIn("speaking to", message.lower())
+
+        form = etree.fromstring(opp.get_view(view_type="form")["arch"])
+        labels = opp.fields_get(attributes=["string"])
+        for names in INSPECTION_NEEDS:
+            for name in names:
+                nodes = form.xpath(f"//field[@name='{name}']")
+                self.assertTrue(nodes, f"{name} is asked for and is not on the form")
+                for node in nodes:
+                    self.assertFalse(node.get("string"), f"the form relabels {name}")
+            if not any(opp[name] for name in names):
+                self.assertIn(" or ".join(labels[name]["string"] for name in names), message)
+
+    def test_the_refusal_asks_only_for_what_is_missing(self):
+        opp = self._lead(location=False)
+        with self.assertRaises(UserError) as refused:
+            opp.action_start_inspection()
+        self.assertIn("Area / Location", str(refused.exception))
+        self.assertNotIn("Agent / Owner Name", str(refused.exception))
+        self.assertNotIn("Phone", str(refused.exception))
 
     # ------------------------------------------------------- 2. site inspection
     def test_an_inspection_with_nobody_named_does_not_move_on(self):
