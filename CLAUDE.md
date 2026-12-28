@@ -252,7 +252,7 @@ Still true on 20 unless a line above replaces it.
 ## The recurring defect in this codebase
 
 **Two structures that must agree about a set of values, with nothing asserting
-that they do.** It has caused ten separate defects here: a cheque-schedule map
+that they do.** It has caused eleven separate defects here: a cheque-schedule map
 that never gained the 3-cheque option; a summary dict built from a hand-written
 key tuple; a state group that drifted from the state selection; counts typed
 into a markdown table; a months-per-instalment map duplicated in a wizard; and
@@ -293,6 +293,15 @@ Two were wrong the other way: the Model cell held prose (`renewal`,
 `termination workflow`) where a model name belongs, so even the derivation had
 nothing to match. A column that is sometimes a fact and sometimes a sentence
 cannot be derived from, and anything downstream of it gets classified by hand.
+
+The eleventh was found on 2026-12-28 by writing the client's handbook, and it
+had been on a menu the whole time. Two windows list the tenants' cheques: the
+register in `c2p_property_lease` and Collections in `sinclaire_workspace`, each
+with a filter of its own. Collections asked what is on the register and is not
+a landlord's. The register asked what has a cheque number, so it listed the
+landlords' cheques and could not list one the schedule expects (NS-028). The
+licence boundary runs between the two modules, so neither view can read the
+other's constant; a test in the workspace asserts the two filters are equal.
 
 The wizard's map is worth dwelling on, because it was fixed on a branch and the
 defect still reached `main` from a different direction. Two people removing the
@@ -352,6 +361,16 @@ learned the hard way:
   tests then run both ways - and include one that the switch does only what
   its name says. NS-027 added the copy a document is received with on the same
   footing, after the client's first reviewer was stopped by it.
+
+- **A to-do that code opens, code closes.** NS-007 gave each step of an
+  acquisition a to-do for the next person, and nothing took the last one away:
+  when the lists were read on production, ten of the eleven open were for a
+  step already taken (NS-028). Open and close in the same change, both on
+  `write`, under an activity type of the module's own. Odoo closes by type, and
+  by default only what code scheduled, so a reminder a person added is left
+  alone. And an upgrade that moves existing to-dos to a new type does it in
+  SQL: through the ORM an activity's summary, date and person are recomputed
+  from its type.
 
 ## Style
 

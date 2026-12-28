@@ -75,7 +75,7 @@ OPPORTUNITY_STAGES = [
 
 # (step, its label, the box it sits in). One table, because the states and the
 # stages are two structures that have to agree about a set of values and this
-# codebase has been bitten by exactly that ten times (CLAUDE.md). Both
+# codebase has been bitten by exactly that many times over (CLAUDE.md). Both
 # selections and the mapping are read off it; a step added here without a box
 # does not load, and test_every_step_sits_in_a_stage_the_workflow_draws walks
 # the other direction.
@@ -139,6 +139,12 @@ INSPECTION_STATUSES = [
 # boundary: every role check below ignores it, because a privileged act whose
 # bypass is a context key is not guarded (CLAUDE.md).
 STATE_MOVE_CONTEXT_KEY = "c2p_opportunity_state_recorded"
+
+# What `_hand_to` leaves with the next person, and what moving the building on
+# takes away again. A type of its own for the reason the tenancy's approval has
+# one (NS-027): the hand-offs can be found and closed without touching a
+# reminder somebody added to the building themselves.
+HANDOFF_ACTIVITY = "c2p_property_lease.mail_activity_acquisition_handoff"
 
 # What a lead needs before somebody is sent to look at the building: each entry
 # is a field, or several any one of which will do. The refusal names them by
@@ -783,7 +789,14 @@ class C2pPropertyOpportunity(models.Model):
             )
         if "proposed_annual_cost" in vals:
             self._refuse_the_lease_cost_once_it_is_finances()
-        return super().write(vals)
+        # The hand-off's other half, on the write for the reason the refusal
+        # above is: every move passes through here, whichever button made it.
+        moving = self.browse()
+        if "state" in vals:
+            moving = self.filtered(lambda rec: rec.state != vals["state"])
+        result = super().write(vals)
+        moving._close_the_handoffs()
+        return result
 
     def _refuse_the_lease_cost_once_it_is_finances(self):
         """On the write and not on the screen: the field's read-only state is
@@ -835,10 +848,37 @@ class C2pPropertyOpportunity(models.Model):
             if not user:
                 continue
             rec.activity_schedule(
-                "mail.mail_activity_data_todo",
+                HANDOFF_ACTIVITY,
                 summary=summary,
                 user_id=user.id,
             )
+
+    def _close_the_handoffs(self):
+        """The building has moved on, so whoever it was handed to is no longer
+        waited on.
+
+        Until NS-028 nothing closed a hand-off. Every move gave the next person
+        a to-do and left the last one open, so a building at handover still
+        asked Finance to cost it and Senior Management to approve it. Found on
+        28 December 2026, writing the client's handbook: the production
+        database had eleven open on five buildings, ten of them for a step
+        already taken and four of those on a building already handed over. A
+        list that fills with work already done is a list nobody reads, which
+        is the failure `_hand_to` was written to prevent, arrived at from the
+        other side.
+
+        As the tenancy's approval does (`_close_the_approval_todos`): done for
+        whoever moved it, if it was theirs, so the history carries their name
+        against the step; removed for anybody else, whose step somebody else
+        took. sudo for that half only - they are other people's.
+
+        Called from `write` before the move's own hand-off is scheduled, so
+        the one to-do left open is the one the move made.
+        """
+        if not self:
+            return
+        self.activity_feedback([HANDOFF_ACTIVITY], user_id=self.env.uid)
+        self.sudo().activity_unlink([HANDOFF_ACTIVITY])
 
     # ----------------------------------------------------------- the lanes
     def action_start_inspection(self):

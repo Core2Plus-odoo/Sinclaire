@@ -97,7 +97,16 @@
               action="action_building" sequence="10"/>
     <menuitem id="menu_document_requirement" name="Document Requirements" parent="menu_property_config"
               action="action_document_requirement" sequence="20"/>
+    <!-- The Administrator's, and nobody else's (NS-028). It was offered to
+         every Leasing Manager, on production as well: a hundred sample units
+         with tenants, cheques and posted invoices, one click from the people
+         entering real ones. `groups` only ever adds, as at the top of this
+         file, so the group it had is taken off by name. The rule itself is on
+         the loader, which a menu does not guard. -->
     <menuitem id="menu_sample_loader" name="Load Sample Portfolio" parent="menu_property_config"
               action="action_sample_loader" sequence="90"
-              groups="group_property_manager"/>
+              groups="base.group_system"/>
+    <record id="menu_sample_loader" model="ir.ui.menu">
+        <field name="group_ids" eval="[(3, ref('group_property_manager'))]"/>
+    </record>
 </odoo>
