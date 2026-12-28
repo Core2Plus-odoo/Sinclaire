@@ -328,7 +328,8 @@ GitHub; it never held the source.
    register cannot create instruments.
 3. Create a **PDC journal with code `PDCR`** if you want the register to
    default to it.
-4. For a demo portfolio: *Property → Configuration → Load Sample Portfolio*.
+4. For a demo portfolio: *Property → Configuration → Load Sample Portfolio*,
+   as an Administrator - nobody else is offered it or may run it (NS-028).
    Idempotent; creates 6 buildings and 100 units with leases, cheques,
    invoices, head leases and facilities.
 5. For real data, follow `docs/migration_plan.md` — object order matters, and

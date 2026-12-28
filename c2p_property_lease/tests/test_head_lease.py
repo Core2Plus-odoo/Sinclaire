@@ -214,14 +214,14 @@ class TestHeadLease(TransactionCase):
             default = self.env["ir.ui.view"].default_view("account.payment", view.type)
             self.assertNotEqual(default, view.id, xmlid)
 
-    def test_landlord_cheques_are_flagged_as_outbound(self):
-        head = self._head_lease()
+    def _landlord_cheque(self, head, cheque_no):
+        """A cheque this company issued to the landlord under the head lease."""
         journal = self.env["account.journal"].search(
             [("type", "=", "bank"), ("company_id", "=", self.env.company.id)], limit=1
         )
         if not journal or not journal.outbound_payment_method_line_ids:
             self.skipTest("no bank journal with an outbound payment method")
-        payment = self.env["account.payment"].create(
+        return self.env["account.payment"].create(
             {
                 "partner_id": self.landlord.id,
                 "partner_type": "supplier",
@@ -230,9 +230,26 @@ class TestHeadLease(TransactionCase):
                 "journal_id": journal.id,
                 "payment_method_line_id": journal.outbound_payment_method_line_ids[0].id,
                 "head_lease_id": head.id,
-                "cheque_no": "400001",
+                "cheque_no": cheque_no,
             }
         )
+
+    def _listed_by(self, xmlid):
+        """What a menu's screen lists before anybody filters it."""
+        return self.env["account.payment"].search(safe_eval(self.env.ref(xmlid).domain))
+
+    def test_a_landlords_cheque_is_on_the_landlords_list_and_not_the_tenants_register(self):
+        """The regression (NS-028). Finance > Tenant Cheques listed every
+        cheque that had a number. A cheque this company had issued to a
+        landlord has one, so it was listed there too: the landlord under a
+        column headed Tenant, and the tenants' Deposit button on its row."""
+        payment = self._landlord_cheque(self._head_lease(), "400002")
+        self.assertIn(payment, self._listed_by("c2p_property_lease.action_landlord_cheques"))
+        self.assertNotIn(payment, self._listed_by("c2p_property_lease.action_pdc_register"))
+
+    def test_landlord_cheques_are_flagged_as_outbound(self):
+        head = self._head_lease()
+        payment = self._landlord_cheque(head, "400001")
         self.assertTrue(payment.is_landlord_cheque)
         self.assertTrue(payment.is_pdc)
         head.invalidate_recordset()

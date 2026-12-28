@@ -129,11 +129,24 @@
         </field>
     </record>
 
+    <!--
+      The tenants' register, opened by Finance > Tenant Cheques. Its rule is
+      Collections' rule in the workspace module (NS-028), and a test there
+      holds the two together.
+
+      It was "has a cheque number", which was wrong both ways. A cheque this
+      company issued to a landlord has a number, so the landlords' cheques were
+      listed under a column headed Tenant with the tenants' buttons on their
+      rows. And a cheque the schedule expects has no number until it arrives,
+      so the filter below for exactly those, Not Yet Handed Over, could never
+      show one (BR-114). `is_pdc` already knows an expected slot is on the
+      register; the head lease is what makes a cheque the landlord's.
+    -->
     <record id="action_pdc_register" model="ir.actions.act_window">
         <field name="name">Cheque Register</field>
         <field name="res_model">account.payment</field>
         <field name="view_mode">list,form</field>
-        <field name="domain">[('cheque_no','!=',False)]</field>
+        <field name="domain">[('is_pdc','=',True),('head_lease_id','=',False)]</field>
         <field name="context">{'search_default_f_held': 1}</field>
     </record>
 

@@ -15,5 +15,19 @@
             <field name="delay_count">0</field>
             <field name="sequence">30</field>
         </record>
+
+        <!-- What a building acquisition leaves with the next person: Finance
+             to cost it, Senior Management to approve it, Admin to verify it
+             (NS-028). It was Odoo's general To-Do, which could not be closed
+             when the step was taken without closing every other to-do on the
+             building as well. The icon is the To-Do's own, so the only thing
+             that changes on the screen is the name. -->
+        <record id="mail_activity_acquisition_handoff" model="mail.activity.type">
+            <field name="name">Acquisition To-Do</field>
+            <field name="icon">check</field>
+            <field name="res_model">c2p.property.opportunity</field>
+            <field name="delay_count">0</field>
+            <field name="sequence">31</field>
+        </record>
     </data>
 </odoo>
