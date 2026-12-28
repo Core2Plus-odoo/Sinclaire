@@ -934,7 +934,7 @@ custom model — `c2p_property_lease`
 | `currency_id` |  | Many2one |  |  | related: lease_id.currency_id |  |  |
 | `first_cheque_no` |  | Char | yes |  |  |  |  |
 | `first_maturity` |  | Date | yes | fields.Date.context_today |  |  |  |
-| `journal_id` | PDC Journal | Many2one | yes | lambda self: self.env['account.journal'].search([('code', '=', 'PDCR'), ('company_id', '=', self.env.company.id)], limit=1) | account.journal |  |  |
+| `journal_id` | PDC Journal | Many2one | yes |  | account.journal | _compute_journal_id (stored) |  |
 | `lease_id` |  | Many2one | yes |  | c2p.lease |  |  |
 | `line_ids` | Cheques | One2many |  |  | c2p.pdc.register.line |  |  |
 | `payee_is_landlord` |  | Boolean |  |  |  | _compute_payee_hint (not stored) |  |

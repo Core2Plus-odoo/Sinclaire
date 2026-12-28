@@ -144,10 +144,46 @@ for the session as `CLAUDE.md` describes:
   instead of just after. Nothing reads them in between, and a refused write
   undoes both.
 - The eleven repository gates pass; `tools/tests` is 129 tests.
+- GitHub, on `6e6a6b7`: lint passed, and the install-and-test job passed on a
+  fresh install - 898 tests, none failed, the Approvals bridge skipped as it
+  always is there.
 
-**NOT RUN.** Anything on Enterprise, as this is first committed. The Odoo.sh
-staging build comes next, and what it shows is added here before the merge is
-asked for.
+**Verified on Enterprise**, 28 December 2026: the Odoo.sh staging build, a
+copy of production, under one login that holds every role.
+
+- *The fault, first.* On the old version the staging copy had nine hand-offs
+  open on three buildings, every one Odoo's general To-Do. Eight were for a
+  step already taken, four of those on a building already handed over. Its
+  Cheque Register listed 389 payments: 36 of them landlords' cheques, and none
+  of the three cheques one tenancy's schedule expects. Load Sample Portfolio's
+  menu and access row named the Leasing Manager.
+- *The upgrade.* `20.0.1.53.0` to `20.0.1.54.0`, and the workspace to
+  `20.0.1.8.4`: 99 log lines in twelve seconds, no error, five warnings that
+  are the `compute_sudo` notice every build carries. The script logged nine
+  hand-offs moved and the statement that reverses them, with their nine ids.
+  Read back: the same nine rows, each now an Acquisition To-Do, each with the
+  building, words, date, person and note it had. None closed, none added.
+- *Moving a building.* A sample acquisition had its costing returned and was
+  then sent to management, sent back and sent again, by the methods its
+  buttons call. Returning the costing left no to-do, as that step hands to
+  nobody. Sent to management: one open, for the approver, of the new type. Sent
+  back: the approver's was gone, and one was open for the finance reviewer,
+  who on that record is the login in use. Sent again: that one was marked
+  done, under that name in the history, and one was open for the approver. The
+  form showed the same: one planned activity, and the done one in the history.
+  A move on another sample was refused for units with no size, and its to-do
+  stayed as it was.
+- *The register.* The window's filter is the new one. It lists 356: the 36
+  landlords' cheques are out and the three expected ones are in. On the screen,
+  Not Yet Handed Over showed those three, each with its Received button.
+- *The loader.* The menu's only group is the Administrator's, and so is the
+  window's access row.
+
+**NOT RUN.** The automated tests, on Enterprise: a staging build runs none.
+The loader's refusal, on Enterprise: the staging copy is used under one login,
+an Administrator's, so the refusal ran as a test on Community only. What a
+Leasing Manager's menu shows, for the same reason: read from the menu's groups,
+not seen as one.
 
 **Reconciliation.** BR-114 in the requirement matrix says what the register
 lists and in which version. OD-06 names the enquiry case. `docs/DEPLOY.md` and
@@ -161,4 +197,5 @@ a deletion on the production database and needs C2P's word. For the client,
 through OD-06: who works an enquiry.
 
 **Next action.** C2P's decision on the merge. On production the upgrade then
-moves the open hand-offs to the new type and closes none.
+moves the open hand-offs to the new type and closes none; its log carries the
+statement that reverses it.
