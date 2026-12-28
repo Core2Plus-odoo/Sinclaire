@@ -10,14 +10,25 @@ class PdcRegister(models.TransientModel):
 
     lease_id = fields.Many2one("c2p.lease", required=True, readonly=True)
     currency_id = fields.Many2one(related="lease_id.currency_id")
+    # One rule for the journal, and it is the tenancy's (NS-029). This window
+    # looked for a journal coded PDCR and for nothing else, while
+    # `c2p.lease._cheque_journal` - which puts the schedule's expected cheques
+    # on a journal - falls back to a bank journal where the database has no
+    # PDC journal. The client's has none: its expected cheques went on Bank,
+    # and this box opened empty on every tenancy for somebody to choose Bank
+    # by hand. It also read the session's company where the tenancy's is meant.
+    #
+    # A proposal, as `tenant_kind` is on the tenancy: made when the tenancy is
+    # set, and whoever is taking the cheques in may choose another.
     journal_id = fields.Many2one(
         "account.journal",
         string="PDC Journal",
         required=True,
         domain="[('type','in',('bank','cash'))]",
-        default=lambda self: self.env["account.journal"].search(
-            [("code", "=", "PDCR"), ("company_id", "=", self.env.company.id)], limit=1
-        ),
+        compute="_compute_journal_id",
+        store=True,
+        readonly=False,
+        precompute=True,
     )
     first_maturity = fields.Date(required=True, default=fields.Date.context_today)
     bank_name = fields.Char(string="Drawn On", required=True)
@@ -35,6 +46,11 @@ class PdcRegister(models.TransientModel):
     # cheques are in, this window used to offer the whole schedule again, and
     # on 24 December 2026 a tenancy of four instalments ended up with eight.
     standing_note = fields.Char(compute="_compute_standing_note")
+
+    @api.depends("lease_id")
+    def _compute_journal_id(self):
+        for rec in self:
+            rec.journal_id = rec.lease_id._cheque_journal() if rec.lease_id else False
 
     @api.depends("lease_id")
     def _compute_standing_note(self):

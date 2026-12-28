@@ -3,6 +3,7 @@ from . import test_bdm_workflow
 from . import test_cheque_custody
 from . import test_cheque_exception
 from . import test_cheque_hold
+from . import test_cheque_journal
 from . import test_cheque_payee
 from . import test_cheque_schedule_once
 from . import test_cheque_undertaking
