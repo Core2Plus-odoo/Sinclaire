@@ -12,6 +12,8 @@ behalf - had nowhere to live, and a register that cannot tell the two apart is
 one that reports other people's money as cash.
 """
 
+from ast import literal_eval
+
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
 from odoo.tests.common import TransactionCase
@@ -467,3 +469,24 @@ class TestTheRegisterFollowsTheTable(ChequeCase):
         slot = self._cheque(lease, cheque_no=False, pdc_state="expected")
         self.assertTrue(slot.is_pdc)
         self.assertIn(slot, self.env["account.payment"].search([("is_pdc", "=", True)]))
+
+    def _on_the_tenants_register(self):
+        """What Finance > Tenant Cheques lists before anybody filters it."""
+        register = self.env.ref("c2p_property_lease.action_pdc_register")
+        return self.env["account.payment"].search(literal_eval(register.domain))
+
+    def test_the_tenants_register_lists_a_cheque_not_yet_handed_over(self):
+        """BR-114, and the half the test above did not reach (NS-028). The
+        flag was right and the screen did not read it: the register's own rule
+        was still "has a cheque number", so its Not Yet Handed Over filter
+        could never show a cheque. Found when the landlords' cheques turned
+        up in the same list, which was the same rule wrong the other way."""
+        lease = self._lease(self._building("TNY", "head_lease"), "TNY-101")
+        slot = self._cheque(lease, cheque_no=False, pdc_state="expected")
+        self.assertIn(slot, self._on_the_tenants_register())
+
+    def test_the_tenants_register_still_lists_a_cheque_in_hand(self):
+        """So that the two tests of what it lists and leaves out cannot pass
+        on a register that lists nothing. Passes on the old rule as well."""
+        lease = self._lease(self._building("TIH", "head_lease"), "TIH-101")
+        self.assertIn(self._cheque(lease, cheque_no="910009"), self._on_the_tenants_register())

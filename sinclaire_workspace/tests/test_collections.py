@@ -320,6 +320,17 @@ class TestTheViewsLoad(CollectionsCase):
         self.assertIn(("head_lease_id", "=", False), domain)
         self.assertIn(("is_pdc", "=", True), domain)
 
+    def test_collections_and_the_tenants_register_follow_one_rule(self):
+        """Two screens over the same cheques, in two modules, each with its
+        rule typed out: the defect CLAUDE.md is about. They had drifted - the
+        register in the property module still listed every cheque with a
+        number, landlords' included, and no cheque that was only expected
+        (NS-028). Neither can now change without the other."""
+        self.assertEqual(
+            self._domain_of("c2p_property_lease.action_pdc_register"),
+            self._domain_of("sinclaire_workspace.action_collections"),
+        )
+
     def test_the_landlord_cheque_screen_shows_only_those(self):
         self.assertIn(
             ("head_lease_id", "!=", False),

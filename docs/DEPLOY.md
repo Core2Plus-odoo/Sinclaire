@@ -168,4 +168,6 @@ For a demo or training database with no real tenants, skip the backfill and use
 units, leases, head leases, cheques both ways and bank facilities, is
 idempotent, and deliberately includes buildings underwritten below cost so the
 dashboard's warning states are visible. Do not run it against a database
-holding real client data.
+holding real client data. The menu is shown to an Administrator and to nobody
+else, and the loader refuses anybody else whatever calls it (NS-028): until
+`20.0.1.54.0` it was on every Leasing Manager's menu, on production as well.

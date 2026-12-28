@@ -19,6 +19,7 @@ from dateutil.relativedelta import relativedelta
 from odoo import api
 from odoo import fields
 from odoo import models
+from odoo.exceptions import UserError
 
 from .unit import COMMERCIAL_UNIT_TYPES
 
@@ -161,6 +162,7 @@ class SamplePortfolio(models.AbstractModel):
     @api.model
     def load(self, with_accounting=True):
         """Create the sample portfolio. Returns a summary dict of what was made."""
+        self._refuse_unless_the_administrator()
         rng = random.Random(SEED)
         created = defaultdict(int, dict.fromkeys(COUNTERS, 0))
 
@@ -177,6 +179,32 @@ class SamplePortfolio(models.AbstractModel):
 
         _logger.info("c2p.sample.portfolio: %s", dict(created))
         return dict(created)
+
+    def _refuse_unless_the_administrator(self):
+        """Loading sample records is the Administrator's act (NS-028).
+
+        Sample buildings, tenants, cheques and posted invoices put into a
+        database that holds real ones cannot be told from them afterwards. On
+        28 December 2026 the production database offered Load Sample Portfolio
+        to every Leasing Manager, under Configuration.
+
+        Here and not only on the menu: `load` is a model method, and a method
+        is called without the menu. The menu and the wizard's access row say
+        the same thing so that nobody is shown a button that refuses.
+
+        The demo hook loads as Odoo's own superuser account, which Odoo's
+        data puts in that group. Nothing here is waved through for being the
+        superuser: the loader's tests run as that account, and are what will
+        say so if it ever stops being a member.
+        """
+        if self.env.user.has_group("base.group_system"):
+            return
+        raise UserError(
+            self.env._(
+                "Loading the sample portfolio is an Administrator action. It adds sample "
+                "buildings, tenants, cheques and invoices to this database."
+            )
+        )
 
     # ------------------------------------------------------------------ pieces
     def _landlords(self):

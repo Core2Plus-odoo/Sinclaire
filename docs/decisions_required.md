@@ -252,6 +252,14 @@ what value.
 
 Every *(proposed)* role in `status_matrix.md` is waiting on this.
 
+A case of the missing mapping, found on 28 December 2026 (NS-028): §4.2 gives
+every enquiry an assigned agent, and the enquiries are Odoo's own CRM pipeline
+(NS-017, NS-024), which opens only for somebody holding CRM's own user right.
+None of this module's leasing roles carries it, so on a database set up by
+role alone a Leasing Agent cannot open an enquiry assigned to them. Which of
+the twenty roles work enquiries is the client's answer; giving a role the
+right is then one line on its group, or a tick on each user until it is.
+
 ### OD-07. Required integrations and source systems — Open
 
 §8.5 lists *possible* integrations: property portals, website forms, WhatsApp,
