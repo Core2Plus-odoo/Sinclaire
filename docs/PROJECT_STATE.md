@@ -326,8 +326,9 @@ GitHub; it never held the source.
    `sinclaire_workspace`. **`account` must be configured first** — a chart of
    accounts and a bank journal with an inbound payment method, or the cheque
    register cannot create instruments.
-3. Create a **PDC journal with code `PDCR`** if you want the register to
-   default to it.
+3. Create a **PDC journal with code `PDCR`** if cheques are to be kept on a
+   journal of their own. Without one, the tenancy and Register PDCs both use
+   the first bank journal (NS-029).
 4. For a demo portfolio: *Property → Configuration → Load Sample Portfolio*,
    as an Administrator - nobody else is offered it or may run it (NS-028).
    Idempotent; creates 6 buildings and 100 units with leases, cheques,

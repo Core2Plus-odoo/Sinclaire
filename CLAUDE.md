@@ -252,7 +252,7 @@ Still true on 20 unless a line above replaces it.
 ## The recurring defect in this codebase
 
 **Two structures that must agree about a set of values, with nothing asserting
-that they do.** It has caused eleven separate defects here: a cheque-schedule map
+that they do.** It has caused twelve separate defects here: a cheque-schedule map
 that never gained the 3-cheque option; a summary dict built from a hand-written
 key tuple; a state group that drifted from the state selection; counts typed
 into a markdown table; a months-per-instalment map duplicated in a wizard; and
@@ -302,6 +302,12 @@ a landlord's. The register asked what has a cheque number, so it listed the
 landlords' cheques and could not list one the schedule expects (NS-028). The
 licence boundary runs between the two modules, so neither view can read the
 other's constant; a test in the workspace asserts the two filters are equal.
+
+The twelfth came out of the same walk. Which journal a tenant's cheque goes on
+was decided twice: by the tenancy, for the cheques its schedule expects, and by
+the window that takes the cheques in. Each looked for a PDC journal and only
+the tenancy fell back to a bank journal, so on a database with no PDC journal
+the window proposed nothing (NS-029). The window now asks the tenancy.
 
 The wizard's map is worth dwelling on, because it was fixed on a branch and the
 defect still reached `main` from a different direction. Two people removing the
