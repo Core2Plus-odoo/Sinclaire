@@ -1,5 +1,6 @@
 from . import test_acquisition_handoffs
 from . import test_bdm_workflow
+from . import test_building_code_clash
 from . import test_cheque_custody
 from . import test_cheque_exception
 from . import test_cheque_hold

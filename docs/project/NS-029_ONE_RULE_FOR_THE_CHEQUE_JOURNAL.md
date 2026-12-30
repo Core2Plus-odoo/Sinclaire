@@ -69,10 +69,29 @@ for the session as `CLAUDE.md` describes:
   the tenancy taken out nothing differs, because a window's tenancy cannot be
   changed once it is open.
 - The eleven repository gates pass.
+- GitHub, on `d2bb6b9`: lint passed, and the install-and-test job passed on a
+  fresh install - 904 tests, none failed, the Approvals bridge skipped as it
+  always is there.
 
-**NOT RUN.** Anything on Enterprise, as this is first committed. The Odoo.sh
-staging build comes next, and what it shows is added here before the merge is
-asked for.
+**Verified on Enterprise**, 28 December 2026: the Odoo.sh staging build, a
+copy of production, under one login.
+
+- *The fault, first.* On the old version, Register PDCs asked for as the form
+  asks for it came back with no journal. The copy has no journal coded `PDCR`
+  and two bank journals.
+- *The upgrade.* `20.0.1.54.0` to `20.0.1.55.0`: 95 log lines in twelve
+  seconds, no error, five warnings that are the `compute_sudo` notice every
+  build carries.
+- *After.* The same request came back with the bank journal Odoo sorts first,
+  on a tenancy with no cheques and on one whose schedule already expects
+  three. Those three expected cheques are on that journal. On the screen the
+  window, opened from the tenancy's button, had the journal filled in. It was
+  closed without registering anything.
+
+**NOT RUN.** The automated tests, on Enterprise: a staging build runs none.
+Registering cheques through the window on Enterprise, on the proposed journal
+or on another: the tests do both, on Community. A second company on
+Enterprise.
 
 **Reconciliation.** The data dictionary is regenerated: one row, the box's
 default now a compute. `docs/PROJECT_STATE.md` says what happens without a PDC
