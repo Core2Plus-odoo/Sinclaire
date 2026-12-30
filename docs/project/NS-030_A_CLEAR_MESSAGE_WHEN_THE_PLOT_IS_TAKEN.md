@@ -75,10 +75,24 @@ the session as `CLAUDE.md` describes:
   forbids, so the `sudo()` and the test that claimed to need it were both taken
   out; the plain search is what the remaining tests prove.
 - The eleven repository gates pass.
+- GitHub, on `0a1dc35`: lint passed, and the install-and-test job passed on a
+  fresh install - 907 tests, none failed, the Approvals bridge skipped as it
+  always is there.
 
-**NOT RUN.** Anything on Enterprise, as this is first committed. The Odoo.sh
-staging build comes next, and what it shows is added here before the merge is
-asked for.
+**Verified on Enterprise**, 30 December 2026: the Odoo.sh staging build, a copy
+of production. Upgrade to `20.0.1.56.0` without error. A lead in With Admin had
+its plot pointed for a moment at a code an existing building already holds
+(`DEMO-002`) and was converted: it was refused with
+
+    Plot DEMO-002 already belongs to the building 'Demo - Creek View Residence'
+    (code DEMO-002). If this is the same building, withdraw this lead instead of
+    creating it again; if it is a different building, give it its own plot
+    number before converting.
+
+- the building named, no building created, the lead left in With Admin, and the
+plot put straight back.
+
+**NOT RUN.** The automated tests on Enterprise: an Odoo.sh build runs none.
 
 **Reconciliation.** BR-016 ("duplicate codes blocked") in the requirement
 matrix notes the clearer conversion message. The data dictionary is unchanged
