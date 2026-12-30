@@ -1137,6 +1137,18 @@ class C2pPropertyOpportunity(models.Model):
         self._set_state("withdrawn")
 
     # -------------------------------------------------------- the handover
+    def _building_code(self):
+        """The building's short code - the unit-number prefix, e.g. MKH.
+
+        Derived once, from the plot number, or the name when there is no plot:
+        the first eight characters, upper-cased, spaces removed. The create at
+        conversion and the duplicate check before it both call this, so the two
+        cannot read the plot differently - the code is UNIQUE (code, company),
+        and a second derivation would be the recurring defect (CLAUDE.md).
+        """
+        self.ensure_one()
+        return (self.plot_no or self.name or "")[:8].upper().replace(" ", "")
+
     def action_convert(self):
         """Create the building and a DRAFT head lease, and stop there.
 
@@ -1156,10 +1168,33 @@ class C2pPropertyOpportunity(models.Model):
                 raise UserError(self.env._("%s has already been converted.", rec.name))
             if not rec.landlord_id:
                 raise UserError(self.env._("Record the owner on %s before converting it.", rec.name))
+            # NS-030. The building code is UNIQUE (code, company_id). Until now
+            # the only sign of a clash was the raw constraint message - "The
+            # building code must be unique" - raised by the create at the foot
+            # of a long verify-and-create, with nothing to say which building
+            # already holds it. A reviewer hit it on a second lead for a plot
+            # that was already a building - the same plot entered twice, one
+            # copy already handed over. This names the clash before the create; the
+            # constraint stays the backstop for the race the check cannot close.
+            code = rec._building_code()
+            clash = self.env["c2p.building"].search(
+                [("code", "=", code), ("company_id", "=", rec.company_id.id)], limit=1
+            )
+            if clash:
+                raise UserError(
+                    self.env._(
+                        "Plot %(plot)s already belongs to the building '%(name)s' (code %(code)s). "
+                        "If this is the same building, withdraw this lead instead of creating it again; "
+                        "if it is a different building, give it its own plot number before converting.",
+                        plot=rec.plot_no or self.env._("(none)"),
+                        name=clash.name,
+                        code=code,
+                    )
+                )
             building = self.env["c2p.building"].create(
                 {
                     "name": rec.name,
-                    "code": (rec.plot_no or rec.name)[:8].upper().replace(" ", ""),
+                    "code": code,
                     "owner_id": rec.landlord_id.id,
                     "plot_no": rec.plot_no,
                     "operating_model": "head_lease",
