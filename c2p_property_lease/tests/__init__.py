@@ -26,6 +26,7 @@ from . import test_operating_cost
 from . import test_owner_documents
 from . import test_owner_statement
 from . import test_property_opportunity
+from . import test_report_paperformat
 from . import test_roles
 from . import test_sample_portfolio
 from . import test_security

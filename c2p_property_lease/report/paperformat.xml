@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-042. The letter-style documents - the tenancy offer, the owner LOI
+         and the two NOCs, and the management contract - read as letters, not
+         invoices, so they take a wider, even side margin than the invoice-tight
+         company default, with a top margin and header spacing that clear the
+         letterhead (the euro A4 values, which the external layout is built for).
+         Assigned on each of those report actions; the owner statement and the
+         internal costing keep the company default. One format, one place - the
+         five reports reference it, and a test asserts they all do. -->
+    <record id="paperformat_property_letter" model="report.paperformat">
+        <field name="name">New Sinclair Letter (A4)</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">40</field>
+        <field name="margin_bottom">20</field>
+        <field name="margin_left">25</field>
+        <field name="margin_right">25</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">35</field>
+        <field name="dpi">90</field>
+    </record>
+</odoo>
