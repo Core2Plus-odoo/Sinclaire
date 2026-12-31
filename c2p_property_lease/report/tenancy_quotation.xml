@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- NS-036. The offer C2P sends a prospective tenant for a unit: the quoted
-         rent, the payment plan, the security cheque, the term and how long the
-         offer stands. Every figure is read from the enquiry; nothing is
-         calculated in the template - the deposit and the per-cheque amount are
-         computed on the record so the screen and this page agree. -->
+    <!-- NS-036 / NS-038. The offer New Sinclair sends a prospective tenant for a
+         unit: the quoted rent, the payment plan, the security cheque, the term
+         and how long the offer stands. NS-038 makes it a complete offer letter -
+         dated, addressed, and with an acceptance block to sign - on the same
+         company letterhead (web.external_layout) as the owner statement.
+         Every figure is read from the enquiry; nothing is calculated in the
+         template - the deposit and the per-cheque amount are computed on the
+         record so the screen and this page agree. -->
     <record id="action_report_tenancy_quotation" model="ir.actions.report">
         <field name="name">Tenancy Offer</field>
         <field name="model">crm.lead</field>
@@ -28,6 +31,12 @@
                                     <td><span t-field="o.partner_id" t-if="o.partner_id"/><span t-else="" t-field="o.contact_name"/></td>
                                     <td><strong>Reference</strong></td><td><span t-field="o.name"/></td>
                                 </tr>
+                                <tr>
+                                    <td><strong>Date</strong></td>
+                                    <td><t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/></td>
+                                    <td><strong>Offer valid for</strong></td>
+                                    <td><span t-field="o.c2p_offer_valid_days"/> days</td>
+                                </tr>
                             </tbody>
                         </table>
 
@@ -36,6 +45,9 @@
                         </p>
 
                         <t t-if="o.c2p_unit_id">
+                            <p>Dear <t t-out="o.partner_id.name or o.contact_name or 'Sir or Madam'"/>,</p>
+                            <p>We are pleased to offer you the following unit on the terms set out below.</p>
+
                             <table class="table table-sm o_main_table" name="property">
                                 <tbody>
                                     <tr>
@@ -82,11 +94,38 @@
 
                             <p>
                                 This offer is valid for <span t-field="o.c2p_offer_valid_days"/> days from the date
-                                of issue. The tenancy is subject to Ejari registration and the usual verification
-                                of the tenant's documents. Rent is collected by post-dated cheques per the plan above;
-                                the security cheque is returnable at the end of the tenancy, less any amounts due.
+                                of issue shown above. The tenancy is subject to Ejari registration and the usual
+                                verification of the tenant's documents. Rent is collected by post-dated cheques per
+                                the plan above; the security cheque is returnable at the end of the tenancy, less any
+                                amounts due.
                             </p>
-                            <p class="text-muted">Issued by New Sinclair Property Management LLC.</p>
+
+                            <table class="table table-sm o_main_table mt-4" name="acceptance">
+                                <thead>
+                                    <tr>
+                                        <th>Accepted by the tenant</th>
+                                        <th>For New Sinclair Property Management LLC</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="text-muted">I accept the terms of this offer.</td>
+                                        <td/>
+                                    </tr>
+                                    <tr>
+                                        <td>Name: <span t-field="o.partner_id" t-if="o.partner_id"/><span t-else="" t-field="o.contact_name"/></td>
+                                        <td>Name: ____________________________</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Signature: ____________________________</td>
+                                        <td>Signature: ____________________________</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Date: ____________________________</td>
+                                        <td>Date: ____________________________</td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </t>
                     </div>
                 </t>
