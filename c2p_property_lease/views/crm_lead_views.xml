@@ -29,6 +29,15 @@
                        domain="[('is_lettable', '=', True)]"
                        placeholder="The unit this enquiry is for"/>
             </xpath>
+            <!-- NS-033. The Sales quotation buttons (New Quotation, Quotations)
+                 come from sale_crm, which is auto-installed but not in this
+                 module's depends - so an xpath against them would fail the
+                 install wherever it is absent, the way a hard dependency on an
+                 optional app does. A tenancy is not quoted through a sale order,
+                 but hiding those buttons is left to configuration rather than
+                 bought at the price of coupling this module to sale_crm's view.
+                 The predictive probability on these leads is likewise a CRM-wide
+                 setting (Predictive Lead Scoring), turned off in Settings. -->
         </field>
     </record>
 
