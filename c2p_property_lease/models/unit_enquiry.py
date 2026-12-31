@@ -14,6 +14,32 @@ from odoo.exceptions import UserError
 PROPERTY_GROUP = "c2p_property_lease.group_property_user"
 SALES_GROUP = "sales_team.group_sale_salesman"
 
+# NS-035. The Notes field a leasing agent opens to blank; pre-filled with the
+# questions the first call should answer and the documents a tenant is verified
+# against, so the same things get asked every time and nothing is left to
+# memory. Plain prompts with room to type after each; the agent deletes what
+# does not apply. Not a model - these are notes, free text, and a field per
+# question would be a schema for something that changes with how the team works.
+LEASING_DISCOVERY_NOTES = """<p><strong>Tenant discovery — capture on the first call</strong></p>
+<ul>
+    <li>Budget (annual rent): </li>
+    <li>Priorities / must-haves: </li>
+    <li>Expected move-in date: </li>
+    <li>Unit type &amp; size wanted (studio / 1BR / 2BR; sq ft): </li>
+    <li>Preferred building / area / floor: </li>
+    <li>Lease term &amp; number of cheques (1 / 4 / 6): </li>
+    <li>Furnished or unfurnished: </li>
+    <li>Occupants / household (or business type, if commercial): </li>
+    <li>How they heard about us: </li>
+</ul>
+<p><strong>Client verification — collect and check</strong></p>
+<ul>
+    <li>Emirates ID (EID): </li>
+    <li>Visa: </li>
+    <li>Passport: </li>
+    <li>Bank statement: </li>
+</ul>"""
+
 # BRD §4.2, BR-033: the eleven stages an enquiry passes through, in order.
 # (name, the stage Odoo ships that becomes it, whether reaching it wins the
 # enquiry). Four of Odoo's own are renamed rather than left beside ours: a
@@ -77,6 +103,18 @@ class CrmLead(models.Model):
     c2p_unit_id = fields.Many2one("c2p.unit", string="Unit", tracking=True, index=True, groups=PROPERTY_GROUP)
     c2p_lease_ids = fields.One2many("c2p.lease", "lead_id", string="Tenancies", groups=PROPERTY_GROUP)
     c2p_lease_count = fields.Integer(compute="_compute_c2p_lease_count", groups=PROPERTY_GROUP)
+
+    @api.model
+    def default_get(self, fields_list):
+        """NS-035. A new enquiry opens with the discovery and verification
+        questions already in the Notes, so the agent fills answers rather than
+        remembering what to ask. Only when the field is otherwise blank - it
+        never writes over a note, and a lead created with its own description
+        (an import, a merge) keeps it."""
+        res = super().default_get(fields_list)
+        if "description" in fields_list and not res.get("description"):
+            res["description"] = LEASING_DISCOVERY_NOTES
+        return res
 
     @api.depends("c2p_lease_ids")
     def _compute_c2p_lease_count(self):
