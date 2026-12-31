@@ -115,6 +115,63 @@ class CrmLead(models.Model):
         if "description" in fields_list and not res.get("description"):
             res["description"] = LEASING_DISCOVERY_NOTES
         return res
+    # NS-036. The tenancy offer sent to a prospect: the quoted rent and the
+    # terms it is offered on. The deposit and the per-cheque amount follow the
+    # rent and the plan, computed in one place, so the quotation PDF and the
+    # screen cannot show different numbers.
+    c2p_offer_rent = fields.Monetary(
+        string="Offered Annual Rent",
+        groups=PROPERTY_GROUP,
+        currency_field="company_currency",
+        help="The annual rent quoted to the prospect. Defaults to the unit's market rent; the agent negotiates it.",
+    )
+    c2p_offer_cheques = fields.Selection(
+        [("1", "1 cheque"), ("2", "2 cheques"), ("3", "3 cheques"), ("4", "4 cheques"), ("6", "6 cheques")],
+        string="Payment Plan",
+        default="4",
+        groups=PROPERTY_GROUP,
+    )
+    c2p_deposit_pct = fields.Float(
+        string="Security Deposit %",
+        default=5.0,
+        groups=PROPERTY_GROUP,
+        help="Security cheque as a percentage of the annual rent. 5% for unfurnished residential in the agreement.",
+    )
+    c2p_offer_term_months = fields.Integer(string="Lease Term (months)", default=12, groups=PROPERTY_GROUP)
+    c2p_offer_valid_days = fields.Integer(string="Offer Valid (days)", default=7, groups=PROPERTY_GROUP)
+    c2p_offer_deposit = fields.Monetary(
+        compute="_compute_offer",
+        store=True,
+        string="Security Deposit",
+        groups=PROPERTY_GROUP,
+        currency_field="company_currency",
+    )
+    c2p_offer_instalment = fields.Monetary(
+        compute="_compute_offer",
+        store=True,
+        string="Per Cheque",
+        groups=PROPERTY_GROUP,
+        currency_field="company_currency",
+    )
+    c2p_offer_term_total = fields.Monetary(
+        compute="_compute_offer",
+        store=True,
+        string="Whole-Term Contract Value",
+        groups=PROPERTY_GROUP,
+        currency_field="company_currency",
+        help="The annual rent over the whole lease term - the total the tenant commits to. "
+        "Equal to the annual rent for a one-year term; the multiple for a longer one.",
+    )
+
+    @api.depends("c2p_offer_rent", "c2p_deposit_pct", "c2p_offer_cheques", "c2p_offer_term_months")
+    def _compute_offer(self):
+        for rec in self:
+            rec.c2p_offer_deposit = rec.c2p_offer_rent * (rec.c2p_deposit_pct or 0.0) / 100.0
+            cheques = int(rec.c2p_offer_cheques) if rec.c2p_offer_cheques else 1
+            rec.c2p_offer_instalment = rec.c2p_offer_rent / cheques if cheques else 0.0
+            # NS-036. The same whole-term view the acquisition costing has, on the
+            # offer: the annual rent carried over the agreed term, per unit.
+            rec.c2p_offer_term_total = rec.c2p_offer_rent * (rec.c2p_offer_term_months or 0) / 12.0
 
     @api.depends("c2p_lease_ids")
     def _compute_c2p_lease_count(self):
@@ -129,6 +186,9 @@ class CrmLead(models.Model):
         still type over it."""
         if self.c2p_unit_id and self.c2p_unit_id.market_rent:
             self.expected_revenue = self.c2p_unit_id.market_rent
+            # NS-036. Seed the quoted rent from the unit too, so the quotation
+            # starts from the asking rent; the agent negotiates it from there.
+            self.c2p_offer_rent = self.c2p_unit_id.market_rent
 
     def action_create_tenancy(self):
         """Draft the tenancy from the enquiry. Only a draft: every check on

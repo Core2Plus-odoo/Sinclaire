@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-036. The offer C2P sends a prospective tenant for a unit: the quoted
+         rent, the payment plan, the security cheque, the term and how long the
+         offer stands. Every figure is read from the enquiry; nothing is
+         calculated in the template - the deposit and the per-cheque amount are
+         computed on the record so the screen and this page agree. -->
+    <record id="action_report_tenancy_quotation" model="ir.actions.report">
+        <field name="name">Tenancy Offer</field>
+        <field name="model">crm.lead</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_tenancy_quotation</field>
+        <field name="print_report_name">'Tenancy Offer - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="crm.model_crm_lead"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_tenancy_quotation">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Tenancy offer</h2>
+                        <table class="table table-sm o_main_table" name="to">
+                            <tbody>
+                                <tr>
+                                    <td><strong>To</strong></td>
+                                    <td><span t-field="o.partner_id" t-if="o.partner_id"/><span t-else="" t-field="o.contact_name"/></td>
+                                    <td><strong>Reference</strong></td><td><span t-field="o.name"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <p t-if="not o.c2p_unit_id" class="text-muted">
+                            Choose the unit this offer is for on the enquiry, then print the offer.
+                        </p>
+
+                        <t t-if="o.c2p_unit_id">
+                            <table class="table table-sm o_main_table" name="property">
+                                <tbody>
+                                    <tr>
+                                        <td><strong>Unit</strong></td><td><span t-field="o.c2p_unit_id.name"/></td>
+                                        <td><strong>Building</strong></td><td><span t-field="o.c2p_unit_id.building_id.name"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Type</strong></td><td><span t-field="o.c2p_unit_id.unit_type"/></td>
+                                        <td><strong>Area</strong></td><td><span t-field="o.c2p_unit_id.area_sqft"/> sq ft</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <table class="table table-sm o_main_table" name="offer">
+                                <thead>
+                                    <tr><th>Offer</th><th class="text-end">Amount</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Annual rent</td>
+                                        <td class="text-end"><span t-field="o.c2p_offer_rent"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Payment plan</td>
+                                        <td class="text-end">
+                                            <span t-field="o.c2p_offer_cheques"/> of
+                                            <span t-field="o.c2p_offer_instalment"/>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>Security cheque (<span t-field="o.c2p_deposit_pct"/>% of annual rent)</td>
+                                        <td class="text-end"><span t-field="o.c2p_offer_deposit"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Lease term</td>
+                                        <td class="text-end"><span t-field="o.c2p_offer_term_months"/> months</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Whole-term contract value</strong></td>
+                                        <td class="text-end"><strong><span t-field="o.c2p_offer_term_total"/></strong></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <p>
+                                This offer is valid for <span t-field="o.c2p_offer_valid_days"/> days from the date
+                                of issue. The tenancy is subject to Ejari registration and the usual verification
+                                of the tenant's documents. Rent is collected by post-dated cheques per the plan above;
+                                the security cheque is returnable at the end of the tenancy, less any amounts due.
+                            </p>
+                            <p class="text-muted">Issued by New Sinclair Property Management LLC.</p>
+                        </t>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>
