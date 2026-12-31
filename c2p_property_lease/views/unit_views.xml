@@ -28,17 +28,29 @@
         <field name="arch" type="xml">
             <kanban default_group_by="building_id">
                 <field name="state"/>
+                <field name="currency_id"/>
                 <templates>
                     <t t-name="card">
                         <field name="image_256" widget="image" class="w-100 mb-2"
                                options="{'zoom': true, 'img_class': 'w-100 rounded'}"/>
                         <div class="d-flex justify-content-between">
                             <strong><field name="name"/></strong>
+                            <!-- NS-032. Availability semantics for a leasing agent:
+                                 green = can be let and shown now, amber = spoken for
+                                 or coming free, grey = let, red = out of service.
+                                 Cosmetic only - no figure reads these classes - so a
+                                 per-state map here does not fall foul of derive-don't-
+                                 type; is_lettable carries the one that does. -->
                             <field name="state" widget="label_selection"
-                                   options="{'classes': {'vacant': 'danger', 'occupied': 'success', 'notice': 'warning', 'blocked': 'secondary'}}"/>
+                                   options="{'classes': {'available': 'success', 'under_marketing': 'success', 'viewing_hold': 'success', 'vacant': 'success', 'reserved': 'warning', 'notice': 'warning', 'contracted': 'secondary', 'occupied': 'secondary', 'blocked': 'danger', 'draft': 'secondary'}}"/>
                         </div>
-                        <div class="text-muted"><field name="unit_type"/></div>
-                        <div class="mt-1">
+                        <div class="text-muted"><field name="unit_type"/>
+                            <span invisible="not area_sqft"> · <field name="area_sqft"/> sq ft</span>
+                        </div>
+                        <div class="mt-1" invisible="not market_rent">
+                            <field name="market_rent" widget="monetary"/> / yr
+                        </div>
+                        <div class="mt-1" invisible="not tenant_id">
                             <field name="tenant_id"/>
                         </div>
                         <div class="text-muted" invisible="not lease_end">
