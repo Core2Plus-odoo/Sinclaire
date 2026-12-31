@@ -104,17 +104,6 @@ class CrmLead(models.Model):
     c2p_lease_ids = fields.One2many("c2p.lease", "lead_id", string="Tenancies", groups=PROPERTY_GROUP)
     c2p_lease_count = fields.Integer(compute="_compute_c2p_lease_count", groups=PROPERTY_GROUP)
 
-    @api.model
-    def default_get(self, fields_list):
-        """NS-035. A new enquiry opens with the discovery and verification
-        questions already in the Notes, so the agent fills answers rather than
-        remembering what to ask. Only when the field is otherwise blank - it
-        never writes over a note, and a lead created with its own description
-        (an import, a merge) keeps it."""
-        res = super().default_get(fields_list)
-        if "description" in fields_list and not res.get("description"):
-            res["description"] = LEASING_DISCOVERY_NOTES
-        return res
     # NS-036. The tenancy offer sent to a prospect: the quoted rent and the
     # terms it is offered on. The deposit and the per-cheque amount follow the
     # rent and the plan, computed in one place, so the quotation PDF and the
@@ -172,6 +161,18 @@ class CrmLead(models.Model):
             # NS-036. The same whole-term view the acquisition costing has, on the
             # offer: the annual rent carried over the agreed term, per unit.
             rec.c2p_offer_term_total = rec.c2p_offer_rent * (rec.c2p_offer_term_months or 0) / 12.0
+
+    @api.model
+    def default_get(self, fields_list):
+        """NS-035. A new enquiry opens with the discovery and verification
+        questions already in the Notes, so the agent fills answers rather than
+        remembering what to ask. Only when the field is otherwise blank - it
+        never writes over a note, and a lead created with its own description
+        (an import, a merge) keeps it."""
+        res = super().default_get(fields_list)
+        if "description" in fields_list and not res.get("description"):
+            res["description"] = LEASING_DISCOVERY_NOTES
+        return res
 
     @api.depends("c2p_lease_ids")
     def _compute_c2p_lease_count(self):

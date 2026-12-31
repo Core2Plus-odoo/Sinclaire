@@ -29,5 +29,19 @@
             <field name="delay_count">0</field>
             <field name="sequence">31</field>
         </record>
+
+        <!-- NS-037. What the Ejari officer is given when a tenancy is activated
+             without an Ejari number: register it and enter the number. A type
+             of its own so it can be found and closed when the number is in,
+             without touching any other activity on the tenancy - the tenancy
+             approval and the acquisition hand-offs are built the same way. -->
+        <record id="mail_activity_ejari_registration" model="mail.activity.type">
+            <field name="name">Register Ejari</field>
+            <field name="summary">Register the tenancy on Ejari and enter the Ejari number</field>
+            <field name="icon">check_circle</field>
+            <field name="res_model">c2p.lease</field>
+            <field name="delay_count">3</field>
+            <field name="sequence">32</field>
+        </record>
     </data>
 </odoo>
