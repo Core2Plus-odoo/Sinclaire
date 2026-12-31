@@ -41,6 +41,17 @@ class ResCompany(models.Model):
         help="Proposed as the Admin / Property Management owner on every new property opportunity.",
     )
 
+    # NS-037. Who registers a new tenancy on Ejari. The client asked for a to-do
+    # to this person every time a tenancy is activated without an Ejari number.
+    # A name does not belong in code and the person will change, so the company
+    # holds it and the activation reads it.
+    c2p_ejari_officer_id = fields.Many2one(
+        "res.users",
+        string="Ejari Officer",
+        help="Given a to-do to register the tenancy on Ejari and enter the Ejari number "
+        "whenever a tenancy is activated without one.",
+    )
+
     # BR-038 and BR-077 hold a step until its documents are in, and the
     # client's flow chart has one department collect a document and another
     # verify it. Both are the client's controls and both are ON unless a
@@ -119,6 +130,7 @@ class ResConfigSettings(models.TransientModel):
         related="company_id.c2p_acquisition_approver_user_id", readonly=False
     )
     c2p_acquisition_admin_user_id = fields.Many2one(related="company_id.c2p_acquisition_admin_user_id", readonly=False)
+    c2p_ejari_officer_id = fields.Many2one(related="company_id.c2p_ejari_officer_id", readonly=False)
     c2p_documents_hold_steps = fields.Boolean(related="company_id.c2p_documents_hold_steps", readonly=False)
     c2p_documents_second_person = fields.Boolean(related="company_id.c2p_documents_second_person", readonly=False)
     c2p_documents_need_copy = fields.Boolean(related="company_id.c2p_documents_need_copy", readonly=False)

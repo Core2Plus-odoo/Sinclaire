@@ -33,6 +33,9 @@ APPROVER_GROUPS = (
 # Odoo's own activity, of a type of its own so that closing it can never take
 # a to-do somebody else left on the tenancy.
 APPROVAL_ACTIVITY = "c2p_property_lease.mail_activity_tenancy_approval"
+# NS-037. The to-do the Ejari officer is given when a tenancy activates without
+# an Ejari number; closed when the number is entered.
+EJARI_ACTIVITY = "c2p_property_lease.mail_activity_ejari_registration"
 
 # BRD §3.2: Draft → Pending Approval → Offered → Awaiting Signature → Signed →
 # Registration Pending → Active → Under Notice → Renewed/Expired/Terminated/
@@ -657,7 +660,48 @@ class C2pLease(models.Model):
         if "tenant_id" in vals or "tenant_kind" in vals:
             # An individual corrected to a company asks for a different file.
             self.action_build_tenant_file()
+        # NS-037. A tenancy that has just become active and has no Ejari number
+        # leaves the Ejari officer a to-do; entering the number closes it. On
+        # the write, like the gates and hand-offs above, so every route into
+        # Active and every way the number is filled passes through here.
+        if vals.get("state") == "active":
+            self._schedule_ejari_registration()
+        if vals.get("ejari_no"):
+            self._close_ejari_registration()
         return result
+
+    def _schedule_ejari_registration(self):
+        """NS-037. The client asked that activating a tenancy notify the person
+        who registers it on Ejari. The company names that person; the to-do goes
+        to them, once (a re-activation does not stack a second), and only while
+        there is no Ejari number yet - a tenancy loaded with its number already
+        registered needs none."""
+        for rec in self:
+            if rec.ejari_no:
+                continue
+            officer = rec.company_id.c2p_ejari_officer_id
+            if not officer:
+                continue
+            # sudo: whether the to-do is already there, not whether the writer
+            # may see the officer's activities.
+            if rec.sudo().activity_search([EJARI_ACTIVITY]):
+                continue
+            rec.activity_schedule(
+                EJARI_ACTIVITY,
+                user_id=officer.id,
+                note=self.env._(
+                    "%(unit)s, %(tenant)s. Register the tenancy on Ejari and enter the Ejari number on the tenancy.",
+                    unit=rec.unit_id.display_name,
+                    tenant=rec.tenant_id.display_name,
+                ),
+            )
+
+    def _close_ejari_registration(self):
+        """The number is in, so the registration to-do is done - marked done for
+        whoever entered it if it was theirs, removed otherwise. The same shape as
+        the approval and hand-off to-dos."""
+        self.activity_feedback([EJARI_ACTIVITY], user_id=self.env.uid)
+        self.sudo().activity_unlink([EJARI_ACTIVITY])
 
     def _set_state(self, target, **extra):
         """The one door the transition methods use. Not a way round BR-075:

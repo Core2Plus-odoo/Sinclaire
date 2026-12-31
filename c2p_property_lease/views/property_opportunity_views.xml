@@ -660,6 +660,14 @@
                             <field name="c2p_documents_need_copy"/>
                         </setting>
                     </block>
+                    <!-- NS-037. Who registers a new tenancy on Ejari. Activating
+                         a tenancy without an Ejari number leaves this person a
+                         to-do; entering the number closes it. -->
+                    <block title="Leasing">
+                        <setting help="Given a to-do to register the tenancy on Ejari and enter the Ejari number whenever a tenancy is activated without one.">
+                            <field name="c2p_ejari_officer_id"/>
+                        </setting>
+                    </block>
                 </app>
             </xpath>
         </field>
