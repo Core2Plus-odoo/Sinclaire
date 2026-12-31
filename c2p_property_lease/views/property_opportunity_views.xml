@@ -202,6 +202,12 @@
                                     <field name="annual_operating_cost" string="Operating Expenses"/>
                                     <field name="annual_total_cost" string="Cost Per Year"/>
                                     <field name="contract_years" readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
+                                    <!-- NS-031. Almost every head lease has a rent-free
+                                         period, so it is a front-line input beside the
+                                         contract years, not only on the Term Adjustments
+                                         tab. The same field, kept in step wherever shown. -->
+                                    <field name="grace_months" string="Rent-Free Months"
+                                           readonly="state not in ('sourced','inspection','details','with_finance','costed')"/>
                                     <field name="target_margin_pct"/>
                                 </group>
                                 <group string="The result">
@@ -342,7 +348,7 @@
                                     <field name="cost_note"
                                            placeholder="What the figure assumes, and what it depends on."/>
                                 </page>
-                                <page string="More Terms" name="more_terms">
+                                <page string="Term Adjustments" name="more_terms">
                                     <!-- What some of the client's sheets do and others do
                                          not (OD-27, OD-29): each an input, none a rule,
                                          and none needed for a plain three-year costing. -->
