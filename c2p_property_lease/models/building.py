@@ -78,6 +78,29 @@ class C2pBuilding(models.Model):
         help="Gross tenant rent collected on the landlord's behalf. Owner funds, "
         "never this company's revenue (BRD §6.1).",
     )
+    # NS-034. The owner statement, for an Owner Management building: what the
+    # owner's rent came to, less what it cost to run the building and C2P's fee,
+    # leaving what is remitted. Meaningful only under Owner Management - under a
+    # head lease the tenant rent is this company's income, so managed_rent is
+    # zero and so are these (BRD §6.1).
+    management_fee_pct = fields.Float(
+        string="Management Fee %",
+        tracking=True,
+        help="C2P's fee for managing the building, as a percentage of the rent administered for the owner. "
+        "Owner Management only.",
+    )
+    management_fee = fields.Monetary(
+        compute="_compute_owner_statement",
+        store=True,
+        string="Management Fee",
+        help="The rent administered times the fee percentage. C2P's revenue for managing the building.",
+    )
+    net_to_owner = fields.Monetary(
+        compute="_compute_owner_statement",
+        store=True,
+        string="Net Remitted To Owner",
+        help="Rent administered, less the operating cost run on the building and the management fee.",
+    )
     gross_margin = fields.Monetary(
         compute="_compute_head_lease",
         help="Contracted tenant rent less the head lease cost. This is ours to keep, "
@@ -294,6 +317,21 @@ class C2pBuilding(models.Model):
             # BR-122. The same split as the rent above, for the same reason.
             rec.vacancy_loss = sum(units.mapped("vacancy_loss")) if own else 0.0
             rec.never_let_count = len(units.filtered(lambda u: u.vacancy_basis == "never_let"))
+
+    @api.depends("managed_rent", "annual_operating_cost", "management_fee_pct", "operating_model")
+    def _compute_owner_statement(self):
+        """NS-034. The owner statement's two figures, from the one rent number
+        the unit stats already carry. Confined to Owner Management: under a head
+        lease the rent is this company's, so remitting it to the owner is not
+        what happens, and both stay zero rather than reporting a negative
+        remittance built from operating cost alone."""
+        for rec in self:
+            if rec.operating_model == "owner_management":
+                rec.management_fee = rec.managed_rent * (rec.management_fee_pct or 0.0) / 100.0
+                rec.net_to_owner = rec.managed_rent - rec.annual_operating_cost - rec.management_fee
+            else:
+                rec.management_fee = 0.0
+                rec.net_to_owner = 0.0
 
     def _rent_is_collected_for_owner(self):
         """Whether tenants' rent here is the landlord's money, not ours.

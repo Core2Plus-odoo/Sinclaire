@@ -52,6 +52,14 @@
         <field name="model">c2p.building</field>
         <field name="arch" type="xml">
             <form>
+                <!-- NS-034. The owner statement prints from here for an Owner
+                     Management building; under a head lease there is no net
+                     remittance to the owner to report, so the button is hidden. -->
+                <header>
+                    <button name="%(action_report_owner_statement)d" type="action"
+                            string="Owner Statement" class="btn-secondary"
+                            invisible="operating_model != 'owner_management'"/>
+                </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_units" type="object" class="oe_stat_button" icon="business">
@@ -102,6 +110,17 @@
                             <field name="contracted_rent"/>
                             <field name="currency_id" invisible="1"/>
                         </group>
+                    </group>
+                    <!-- NS-034. The owner statement, on the building a head lease
+                         does not report (managed_rent is the owner's rent, zero
+                         under a head lease). The fee percentage is the only input;
+                         the fee and the net follow from it. -->
+                    <group string="Owner statement" name="owner_statement"
+                           invisible="operating_model != 'owner_management'">
+                        <field name="managed_rent"/>
+                        <field name="management_fee_pct"/>
+                        <field name="management_fee"/>
+                        <field name="net_to_owner"/>
                     </group>
                     <notebook>
                         <page string="Units" name="units">

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-034. The statement C2P issues to the landlord of an Owner Management
+         building: the rent administered on their behalf, less the cost of
+         running the building and C2P's fee, leaving what is remitted. Every
+         figure is read from the record; nothing is calculated in the template.
+         Annualised - a period cash statement off posted invoices is a later
+         piece and is labelled as such here so the reader is not misled. -->
+    <record id="action_report_owner_statement" model="ir.actions.report">
+        <field name="name">Owner Statement</field>
+        <field name="model">c2p.building</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_owner_statement</field>
+        <field name="print_report_name">'Owner Statement - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_building"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_owner_statement">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Owner statement</h2>
+                        <table class="table table-sm o_main_table" name="header">
+                            <tbody>
+                                <tr>
+                                    <td><strong>Building</strong></td><td><span t-field="o.name"/></td>
+                                    <td><strong>Owner</strong></td><td><span t-field="o.owner_id"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Operating model</strong></td><td><span t-field="o.operating_model"/></td>
+                                    <td><strong>Occupancy</strong></td>
+                                    <td><span t-field="o.occupied_count"/> of <span t-field="o.unit_count"/> let</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <p t-if="o.operating_model != 'owner_management'" class="text-muted">
+                            This statement applies to buildings under Owner Management. Under a head lease
+                            the tenant rent is New Sinclair's income and the landlord is paid the agreed
+                            head-lease rent, so there is no net remittance to report here.
+                        </p>
+
+                        <table t-if="o.operating_model == 'owner_management'"
+                               class="table table-sm o_main_table" name="statement">
+                            <thead>
+                                <tr>
+                                    <th>Annualised</th>
+                                    <th class="text-end">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Rent administered for the owner</td>
+                                    <td class="text-end"><span t-field="o.managed_rent"/></td>
+                                </tr>
+                                <tr t-foreach="o.operating_cost_ids" t-as="line">
+                                    <td class="ps-4 text-muted">Less: <span t-field="line.category"/></td>
+                                    <td class="text-end text-muted">(<span t-field="line.annual_amount"/>)</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Less: operating cost</strong></td>
+                                    <td class="text-end"><strong>(<span t-field="o.annual_operating_cost"/>)</strong></td>
+                                </tr>
+                                <tr>
+                                    <td>Less: management fee (<span t-field="o.management_fee_pct"/>%)</td>
+                                    <td class="text-end">(<span t-field="o.management_fee"/>)</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Net remitted to owner</strong></td>
+                                    <td class="text-end"><strong><span t-field="o.net_to_owner"/></strong></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <p class="text-muted mt-3">
+                            Annualised position from current tenancies and budgeted running costs.
+                            Not a cash statement for a period.
+                        </p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>
