@@ -160,6 +160,22 @@ class C2pUnit(models.Model):
     lease_ids = fields.One2many("c2p.lease", "unit_id", string="Lease History")
     tenant_id = fields.Many2one(related="current_lease_id.tenant_id", string="Tenant", store=True)
     lease_end = fields.Date(related="current_lease_id.date_end", string="Lease Ends", store=True)
+    # NS-032. "Lettable" in one place, read by the enquiry's unit picker and the
+    # availability filter, so both mean the same thing. Derived from EMPTY_STATES
+    # - the set the comment above calls the one every screen must agree on - not
+    # a second state list that would drift from it.
+    is_lettable = fields.Boolean(
+        compute="_compute_is_lettable",
+        store=True,
+        string="Available To Let",
+        help="In the portfolio and earning nothing. A tenant enquiry can be recorded against it.",
+    )
+
+    @api.depends("state")
+    def _compute_is_lettable(self):
+        for rec in self:
+            rec.is_lettable = rec.state in EMPTY_STATES
+
     dewa_no = fields.Char(string="DEWA Premise No.")
     # NS-010. On Business Development's unit sheet from the first costing, and
     # until now dropped when the sheet became units.
