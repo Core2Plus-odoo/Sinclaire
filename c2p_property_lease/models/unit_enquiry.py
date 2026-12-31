@@ -162,6 +162,32 @@ class CrmLead(models.Model):
             # offer: the annual rent carried over the agreed term, per unit.
             rec.c2p_offer_term_total = rec.c2p_offer_rent * (rec.c2p_offer_term_months or 0) / 12.0
 
+    def _c2p_offer_cheque_schedule(self):
+        """NS-041. The post-dated cheques the tenancy offer itemises: the annual
+        rent split into the chosen number of equal cheques, the last carrying
+        the rounding so they sum to the rent exactly, timed evenly across the
+        year from handover. The single source the printed schedule reads, so the
+        page and the Offer tab agree - derive, don't type. The cheque counts
+        offered (1, 2, 3, 4, 6) all divide twelve, so the spacing is whole
+        months."""
+        self.ensure_one()
+        cheques = int(self.c2p_offer_cheques) if self.c2p_offer_cheques else 1
+        rent = self.c2p_offer_rent or 0.0
+        currency = self.company_currency
+        step = 12 // cheques if cheques else 12
+        rows = []
+        allocated = 0.0
+        for number in range(1, cheques + 1):
+            if number < cheques:
+                amount = currency.round(rent / cheques) if currency else round(rent / cheques, 2)
+            else:
+                # The last cheque takes whatever rounding left, so the cheques
+                # sum to the annual rent to the cent (test walks every count).
+                amount = rent - allocated
+            allocated += amount
+            rows.append({"number": number, "amount": amount, "month": (number - 1) * step})
+        return rows
+
     @api.model
     def default_get(self, fields_list):
         """NS-035. A new enquiry opens with the discovery and verification
