@@ -83,6 +83,15 @@ class CrmLead(models.Model):
         for rec in self:
             rec.c2p_lease_count = len(rec.c2p_lease_ids)
 
+    @api.onchange("c2p_unit_id")
+    def _onchange_c2p_unit_id_values_the_enquiry(self):
+        """NS-033. A tenancy enquiry is worth the unit's rent, so the pipeline
+        shows real money instead of the 0 a sale lead starts at - and the
+        weighted pipeline and forecast mean something. Business Development can
+        still type over it."""
+        if self.c2p_unit_id and self.c2p_unit_id.market_rent:
+            self.expected_revenue = self.c2p_unit_id.market_rent
+
     def action_create_tenancy(self):
         """Draft the tenancy from the enquiry. Only a draft: every check on
         signing and activation still applies to it."""

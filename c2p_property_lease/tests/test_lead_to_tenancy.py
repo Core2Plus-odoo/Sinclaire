@@ -100,3 +100,13 @@ class TestLeadToTenancy(TransactionCase):
         first.action_create_tenancy()
         unit.invalidate_recordset(["enquiry_count"])
         self.assertEqual(unit.enquiry_count, 1)
+
+    def test_choosing_the_unit_values_the_enquiry_at_its_rent(self):
+        """NS-033. A sale lead starts at an expected revenue of 0; a tenancy
+        enquiry is worth the unit's rent, so the pipeline shows real money. The
+        onchange sets it and Business Development can still type over it."""
+        lead = self.env["crm.lead"].with_user(self.agent).new({"type": "opportunity"})
+        self.assertEqual(lead.expected_revenue, 0.0)
+        lead.c2p_unit_id = self.unit
+        lead._onchange_c2p_unit_id_values_the_enquiry()
+        self.assertEqual(lead.expected_revenue, 90000.0)
