@@ -128,6 +128,12 @@ class C2pBuilding(models.Model):
         help="The Dubai Municipality building number. Required before a head lease can be activated.",
     )
     makani_no = fields.Char(string="Makani No.")
+    # NS-040. What the management-contract letter to the Land Department needs
+    # beyond the fields above: the owner's DLD owner number and the period the
+    # management contract runs. Plain inputs; blank until entered.
+    dld_owner_no = fields.Char(string="Owner No. (DLD)", help="The owner's Dubai Land Department owner number.")
+    management_start_date = fields.Date(string="Management Contract Start")
+    management_end_date = fields.Date(string="Management Contract End")
     handover_date = fields.Date(string="Handed Over On")
     handover_condition = fields.Selection(
         [
