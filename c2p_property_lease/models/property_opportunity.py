@@ -57,6 +57,8 @@ from .operating_cost import breakeven_occupancy
 from .operating_cost import cost_for_term
 from .operating_cost import costing_term_months
 from .operating_cost import suggested_annual_rent
+from .operating_cost import term_expenses
+from .operating_cost import term_rent
 
 # The BDM workflow's boxes, in its order and its words. "Not Proceeding" is
 # ours: the document has no box for a building that was turned down, and a
@@ -386,6 +388,30 @@ class C2pPropertyOpportunity(models.Model):
         string="Cost Per Sq Ft (term)",
         help="Total cost for the term over the listed area. Each unit's cost is its area times this.",
     )
+    # NS-031. The costing screen shows the figures per year; the client's sheet
+    # shows the same figures for the whole agreed term, side by side. These are
+    # the term halves of the cost, so a Whole Term tab can set each term figure
+    # beside its own per-year one. They are the parts term_total_cost sums, read
+    # from the same helpers, so the three cannot drift.
+    rent_for_term = fields.Monetary(
+        compute="_compute_breakeven",
+        store=True,
+        string="Landlord Rent For The Term",
+        help="The annual rent times the contract years (or the negotiated total). Beside Proposed Annual Cost.",
+    )
+    expenses_for_term = fields.Monetary(
+        compute="_compute_breakeven",
+        store=True,
+        string="Operating Cost For The Term",
+        help="The running cost over the whole ownership term. Beside the annual operating cost.",
+    )
+    cost_per_sqft_annual = fields.Float(
+        compute="_compute_breakeven",
+        store=True,
+        digits=(16, 4),
+        string="Cost Per Sq Ft (year)",
+        help="Total annual cost over the listed area. The per-year twin of Cost Per Sq Ft (term).",
+    )
 
     @api.constrains("contract_years", "grace_months", "expense_months", "vacant_discount_pct")
     def _check_the_terms_make_a_term(self):
@@ -469,7 +495,16 @@ class C2pPropertyOpportunity(models.Model):
             total = annualised(term_cost, months)
             rec.costing_term_months = months
             rec.term_total_cost = term_cost
+            rec.rent_for_term = term_rent(rec.proposed_annual_cost, rec.contract_years, rec.term_rent_override)
+            rec.expenses_for_term = term_expenses(
+                rec.annual_operating_cost,
+                rec.contract_years,
+                rec.grace_months,
+                rec.expense_months,
+                rec.term_expense_adjustment,
+            )
             rec.cost_per_sqft = term_cost / rec.listed_area_sqft if rec.listed_area_sqft else 0.0
+            rec.cost_per_sqft_annual = total / rec.listed_area_sqft if rec.listed_area_sqft else 0.0
             rec.annual_total_cost = total
             rec.breakeven_occupancy = breakeven_occupancy(total, rent)
             rec.indicative_margin = rent - total
