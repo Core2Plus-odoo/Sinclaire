@@ -125,6 +125,11 @@ class TestLeadToTenancy(TransactionCase):
         text = html.decode() if isinstance(html, bytes) else str(html)
         self.assertIn("90,000", text)
         self.assertIn("4,500", text)
+        # NS-038: the offer is a complete letter - addressed to the tenant and
+        # carrying an acceptance block to sign - not a bare table of figures.
+        # Fails against the pre-NS-038 template, which had neither.
+        self.assertIn("Dear Enquiring Person", text)
+        self.assertIn("Accepted by the tenant", text)
 
     def test_the_unit_counts_enquiries_that_are_still_open(self):
         first = self._lead(c2p_unit_id=self.unit.id)
