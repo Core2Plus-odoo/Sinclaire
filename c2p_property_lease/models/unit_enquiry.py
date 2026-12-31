@@ -161,6 +161,7 @@ class CrmLead(models.Model):
             # NS-036. The same whole-term view the acquisition costing has, on the
             # offer: the annual rent carried over the agreed term, per unit.
             rec.c2p_offer_term_total = rec.c2p_offer_rent * (rec.c2p_offer_term_months or 0) / 12.0
+
     @api.model
     def default_get(self, fields_list):
         """NS-035. A new enquiry opens with the discovery and verification
