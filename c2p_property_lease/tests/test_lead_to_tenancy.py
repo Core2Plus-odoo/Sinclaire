@@ -90,6 +90,42 @@ class TestLeadToTenancy(TransactionCase):
         with self.assertRaisesRegex(UserError, "Contact"):
             self._lead(c2p_unit_id=self.unit.id, contact_name=False).action_create_tenancy()
 
+    def test_choosing_the_unit_seeds_the_quoted_rent(self):
+        """NS-036. The offer starts from the unit's asking rent; the agent
+        negotiates it from there."""
+        lead = self.env["crm.lead"].with_user(self.agent).new({"type": "opportunity"})
+        lead.c2p_unit_id = self.unit
+        lead._onchange_c2p_unit_id_values_the_enquiry()
+        self.assertEqual(lead.c2p_offer_rent, 90000.0)
+
+    def test_the_deposit_and_cheque_follow_the_rent_and_the_plan(self):
+        """NS-036. 5% of 90,000 is a 4,500 security cheque; 90,000 over 4 cheques
+        is 22,500 each - derived, so the screen and the printed offer agree."""
+        lead = self._lead(c2p_unit_id=self.unit.id, c2p_offer_rent=90000.0, c2p_offer_cheques="4", c2p_deposit_pct=5.0)
+        self.assertAlmostEqual(lead.c2p_offer_deposit, 4500.0, places=2)
+        self.assertAlmostEqual(lead.c2p_offer_instalment, 22500.0, places=2)
+
+    def test_the_whole_term_value_is_the_rent_over_the_agreed_term(self):
+        """NS-036. The same whole-term view the acquisition costing has, on the
+        offer: the annual rent for a one-year term, double for two years."""
+        one_year = self._lead(c2p_unit_id=self.unit.id, c2p_offer_rent=90000.0, c2p_offer_term_months=12)
+        self.assertAlmostEqual(one_year.c2p_offer_term_total, 90000.0, places=2)
+        two_year = self._lead(c2p_unit_id=self.unit.id, c2p_offer_rent=90000.0, c2p_offer_term_months=24)
+        self.assertAlmostEqual(two_year.c2p_offer_term_total, 180000.0, places=2)
+
+    def test_the_offer_prints_the_rent_and_the_security_cheque(self):
+        """The quotation shows values only the computation produces - the rent
+        and the 4,500 security cheque - not just headings."""
+        lead = self._lead(c2p_unit_id=self.unit.id, c2p_offer_rent=90000.0, c2p_offer_cheques="4", c2p_deposit_pct=5.0)
+        html = (
+            self.env["ir.actions.report"]
+            .with_user(self.agent)
+            ._render_qweb_html("c2p_property_lease.report_tenancy_quotation", lead.ids)[0]
+        )
+        text = html.decode() if isinstance(html, bytes) else str(html)
+        self.assertIn("90,000", text)
+        self.assertIn("4,500", text)
+
     def test_the_unit_counts_enquiries_that_are_still_open(self):
         first = self._lead(c2p_unit_id=self.unit.id)
         self._lead(c2p_unit_id=self.unit.id, name="Second")
