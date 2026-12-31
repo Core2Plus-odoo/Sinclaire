@@ -14,6 +14,10 @@
                 <button name="action_create_tenancy" type="object" string="Create Tenancy" class="btn-primary"
                         groups="c2p_property_lease.group_property_user"
                         invisible="type != 'opportunity' or c2p_lease_count"/>
+                <!-- NS-036. The tenancy offer, printed once a unit is chosen. -->
+                <button name="%(action_report_tenancy_quotation)d" type="action" string="Print Offer"
+                        class="btn-secondary" groups="c2p_property_lease.group_property_user"
+                        invisible="type != 'opportunity' or not c2p_unit_id"/>
             </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
                 <button name="action_view_tenancies" type="object" class="oe_stat_button" icon="key"
@@ -38,6 +42,31 @@
                  bought at the price of coupling this module to sale_crm's view.
                  The predictive probability on these leads is likewise a CRM-wide
                  setting (Predictive Lead Scoring), turned off in Settings. -->
+            <!-- NS-036. The offer terms, on their own tab: the quoted rent (seeded
+                 from the unit, then negotiated), the payment plan, the security
+                 cheque, the term and how long the offer stands. The deposit and
+                 the per-cheque amount are read-only - they follow the rent and
+                 the plan. Print Offer in the header renders them. -->
+            <xpath expr="//notebook" position="inside">
+                <page string="Offer" name="offer" groups="c2p_property_lease.group_property_user"
+                      invisible="type != 'opportunity'">
+                    <group>
+                        <group string="Quote">
+                            <field name="c2p_offer_rent"/>
+                            <field name="c2p_offer_cheques"/>
+                            <field name="c2p_offer_instalment"/>
+                            <field name="c2p_offer_term_total"/>
+                            <field name="company_currency" invisible="1"/>
+                        </group>
+                        <group string="Terms">
+                            <field name="c2p_deposit_pct"/>
+                            <field name="c2p_offer_deposit"/>
+                            <field name="c2p_offer_term_months"/>
+                            <field name="c2p_offer_valid_days"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
         </field>
     </record>
 
