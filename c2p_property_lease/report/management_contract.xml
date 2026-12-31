@@ -15,6 +15,7 @@
         <field name="print_report_name">'Management Contract - %s' % (object.name)</field>
         <field name="binding_model_id" ref="model_c2p_building"/>
         <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
     </record>
 
     <template id="report_management_contract">

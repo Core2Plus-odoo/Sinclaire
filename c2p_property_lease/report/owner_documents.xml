@@ -18,6 +18,7 @@
         <field name="print_report_name">'Management Offer - %s' % (object.name)</field>
         <field name="binding_model_id" ref="model_c2p_property_opportunity"/>
         <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
     </record>
 
     <template id="report_management_offer">
@@ -177,6 +178,7 @@
         <field name="print_report_name">'Ejari NOC - %s' % (object.name)</field>
         <field name="binding_model_id" ref="model_c2p_property_opportunity"/>
         <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
     </record>
 
     <template id="report_ejari_noc">
@@ -223,6 +225,7 @@
         <field name="print_report_name">'Signage NOC - %s' % (object.name)</field>
         <field name="binding_model_id" ref="model_c2p_property_opportunity"/>
         <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
     </record>
 
     <template id="report_signage_noc">
