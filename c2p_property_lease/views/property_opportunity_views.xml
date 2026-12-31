@@ -243,6 +243,41 @@
                                         </list>
                                     </field>
                                 </page>
+                                <page string="Whole Term" name="whole_term">
+                                    <!-- NS-031. The costing above is per year; the
+                                         client's sheet reads it for the whole agreed
+                                         term too ("TOTAL RENT 3.3 YEARS" beside the
+                                         annual rent). Same figures, the term beside the
+                                         year, line for line, so neither is read without
+                                         the other. The term is the contract years plus
+                                         the rent-free months - the period the cost is
+                                         spread over - shown here so the two columns
+                                         explain themselves. Every field is computed in
+                                         _compute_breakeven, the term halves from the same
+                                         helpers the total sums, so the columns cannot
+                                         disagree. -->
+                                    <group>
+                                        <group string="The term">
+                                            <field name="contract_years" readonly="1"/>
+                                            <field name="grace_months" string="Rent-Free Months" readonly="1"/>
+                                            <field name="costing_term_months" string="Ownership Term (months)"/>
+                                        </group>
+                                    </group>
+                                    <group>
+                                        <group string="Whole term">
+                                            <field name="rent_for_term" string="Landlord rent"/>
+                                            <field name="expenses_for_term" string="Operating cost"/>
+                                            <field name="term_total_cost" string="Total cost"/>
+                                            <field name="cost_per_sqft" string="Cost per sq ft"/>
+                                        </group>
+                                        <group string="Per year">
+                                            <field name="proposed_annual_cost" string="Landlord rent"/>
+                                            <field name="annual_operating_cost" string="Operating cost"/>
+                                            <field name="annual_total_cost" string="Total cost"/>
+                                            <field name="cost_per_sqft_annual" string="Cost per sq ft"/>
+                                        </group>
+                                    </group>
+                                </page>
                                 <page string="Unit By Unit" name="unit_costing">
                                     <!-- NS-010. The client's costing sheet, a row per
                                          unit. The columns shown are the ones read every

@@ -170,10 +170,32 @@ def cost_for_term(
     - ``rent_for_term``: a negotiated total typed over the calculated one;
     - ``expense_adjustment``: an amount added to, or taken off, the expenses.
     """
-    months = costing_term_months(contract_years, grace_months)
-    rent = rent_for_term or (annual_rent or 0.0) * (contract_years or 0.0)
-    expenses = (annual_expenses or 0.0) * (expense_months or months) / 12.0 + (expense_adjustment or 0.0)
-    return rent + expenses
+    return term_rent(annual_rent, contract_years, rent_for_term) + term_expenses(
+        annual_expenses, contract_years, grace_months, expense_months, expense_adjustment
+    )
+
+
+def term_rent(annual_rent, contract_years, override=0.0):
+    """Landlord rent for the whole term, on its own.
+
+    The negotiated total where one was typed, otherwise the annual rent times
+    the contract years. The rent-free months add no rent - that is the point of
+    them - so grace does not enter here. Split out from ``cost_for_term`` so the
+    costing screen can show rent and expenses side by side with the total they
+    sum to, and no second formula to drift from it.
+    """
+    return override or (annual_rent or 0.0) * (contract_years or 0.0)
+
+
+def term_expenses(annual_expenses, contract_years, grace_months=0.0, expense_months=0.0, adjustment=0.0):
+    """Operating cost for the whole term, on its own.
+
+    The rent-free months are included, because the building is run through them;
+    the period is the ownership term (contract plus grace) unless a sheet counts
+    a different number of months. The other half of ``cost_for_term``.
+    """
+    months = expense_months or costing_term_months(contract_years, grace_months)
+    return (annual_expenses or 0.0) * months / 12.0 + (adjustment or 0.0)
 
 
 def annualised(term_amount, term_months):
