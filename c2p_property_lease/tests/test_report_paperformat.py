@@ -1,19 +1,32 @@
-"""NS-042: the letter-style documents share one letter paper format, so they
-print alike and clear the letterhead - not the invoice-tight company default.
-One format, one place; this walks every report that must use it, so a new letter
-report added without it, or the format edited away from one, fails here."""
+"""NS-042/NS-043: the letter-style documents share one paper format and one
+font-size style, so they print alike - not the invoice-tight company default.
+One format, one style, one place each; these walk every report that must use
+them, so a new letter report added without them, or either edited away from one,
+fails here."""
 
 from odoo.tests.common import TransactionCase
+
+# The five letter documents. The report action and its qweb template share the
+# stem, so one list drives both checks.
+LETTER_REPORTS = (
+    "tenancy_quotation",
+    "management_offer",
+    "ejari_noc",
+    "signage_noc",
+    "management_contract",
+)
 
 
 class TestLetterPaperFormat(TransactionCase):
     def test_the_letter_documents_use_the_letter_paper_format(self):
         fmt = self.env.ref("c2p_property_lease.paperformat_property_letter")
-        for xmlid in (
-            "c2p_property_lease.action_report_tenancy_quotation",
-            "c2p_property_lease.action_report_management_offer",
-            "c2p_property_lease.action_report_ejari_noc",
-            "c2p_property_lease.action_report_signage_noc",
-            "c2p_property_lease.action_report_management_contract",
-        ):
-            self.assertEqual(self.env.ref(xmlid).paperformat_id, fmt, xmlid)
+        for stem in LETTER_REPORTS:
+            action = self.env.ref(f"c2p_property_lease.action_report_{stem}")
+            self.assertEqual(action.paperformat_id, fmt, stem)
+
+    def test_the_letter_documents_share_the_letter_style(self):
+        """NS-043. One font-size style, t-called by all five letter reports, so
+        they read alike. A letter report that stops calling it fails here."""
+        for stem in LETTER_REPORTS:
+            view = self.env.ref(f"c2p_property_lease.report_{stem}")
+            self.assertIn("report_letter_style", view.arch, stem)
