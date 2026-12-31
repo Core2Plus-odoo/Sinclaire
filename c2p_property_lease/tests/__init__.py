@@ -22,6 +22,7 @@ from . import test_lease
 from . import test_lease_moveout
 from . import test_leasing_stages
 from . import test_operating_cost
+from . import test_owner_documents
 from . import test_owner_statement
 from . import test_property_opportunity
 from . import test_roles

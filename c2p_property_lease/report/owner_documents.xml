@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-039. The owner-facing documents of an acquisition, generated from the
+         opportunity so the plot, owner, location, configuration, unit counts and
+         the indicative rent are filled from the deal and not typed again. Three
+         documents on one record: the Management Offer (LOI) New Sinclair sends
+         the owner, and the two NOCs the owner signs - Ejari (to RERA) and signage
+         (to the Municipality). The clause wording is the client's own template;
+         only the named fields are variable, and nothing is computed in the
+         template. t-out / t-field throughout (v20 renders nothing from t-esc). -->
+
+    <!-- ================= Management Offer (LOI) ================= -->
+    <record id="action_report_management_offer" model="ir.actions.report">
+        <field name="name">Management Offer (LOI)</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_management_offer</field>
+        <field name="print_report_name">'Management Offer - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_property_opportunity"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_management_offer">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2 class="text-center">Offer for Property Management and Leasing Services</h2>
+                        <table class="table table-sm o_main_table" name="head">
+                            <tbody>
+                                <tr>
+                                    <td><strong>Date</strong></td>
+                                    <td><t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/></td>
+                                    <td><strong>Plot No.</strong></td><td><span t-field="o.plot_no"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>To (Owner)</strong></td>
+                                    <td><span t-field="o.landlord_id" t-if="o.landlord_id"/><span t-else="" t-field="o.contact_name"/></td>
+                                    <td><strong>Location</strong></td><td><span t-field="o.location"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <p>Dear Sir,</p>
+                        <p>We are pleased to submit our offer to provide exclusive leasing and property
+                           management services for your property situated at Plot No. <span t-field="o.plot_no"/>,
+                           Location <span t-field="o.location"/><t t-if="o.building_configuration">, configuration
+                           <span t-field="o.building_configuration"/></t>, on the terms and conditions set out below.</p>
+
+                        <h4>1. Property</h4>
+                        <p>The property comprises:</p>
+                        <ul>
+                            <li><span t-field="o.apartment_count"/> apartment(s)<t t-if="o.indicative_annual_rent">,
+                                with an indicative annual rental of <span t-field="o.indicative_annual_rent"/></t>;</li>
+                            <li><span t-field="o.shop_count"/> shop(s).</li>
+                        </ul>
+                        <p>The above rental figures are indicative and will depend upon prevailing market
+                           conditions, demand and other commercial considerations.</p>
+
+                        <h4>2. Appointment</h4>
+                        <p>Upon acceptance of this Offer, New Sinclair Property Management LLC (&#8220;New Sinclair&#8221;)
+                           shall be appointed as the exclusive leasing and property management agent for the property.
+                           New Sinclair will use commercially reasonable efforts to lease the premises, manage tenant
+                           relations and oversee the day-to-day leasing and management requirements of the property.</p>
+
+                        <h4>3. Scope of Services</h4>
+                        <p>New Sinclair's services shall include: marketing and advertising through appropriate property
+                           portals, digital media, estate agency networks, signage and direct marketing; handling
+                           prospective tenant enquiries, viewings and negotiations; assisting with preparation and
+                           execution of tenancy agreements in the Owner's name; coordinating tenant requirements and
+                           routine management matters; monitoring and collecting rents where authorised; maintaining
+                           tenancy and rental records; coordinating routine maintenance and repairs; conducting
+                           inspections on commencement and vacation of tenancies; monitoring arrears and assisting with
+                           recovery; coordinating with lawyers, authorities, police, the Rental Dispute Settlement Centre
+                           and courts where required; and keeping the Owner informed of material matters. Material
+                           deviations from agreed commercial parameters are subject to the Owner's approval.</p>
+
+                        <h4>4. Rental and Tenancy Terms</h4>
+                        <p>New Sinclair shall endeavour to obtain the best commercially achievable rental rates and
+                           suitable tenants based on prevailing market conditions. Tenancy agreements shall normally be
+                           entered into in the name of the Owner. The Owner acknowledges that market practice may require
+                           flexibility on payment schedules, furnishing, appliances, monthly rental arrangements,
+                           DEWA-inclusive arrangements and Ejari requirements. New Sinclair does not guarantee any
+                           particular rental income or occupancy level.</p>
+
+                        <h4>5. Owner's Responsibilities</h4>
+                        <p>The Owner shall provide all ownership, identification and other documents required for leasing
+                           and management; ensure the property is legally suitable for occupation and leasing; remain
+                           responsible for structural repairs, major maintenance, building-related expenses, service
+                           charges and government charges relating to ownership; maintain adequate property and building
+                           insurance; approve major repairs and expenditure where reasonably practicable; promptly
+                           reimburse expenses incurred by New Sinclair on behalf of the property; and provide reasonable
+                           access and cooperation. In emergencies, New Sinclair may arrange work reasonably necessary to
+                           protect the property, tenants or third parties and shall notify the Owner as soon as
+                           practicable.</p>
+
+                        <h4>6. Maintenance, Damage and Insurance</h4>
+                        <p>Routine maintenance may be coordinated by New Sinclair on behalf of the Owner. The Owner shall
+                           bear the cost of structural repairs, major maintenance, replacements, refurbishment, government
+                           charges, service charges and other ownership-related expenses. Where damage is attributable to
+                           a tenant, New Sinclair shall endeavour to recover the amount from the tenant or security
+                           deposit, subject to applicable law. The Owner shall maintain adequate insurance for the
+                           building and property; tenants remain responsible for their own belongings.</p>
+
+                        <h4>7. Tenant Default and Legal Costs</h4>
+                        <p>In the event of rental default, returned cheques, abandonment, breach of tenancy terms or other
+                           tenant default, New Sinclair shall coordinate appropriate recovery and legal procedures on
+                           behalf of the Owner. All legal fees, government charges, court fees, police charges, dispute
+                           resolution fees, filing fees, execution costs and other third-party expenses shall be borne by
+                           the Owner. New Sinclair shall not be personally responsible for losses arising from tenant
+                           insolvency, non-payment, abandonment or other tenant default, except where directly caused by
+                           New Sinclair's proven negligence, fraud or wilful misconduct.</p>
+
+                        <h4>8. Management Fee</h4>
+                        <p>In consideration of the services provided, the Owner shall pay New Sinclair a management fee of
+                           <strong>3% of the annual rental value</strong> of premises leased and managed by New Sinclair.
+                           The fee becomes payable on commencement of the relevant tenancy and continues in accordance
+                           with the management arrangement. VAT, where applicable, shall be charged in addition.</p>
+
+                        <h4>9. Tenant Commission and Renewal Fees</h4>
+                        <p>New Sinclair shall be entitled to charge the tenant 5% of the annual rent for the first year as
+                           agency commission, and AED 500&#8211;1,000 per tenancy contract for subsequent renewals. These
+                           amounts are payable by the tenant directly to New Sinclair and are separate from the
+                           management fee payable by the Owner. Where a tenant introduced by New Sinclair continues to
+                           occupy the property after termination of this appointment, New Sinclair retains its entitlement
+                           to fees already earned and any renewal fees arising from such tenancy.</p>
+
+                        <h4>10. Liability</h4>
+                        <p>New Sinclair shall act in good faith and with reasonable care. New Sinclair shall not be liable
+                           for tenant insolvency, non-payment or abandonment; acts or delays of government authorities,
+                           courts, utilities or other third parties; changes in laws or regulations; structural defects;
+                           damage caused by tenants or third parties; force majeure; or losses arising from inadequate
+                           insurance, except to the extent directly caused by New Sinclair's proven negligence, fraud or
+                           wilful misconduct.</p>
+
+                        <h4>11. Term and Termination</h4>
+                        <p>This Offer becomes effective upon acceptance and remains valid for one year from completion of
+                           the building, unless otherwise agreed in writing. Either Party may terminate the arrangement on
+                           60 days' written notice. Termination shall not affect fees or commissions already earned,
+                           expenses or reimbursements due, existing tenancy-related obligations, or any legal, financial
+                           or recovery matter initiated during New Sinclair's management. An orderly handover of relevant
+                           tenancy records, keys and documents shall follow termination.</p>
+
+                        <h4>12. General Conditions</h4>
+                        <p>Both Parties shall comply with the applicable laws and regulations of Dubai and the UAE. The
+                           relationship is that of Owner and independent property management agent and does not constitute
+                           a partnership, joint venture or employment relationship. Both parties shall maintain reasonable
+                           confidentiality. Any dispute which cannot be resolved amicably shall be subject to the
+                           applicable laws and jurisdiction of the competent courts of Dubai, UAE. This Offer, once
+                           accepted and signed, constitutes the understanding between the parties concerning the leasing
+                           and management of the property and may be amended only in writing with the agreement of both
+                           parties.</p>
+
+                        <table class="table table-sm o_main_table mt-4" name="sign">
+                            <thead>
+                                <tr><th>For and on behalf of <span t-field="o.company_id.name"/></th><th>Accepted by the Owner</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Name: ____________________</td>
+                                    <td>Name: <span t-field="o.landlord_id" t-if="o.landlord_id"/><span t-else="" t-field="o.contact_name"/></td></tr>
+                                <tr><td>Signature: ____________________</td><td>Signature: ____________________</td></tr>
+                                <tr><td>Date: ____________________</td><td>Date: ____________________</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- ================= Ejari NOC (owner -> RERA) ================= -->
+    <record id="action_report_ejari_noc" model="ir.actions.report">
+        <field name="name">Ejari NOC (RERA)</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_ejari_noc</field>
+        <field name="print_report_name">'Ejari NOC - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_property_opportunity"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_ejari_noc">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3 class="text-center">Ejari NOC for RERA</h3>
+                        <p class="text-end"><strong>Date:</strong>
+                            <t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/></p>
+                        <p>The Manager<br/>Real Estate Regulatory Authority (RERA)<br/>Dubai, U.A.E.</p>
+                        <p><strong>Subject:</strong> Ejari management contract for the building on Plot No.
+                           <span t-field="o.plot_no"/><t t-if="o.building_configuration">, configuration
+                           <span t-field="o.building_configuration"/></t>, Location <span t-field="o.location"/>,
+                           owned by <span t-field="o.landlord_id" t-if="o.landlord_id"/><span t-else="" t-field="o.contact_name"/>.</p>
+                        <p>Dear Sir / Madam,</p>
+                        <p>I, <span t-field="o.landlord_id" t-if="o.landlord_id"/><span t-else="" t-field="o.contact_name"/>,
+                           owner of the above-said building, hereby inform you that this building is managed by
+                           M/s. New Sinclair Property Management LLC. Further, we have no objection to transferring the
+                           Ejari Management contract to New Sinclair Property Management LLC. With this permission they
+                           should be able to:</p>
+                        <ul>
+                            <li><strong>Issue Ejari contracts:</strong> issue new Ejari tenancy contracts and
+                                registration certificates;</li>
+                            <li><strong>Renewal permission:</strong> renew Ejari contracts throughout the contract period
+                                and beyond.</li>
+                        </ul>
+                        <p>Kindly provide us the necessary cooperation towards the effective management of the property.</p>
+                        <p class="mt-4">Best Regards,</p>
+                        <p>____________________________<br/>
+                           <span t-field="o.landlord_id" t-if="o.landlord_id"/><span t-else="" t-field="o.contact_name"/><br/>Landlord</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- ================= Signage NOC (owner -> Dubai Municipality) ================= -->
+    <record id="action_report_signage_noc" model="ir.actions.report">
+        <field name="name">Signage NOC</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_signage_noc</field>
+        <field name="print_report_name">'Signage NOC - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_property_opportunity"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_signage_noc">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h3 class="text-center">No Objection Certificate (Signage)</h3>
+                        <table class="table table-sm o_main_table" name="head">
+                            <tbody>
+                                <tr><td><strong>Plot</strong></td><td><span t-field="o.plot_no"/></td>
+                                    <td><strong>Configuration</strong></td><td><span t-field="o.building_configuration"/></td></tr>
+                                <tr><td><strong>Location</strong></td><td><span t-field="o.location"/></td>
+                                    <td><strong>Date</strong></td>
+                                    <td><t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/></td></tr>
+                            </tbody>
+                        </table>
+                        <p>The Manager,<br/>Dubai Municipality, Signage Section,<br/>Dubai, UAE &#8212; or to whomsoever it may concern.</p>
+                        <p><strong>Re:</strong> Permission for signage on the building situated on Plot No.
+                           <span t-field="o.plot_no"/>, Location <span t-field="o.location"/>.</p>
+                        <p>We have no objection to New Sinclair Property Management LLC placing a &#8220;TO LET&#8221; sign
+                           with company logo on our building in Location <span t-field="o.location"/>.</p>
+                        <p class="mt-4">Authorised Signatory for Landlord,</p>
+                        <p>____________________________<br/>
+                           <span t-field="o.landlord_id" t-if="o.landlord_id"/><span t-else="" t-field="o.contact_name"/><br/>
+                           For and on behalf of the First Party (Landlord)</p>
+                        <p>Date: ____________________</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>
