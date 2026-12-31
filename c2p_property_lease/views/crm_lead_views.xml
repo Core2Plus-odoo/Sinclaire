@@ -26,6 +26,7 @@
             <xpath expr="//group[@name='lead_partner']/field[@name='partner_id'][last()]" position="after">
                 <field name="c2p_unit_id" groups="c2p_property_lease.group_property_user"
                        invisible="type != 'opportunity'"
+                       domain="[('is_lettable', '=', True)]"
                        placeholder="The unit this enquiry is for"/>
             </xpath>
         </field>
