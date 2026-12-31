@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-043. The letter documents printed at the ~9pt report default, which
+         reads small for a formal letter. One font-size style, scoped to the
+         .o_report_letter wrapper so it touches nothing else, t-called by each of
+         the five letter reports - one place, and a test asserts all five call
+         it. Only the size changes; the font family is the company's (Lato, from
+         the Document Layout) and the colours are the layout's. -->
+    <template id="report_letter_style">
+        <style>
+            .o_report_letter { font-size: 11pt; }
+            .o_report_letter h2 { font-size: 18pt; }
+            .o_report_letter h4 { font-size: 13pt; }
+            .o_report_letter table.o_main_table td,
+            .o_report_letter table.o_main_table th { font-size: 11pt; }
+        </style>
+    </template>
+</odoo>

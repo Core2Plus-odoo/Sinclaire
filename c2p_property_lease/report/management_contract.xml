@@ -22,7 +22,8 @@
         <t t-call="web.html_container">
             <t t-foreach="docs" t-as="o">
                 <t t-call="web.external_layout">
-                    <div class="page">
+                    <div class="page o_report_letter">
+                        <t t-call="c2p_property_lease.report_letter_style"/>
                         <h2 class="text-center">Management Contract</h2>
                         <p class="text-end"><strong>Date:</strong>
                             <t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/></p>
