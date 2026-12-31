@@ -131,6 +131,35 @@ class TestLeadToTenancy(TransactionCase):
         self.assertIn("Dear Enquiring Person", text)
         self.assertIn("Accepted by the tenant", text)
 
+    def test_the_cheque_schedule_splits_the_rent_into_the_chosen_cheques(self):
+        """NS-041. The offer itemises the post-dated cheques. The schedule is
+        derived on the record - the one source the printed page reads - so for
+        every cheque count offered it has that many cheques and they sum to the
+        annual rent to the cent, whatever rounding the division leaves. 100,000
+        over 3 or 6 does not divide evenly, which is the case worth walking."""
+        for plan, count in [("1", 1), ("2", 2), ("3", 3), ("4", 4), ("6", 6)]:
+            lead = self._lead(c2p_unit_id=self.unit.id, c2p_offer_rent=100000.0, c2p_offer_cheques=plan)
+            schedule = lead._c2p_offer_cheque_schedule()
+            self.assertEqual(len(schedule), count, f"{count} cheques expected")
+            self.assertAlmostEqual(sum(row["amount"] for row in schedule), 100000.0, places=2)
+
+    def test_the_offer_itemises_the_cheques_and_spells_the_rent(self):
+        """NS-041. The restructured offer prints each cheque of the plan and the
+        annual rent in words - values only the schedule and the currency produce,
+        so the test fails against the pre-NS-041 template that had neither."""
+        lead = self._lead(c2p_unit_id=self.unit.id, c2p_offer_rent=90000.0, c2p_offer_cheques="4")
+        html = (
+            self.env["ir.actions.report"]
+            .with_user(self.agent)
+            ._render_qweb_html("c2p_property_lease.report_tenancy_quotation", lead.ids)[0]
+        )
+        text = html.decode() if isinstance(html, bytes) else str(html)
+        # 90,000 / 4 = 22,500 a cheque, itemised in the payment schedule.
+        self.assertIn("22,500", text)
+        self.assertIn("Payment schedule", text)
+        # The annual rent spelled out, whatever the company currency names it.
+        self.assertIn("thousand", text.lower())
+
     def test_the_unit_counts_enquiries_that_are_still_open(self):
         first = self._lead(c2p_unit_id=self.unit.id)
         self._lead(c2p_unit_id=self.unit.id, name="Second")

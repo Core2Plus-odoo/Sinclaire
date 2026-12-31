@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- NS-036 / NS-038. The offer New Sinclair sends a prospective tenant for a
-         unit: the quoted rent, the payment plan, the security cheque, the term
-         and how long the offer stands. NS-038 makes it a complete offer letter -
-         dated, addressed, and with an acceptance block to sign - on the same
-         company letterhead (web.external_layout) as the owner statement.
-         Every figure is read from the enquiry; nothing is calculated in the
-         template - the deposit and the per-cheque amount are computed on the
-         record so the screen and this page agree. -->
+    <!-- NS-036 / NS-038 / NS-041. The offer New Sinclair sends a prospective
+         tenant for a unit, as a complete, sectioned offer letter on the company
+         letterhead (web.external_layout): the parties, the property, the
+         financial terms, an itemised post-dated-cheque schedule, the conditions,
+         and an acceptance block to sign. Every figure is read from the enquiry;
+         nothing is calculated in the template - the deposit, the per-cheque
+         amount and the cheque schedule are derived on the record so the Offer
+         tab and this page agree. -->
     <record id="action_report_tenancy_quotation" model="ir.actions.report">
         <field name="name">Tenancy Offer</field>
         <field name="model">crm.lead</field>
@@ -23,21 +23,23 @@
             <t t-foreach="docs" t-as="o">
                 <t t-call="web.external_layout">
                     <div class="page">
-                        <h2>Tenancy offer</h2>
-                        <table class="table table-sm o_main_table" name="to">
-                            <tbody>
-                                <tr>
-                                    <td><strong>To</strong></td>
-                                    <td><span t-field="o.partner_id" t-if="o.partner_id"/><span t-else="" t-field="o.contact_name"/></td>
-                                    <td><strong>Reference</strong></td><td><span t-field="o.name"/></td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Date</strong></td>
-                                    <td><t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/></td>
-                                    <td><strong>Offer valid for</strong></td>
-                                    <td><span t-field="o.c2p_offer_valid_days"/> days</td>
-                                </tr>
-                            </tbody>
+                        <!-- Title and reference. A plain two-column table, not a
+                             Bootstrap row, so the columns hold whatever renders the
+                             page. -->
+                        <table style="width:100%; border:0;" class="mb-3">
+                            <tr>
+                                <td style="width:60%; border:0; vertical-align:top;">
+                                    <h2 class="mt-0 mb-1">Tenancy Offer</h2>
+                                    <div class="text-muted">Reference <span t-field="o.name"/></div>
+                                </td>
+                                <td style="width:40%; border:0; vertical-align:top; text-align:right;">
+                                    <div>
+                                        <strong>Date:</strong>
+                                        <t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/>
+                                    </div>
+                                    <div><strong>Valid for:</strong> <span t-field="o.c2p_offer_valid_days"/> days</div>
+                                </td>
+                            </tr>
                         </table>
 
                         <p t-if="not o.c2p_unit_id" class="text-muted">
@@ -45,45 +47,67 @@
                         </p>
 
                         <t t-if="o.c2p_unit_id">
+                            <!-- The parties -->
+                            <table style="width:100%; border:0;" class="mb-4">
+                                <tr>
+                                    <td style="width:50%; border:0; vertical-align:top;">
+                                        <div class="text-muted small text-uppercase">Landlord / Managing Agent</div>
+                                        <div><strong><span t-field="o.company_id.name"/></strong></div>
+                                    </td>
+                                    <td style="width:50%; border:0; vertical-align:top;">
+                                        <div class="text-muted small text-uppercase">Offered to</div>
+                                        <div>
+                                            <strong>
+                                                <span t-field="o.partner_id" t-if="o.partner_id"/>
+                                                <span t-else="" t-field="o.contact_name"/>
+                                            </strong>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </table>
+
                             <p>Dear <t t-out="o.partner_id.name or o.contact_name or 'Sir or Madam'"/>,</p>
                             <p>We are pleased to offer you the following unit on the terms set out below.</p>
 
+                            <!-- The property -->
+                            <h4 class="mt-4">The property</h4>
                             <table class="table table-sm o_main_table" name="property">
                                 <tbody>
                                     <tr>
-                                        <td><strong>Unit</strong></td><td><span t-field="o.c2p_unit_id.name"/></td>
-                                        <td><strong>Building</strong></td><td><span t-field="o.c2p_unit_id.building_id.name"/></td>
+                                        <td class="w-25"><strong>Unit</strong></td>
+                                        <td><span t-field="o.c2p_unit_id.name"/></td>
+                                        <td class="w-25"><strong>Building</strong></td>
+                                        <td><span t-field="o.c2p_unit_id.building_id.name"/></td>
                                     </tr>
                                     <tr>
-                                        <td><strong>Type</strong></td><td><span t-field="o.c2p_unit_id.unit_type"/></td>
-                                        <td><strong>Area</strong></td><td><span t-field="o.c2p_unit_id.area_sqft"/> sq ft</td>
+                                        <td><strong>Type</strong></td>
+                                        <td><span t-field="o.c2p_unit_id.unit_type"/></td>
+                                        <td><strong>Area</strong></td>
+                                        <td><span t-field="o.c2p_unit_id.area_sqft"/> sq ft</td>
                                     </tr>
                                 </tbody>
                             </table>
 
-                            <table class="table table-sm o_main_table" name="offer">
-                                <thead>
-                                    <tr><th>Offer</th><th class="text-end">Amount</th></tr>
-                                </thead>
+                            <!-- The financial terms -->
+                            <h4 class="mt-4">Financial terms</h4>
+                            <table class="table table-sm o_main_table" name="terms">
                                 <tbody>
                                     <tr>
-                                        <td>Annual rent</td>
-                                        <td class="text-end"><span t-field="o.c2p_offer_rent"/></td>
+                                        <td class="w-50"><strong>Annual rent</strong></td>
+                                        <td class="text-end"><strong><span t-field="o.c2p_offer_rent"/></strong></td>
                                     </tr>
                                     <tr>
-                                        <td>Payment plan</td>
-                                        <td class="text-end">
-                                            <span t-field="o.c2p_offer_cheques"/> of
-                                            <span t-field="o.c2p_offer_instalment"/>
+                                        <td class="text-muted" colspan="2">
+                                            <em><t t-out="o.company_currency.amount_to_text(o.c2p_offer_rent)"/></em>
                                         </td>
-                                    </tr>
-                                    <tr>
-                                        <td>Security cheque (<span t-field="o.c2p_deposit_pct"/>% of annual rent)</td>
-                                        <td class="text-end"><span t-field="o.c2p_offer_deposit"/></td>
                                     </tr>
                                     <tr>
                                         <td>Lease term</td>
                                         <td class="text-end"><span t-field="o.c2p_offer_term_months"/> months</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Security cheque (<span t-field="o.c2p_deposit_pct"/>% of annual rent)</td>
+                                        <td class="text-end"><span t-field="o.c2p_offer_deposit"/></td>
                                     </tr>
                                     <tr>
                                         <td><strong>Whole-term contract value</strong></td>
@@ -92,19 +116,51 @@
                                 </tbody>
                             </table>
 
+                            <!-- The payment schedule -->
+                            <h4 class="mt-4">Payment schedule</h4>
+                            <p class="mb-2">
+                                The annual rent is payable in
+                                <span t-field="o.c2p_offer_cheques"/> by post-dated cheque, as follows:
+                            </p>
+                            <table class="table table-sm o_main_table" name="cheques">
+                                <thead>
+                                    <tr>
+                                        <th class="w-25">Cheque</th>
+                                        <th>Due</th>
+                                        <th class="text-end">Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="o._c2p_offer_cheque_schedule()" t-as="chq">
+                                        <td><span t-out="chq['number']"/></td>
+                                        <td>
+                                            <t t-if="chq['month'] == 0">On handover</t>
+                                            <t t-else="">Month <t t-out="chq['month']"/></t>
+                                        </td>
+                                        <td class="text-end">
+                                            <span t-out="chq['amount']"
+                                                  t-options="{'widget': 'monetary', 'display_currency': o.company_currency}"/>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <!-- The conditions -->
+                            <h4 class="mt-4">Conditions</h4>
                             <p>
                                 This offer is valid for <span t-field="o.c2p_offer_valid_days"/> days from the date
                                 of issue shown above. The tenancy is subject to Ejari registration and the usual
-                                verification of the tenant's documents. Rent is collected by post-dated cheques per
-                                the plan above; the security cheque is returnable at the end of the tenancy, less any
+                                verification of the tenant's documents. Rent is collected by the post-dated cheques
+                                set out above; the security cheque is returnable at the end of the tenancy, less any
                                 amounts due.
                             </p>
 
+                            <!-- The acceptance -->
                             <table class="table table-sm o_main_table mt-4" name="acceptance">
                                 <thead>
                                     <tr>
                                         <th>Accepted by the tenant</th>
-                                        <th>For New Sinclair Property Management LLC</th>
+                                        <th>For <span t-field="o.company_id.name"/></th>
                                     </tr>
                                 </thead>
                                 <tbody>
