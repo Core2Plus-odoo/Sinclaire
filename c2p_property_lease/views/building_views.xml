@@ -102,6 +102,9 @@
                             <field name="plot_no"/>
                             <field name="municipality_no"/>
                             <field name="makani_no"/>
+                            <field name="dld_owner_no"/>
+                            <field name="management_start_date"/>
+                            <field name="management_end_date"/>
                             <field name="handover_date"/>
                             <field name="handover_condition"/>
                             <field name="city"/>

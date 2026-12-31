@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-040. The management-contract letter New Sinclair sends the Land
+         Department / Ejari to be recognised as the manager of a building. It
+         prints from the building (name, municipality number, owner, unit and
+         shop counts, the management-contract dates and the owner's DLD number)
+         and from the company (the authorised signatory, their Emirates ID and
+         the trade licence - held in the live database, never in this public
+         repo). Nothing is computed in the template. -->
+    <record id="action_report_management_contract" model="ir.actions.report">
+        <field name="name">Management Contract Letter</field>
+        <field name="model">c2p.building</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_management_contract</field>
+        <field name="print_report_name">'Management Contract - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_building"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_management_contract">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2 class="text-center">Management Contract</h2>
+                        <p class="text-end"><strong>Date:</strong>
+                            <t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/></p>
+                        <p>To,<br/>Dubai Land Department<br/>Ejari Department<br/>Dubai, UAE</p>
+                        <p>Dear Sir / Madam,</p>
+                        <p>I/We, <strong t-out="o.company_id.c2p_authorised_signatory_id.name or '____________________'"/>
+                           (EID No: <t t-out="o.company_id.c2p_signatory_eid or '____________________'"/>), representing
+                           <span t-field="o.company_id.name"/>
+                           (Trade Licence No: <t t-out="o.company_id.c2p_trade_licence or '____________'"/>), hereby confirm
+                           that we are directly managing the tenancy contracts and Ejari registrations for the property
+                           owned by <span t-field="o.owner_id"/> (Owner No:
+                           <t t-out="o.dld_owner_no or '____________'"/>).</p>
+                        <p>We kindly request your approval to proceed with the preparation of tenancy contracts and Ejari
+                           registration for the below-mentioned property:</p>
+                        <table class="table table-sm o_main_table" name="property">
+                            <tbody>
+                                <tr><td><strong>Building Name</strong></td><td><span t-field="o.name"/></td>
+                                    <td><strong>Municipality No.</strong></td><td><span t-field="o.municipality_no"/></td></tr>
+                                <tr><td><strong>Number of Units (residential)</strong></td><td><span t-field="o.residential_unit_count"/></td>
+                                    <td><strong>Number of Shops (commercial)</strong></td><td><span t-field="o.commercial_unit_count"/></td></tr>
+                                <tr><td><strong>Management Contract Start</strong></td><td><span t-field="o.management_start_date"/></td>
+                                    <td><strong>End</strong></td><td><span t-field="o.management_end_date"/></td></tr>
+                            </tbody>
+                        </table>
+                        <p>We assure you that all tenancy-related procedures will be carried out in compliance with the
+                           applicable rules and regulations. We appreciate your cooperation and request you to grant us
+                           the necessary approval at the earliest.</p>
+                        <p>Thank you. Yours sincerely,</p>
+
+                        <table class="table table-sm o_main_table mt-4" name="sign">
+                            <thead>
+                                <tr><th>Owned by</th><th>Managed by</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><span t-field="o.owner_id"/></td><td><span t-field="o.company_id.name"/></td></tr>
+                                <tr><td>Owner No: <t t-out="o.dld_owner_no or '____________'"/></td>
+                                    <td>Trade Licence: <t t-out="o.company_id.c2p_trade_licence or '____________'"/></td></tr>
+                                <tr><td>Signature: ____________________</td><td>Signature: ____________________</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

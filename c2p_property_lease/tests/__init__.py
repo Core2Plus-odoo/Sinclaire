@@ -21,6 +21,7 @@ from . import test_lead_to_tenancy
 from . import test_lease
 from . import test_lease_moveout
 from . import test_leasing_stages
+from . import test_management_contract
 from . import test_operating_cost
 from . import test_owner_documents
 from . import test_owner_statement

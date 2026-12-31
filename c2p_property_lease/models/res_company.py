@@ -52,6 +52,30 @@ class ResCompany(models.Model):
         "whenever a tenancy is activated without one.",
     )
 
+    # NS-040. Who signs the management-contract letter to the Land Department and
+    # the owner NOCs. Same reason as the officers above: a name does not belong
+    # in code, so the company holds the signatory and the letter reads it. The
+    # Emirates ID is held here too and never committed - this repository is
+    # public (hard rule 1); the value is entered in the live database.
+    c2p_authorised_signatory_id = fields.Many2one(
+        "res.users",
+        string="Authorised Signatory",
+        help="Signs the management-contract letter and the owner NOCs. The letter "
+        "prints this person's name; the trade licence comes from the company's "
+        "Company ID (company_registry).",
+    )
+    c2p_signatory_eid = fields.Char(
+        string="Signatory Emirates ID",
+        help="The authorised signatory's Emirates ID, printed on the management "
+        "contract letter. Entered in the live database, never committed.",
+    )
+    c2p_trade_licence = fields.Char(
+        string="Trade Licence No.",
+        help="The company's trade licence number, printed on the management "
+        "contract letter. res.company has no company_registry in v20, so the "
+        "number is held here and entered in the live database.",
+    )
+
     # BR-038 and BR-077 hold a step until its documents are in, and the
     # client's flow chart has one department collect a document and another
     # verify it. Both are the client's controls and both are ON unless a
@@ -131,6 +155,9 @@ class ResConfigSettings(models.TransientModel):
     )
     c2p_acquisition_admin_user_id = fields.Many2one(related="company_id.c2p_acquisition_admin_user_id", readonly=False)
     c2p_ejari_officer_id = fields.Many2one(related="company_id.c2p_ejari_officer_id", readonly=False)
+    c2p_authorised_signatory_id = fields.Many2one(related="company_id.c2p_authorised_signatory_id", readonly=False)
+    c2p_signatory_eid = fields.Char(related="company_id.c2p_signatory_eid", readonly=False)
+    c2p_trade_licence = fields.Char(related="company_id.c2p_trade_licence", readonly=False)
     c2p_documents_hold_steps = fields.Boolean(related="company_id.c2p_documents_hold_steps", readonly=False)
     c2p_documents_second_person = fields.Boolean(related="company_id.c2p_documents_second_person", readonly=False)
     c2p_documents_need_copy = fields.Boolean(related="company_id.c2p_documents_need_copy", readonly=False)
