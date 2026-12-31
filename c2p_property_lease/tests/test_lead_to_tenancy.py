@@ -110,3 +110,20 @@ class TestLeadToTenancy(TransactionCase):
         lead.c2p_unit_id = self.unit
         lead._onchange_c2p_unit_id_values_the_enquiry()
         self.assertEqual(lead.expected_revenue, 90000.0)
+
+    def test_a_new_enquiry_opens_with_the_discovery_and_verification_questions(self):
+        """NS-035. The Notes field is pre-filled with the first-call questions
+        and the documents a tenant is verified against, so nothing is left to
+        memory."""
+        lead = self._lead()
+        self.assertIn("Budget", lead.description)
+        self.assertIn("Expected move-in date", lead.description)
+        self.assertIn("Emirates ID", lead.description)
+        self.assertIn("Bank statement", lead.description)
+
+    def test_the_prefill_never_writes_over_a_note_the_lead_came_with(self):
+        """An import or a merge that carries its own description keeps it; the
+        prefill only fills a blank."""
+        lead = self._lead(description="<p>Known tenant, no questions needed.</p>")
+        self.assertIn("Known tenant", lead.description)
+        self.assertNotIn("Budget", lead.description)
