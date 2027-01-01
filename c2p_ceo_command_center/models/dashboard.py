@@ -195,20 +195,41 @@ class CeoDashboard(models.TransientModel):
             rec.vacant_count = sum(by_state.get(st, 0) for st in EMPTY_STATES)
             rec.occupancy_rate = rec.occupied_count / rec.unit_count * 100.0 if rec.unit_count else 0.0
 
-            active = [*domain, ("state", "=", "active")]
-            groups = Lease._read_group(active, [], ["__count", "annual_rent:sum"])
-            lease_count = groups[0][0] if groups else 0
-            contracted = (groups[0][1] or 0.0) if groups else 0.0
-            rec.contracted_rent = rec.currency_id.round(contracted)
-            rec.avg_rent_per_unit = rec.currency_id.round(contracted / lease_count if lease_count else 0.0)
+            # BRD §6.1. Revenue is the buildings' own contracted rent, which is
+            # already zero off Head Lease at source: an owner-managed building's
+            # tenant rent is the landlord's, administered by this company, and
+            # must never reach a revenue or margin figure. Summing the building
+            # figure keeps one definition of what counts as this company's rent -
+            # re-summing every active lease here also counted the rent this
+            # company only administers, which is the defect this fixes.
+            rec.contracted_rent = rec.currency_id.round(
+                rec._sum(Building._read_group(domain, [], ["contracted_rent:sum"]))
+            )
+            # The average is per revenue-generating (head-leased) unit, to match
+            # the numerator; an owner-managed tenancy is administered, not ours.
+            revenue_leases = [
+                *domain,
+                ("state", "=", "active"),
+                ("building_id.operating_model", "=", "head_lease"),
+            ]
+            lease_count = Lease.search_count(revenue_leases)
+            rec.avg_rent_per_unit = rec.currency_id.round(rec.contracted_rent / lease_count if lease_count else 0.0)
 
             # What the empty units would earn at market rate.
             rec.vacant_market_rent = rec.currency_id.round(
                 rec._sum(Unit._read_group([*domain, ("state", "in", EMPTY_STATES)], [], ["market_rent:sum"]))
             )
 
-            leased_area = rec._sum(Unit._read_group([*domain, ("state", "=", "occupied")], [], ["area_sqft:sum"]))
-            rec.avg_rent_per_sqft = contracted / leased_area if leased_area else 0.0
+            # Area of the revenue-generating (head-leased) let units, to match
+            # the rent in the numerator (BRD §6.1).
+            leased_area = rec._sum(
+                Unit._read_group(
+                    [*domain, ("state", "=", "occupied"), ("building_id.operating_model", "=", "head_lease")],
+                    [],
+                    ["area_sqft:sum"],
+                )
+            )
+            rec.avg_rent_per_sqft = rec.contracted_rent / leased_area if leased_area else 0.0
 
     @api.depends("company_id")
     def _compute_leases(self):
@@ -218,13 +239,19 @@ class CeoDashboard(models.TransientModel):
             domain = rec._company_domain()
             rec.active_lease_count = Lease.search_count([*domain, ("state", "=", "active")])
 
-            def window(start_day, end_day, _dom=domain, _today=today):
+            def window(start_day, end_day, head_lease_only=False, _dom=domain, _today=today):
+                # The count is every expiring tenancy this company manages; the
+                # rent at risk is only the rent that is ours to lose - head-leased,
+                # not the rent administered for an owner (BRD §6.1) - so the money
+                # figure passes head_lease_only.
+                operating = [("building_id.operating_model", "=", "head_lease")] if head_lease_only else []
                 return Lease._read_group(
                     [
                         *_dom,
                         ("state", "in", LIVE_STATES),
                         ("date_end", ">=", _today + relativedelta(days=start_day)),
                         ("date_end", "<=", _today + relativedelta(days=end_day)),
+                        *operating,
                     ],
                     [],
                     ["__count", "annual_rent:sum"],
@@ -240,7 +267,8 @@ class CeoDashboard(models.TransientModel):
 
             groups = window(0, RENEWAL_HORIZON_DAYS)
             rec.expiring_lease_count = groups[0][0] if groups else 0
-            rec.expiring_rent = rec.currency_id.round((groups[0][1] or 0.0) if groups else 0.0)
+            at_risk = window(0, RENEWAL_HORIZON_DAYS, head_lease_only=True)
+            rec.expiring_rent = rec.currency_id.round((at_risk[0][1] or 0.0) if at_risk else 0.0)
             rec.lease_at_risk_rate = (
                 rec.expiring_lease_count / rec.active_lease_count * 100.0 if rec.active_lease_count else 0.0
             )

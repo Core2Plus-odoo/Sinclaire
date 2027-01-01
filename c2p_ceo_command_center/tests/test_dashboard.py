@@ -137,6 +137,49 @@ class TestCeoDashboard(TransactionCase):
         self.assertEqual(draft.state, "draft")
         self.assertEqual(self._dashboard().contracted_rent, before)
 
+    def test_owner_managed_rent_is_not_this_companys_revenue(self):
+        """BRD §6.1. An owner-managed building's tenant rent is the landlord's,
+        administered by this company, and must never reach board revenue. The
+        board derives revenue from each building's own contracted_rent - zero
+        off Head Lease - so the board total equals the sum of the buildings'
+        contracted_rent, and the rent this company only administers is absent.
+        Fails against the board summing every active lease, which counted it."""
+        plan = self.env["account.analytic.plan"].create({"name": "Managed"})
+        managed = self.env["c2p.building"].create(
+            {
+                "name": "Managed Tower",
+                "code": "MGD",
+                "owner_id": self.landlord.id,
+                "operating_model": "owner_management",
+                "management_fee_pct": 5.0,
+                "analytic_account_id": self.env["account.analytic.account"]
+                .create({"name": "Managed Tower", "plan_id": plan.id})
+                .id,
+            }
+        )
+        unit = self._unit("MGD-101", building_id=managed.id)
+        lease = self.env["c2p.lease"].create(
+            {
+                "tenant_id": self.tenant.id,
+                "unit_id": unit.id,
+                "date_start": "2026-01-01",
+                "date_end": "2026-12-31",
+                "annual_rent": 500000.0,
+                "cheque_count": "4",
+            }
+        )
+        lease._activate_as_loaded()
+        # The 500,000 is administered for the owner, never this company's rent.
+        self.assertEqual(managed.managed_rent, 500000.0)
+        self.assertEqual(managed.contracted_rent, 0.0)
+        # The board's revenue is exactly the buildings' own contracted rent -
+        # every head-leased building, and no owner-managed rent. The pre-fix
+        # board summed every active lease, so it read this total plus the
+        # 500,000 administered rent; this assertEqual fails against it.
+        board = self._dashboard()
+        buildings = self.env["c2p.building"].search(board._company_domain())
+        self.assertEqual(board.contracted_rent, sum(buildings.mapped("contracted_rent")))
+
     def test_expiring_window_counts_only_leases_inside_it(self):
         from datetime import timedelta
 
