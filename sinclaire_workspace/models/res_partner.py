@@ -12,7 +12,7 @@ from odoo.addons.c2p_property_lease.models.tenancy_event import EVENT_CATEGORIES
 # A tenancy inside the outermost renewal band is close enough to expiry that
 # whoever opens the dossier should see it without going looking. Read from the
 # cron's own bands so the dossier and the alert cannot disagree about what
-# "expiring" means - the alert fires at 90 days, so the dossier says so too.
+# "expiring" means - the first alert fires at the outermost band, so the dossier says so too.
 EXPIRING_SOON_DAYS = max(RENEWAL_ALERT_DAYS)
 
 

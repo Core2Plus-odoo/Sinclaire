@@ -43,5 +43,17 @@
             <field name="delay_count">3</field>
             <field name="sequence">32</field>
         </record>
+
+        <!-- NS-047. What the utilities officer is given when the Ejari number
+             is entered: see the tenant through DEWA and Zeenar. Closed when
+             the keys are handed over. A type of its own, as the others are. -->
+        <record id="mail_activity_utilities_registration" model="mail.activity.type">
+            <field name="name">DEWA and Zeenar Registration</field>
+            <field name="summary">Help the tenant open the DEWA and Zeenar accounts</field>
+            <field name="icon">check_circle</field>
+            <field name="res_model">c2p.lease</field>
+            <field name="delay_count">3</field>
+            <field name="sequence">33</field>
+        </record>
     </data>
 </odoo>
