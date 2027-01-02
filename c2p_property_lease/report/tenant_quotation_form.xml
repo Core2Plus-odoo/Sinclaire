@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-046. The client's Tenant Quotation form (Leasing, points 3 and 4 of
+         their written points of 2 Jan 2027), filled from the enquiry: who the
+         tenant is, the unit, the documents and cheques to bring, what is due
+         with the first payment, and the rent cheques that follow. The layout
+         and the wording of the documents list are the client's form. The
+         Tenancy Offer letter stays beside it; this is the payment breakdown.
+         Every figure is read from the enquiry and nothing is calculated here,
+         so the Offer tab and this page agree. t-out / t-field throughout. -->
+    <record id="action_report_tenant_quotation_form" model="ir.actions.report">
+        <field name="name">Tenant Quotation</field>
+        <field name="model">crm.lead</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_tenant_quotation_form</field>
+        <field name="print_report_name">'Tenant Quotation - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="crm.model_crm_lead"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
+    </record>
+
+    <template id="report_tenant_quotation_form">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="cur" t-value="o.company_currency"/>
+                    <t t-set="money" t-value='{"widget": "monetary", "display_currency": cur}'/>
+                    <t t-set="rows" t-value="o._c2p_quotation_rows()"/>
+                    <t t-set="company" t-value="o.company_id or o.env.company"/>
+                    <t t-set="payee" t-value="company.c2p_commission_payee_id.name or company.name"/>
+                    <div class="page o_report_letter">
+                        <t t-call="c2p_property_lease.report_letter_style"/>
+                        <h2 class="text-center">Tenant Quotation</h2>
+                        <table class="table table-sm o_main_table" name="tenant">
+                            <tbody>
+                                <tr>
+                                    <td><strong>Tenant's Name</strong></td>
+                                    <td><t t-out="o.partner_id.name or o.contact_name or o.partner_name or ''"/></td>
+                                    <td><strong>Date</strong></td>
+                                    <td><t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Mobile No.</strong></td><td><t t-out="o.phone or ''"/></td>
+                                    <td><strong>Email</strong></td><td><t t-out="o.email_from or ''"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Building Name</strong></td><td><span t-field="o.c2p_building_id"/></td>
+                                    <td><strong>Unit No.</strong></td><td><span t-field="o.c2p_unit_id"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Annual Rent</strong></td>
+                                    <td><span t-field="o.c2p_offer_rent"/></td>
+                                    <td><strong>Tenancy Date</strong></td>
+                                    <td><span t-if="o.c2p_expected_move_in" t-field="o.c2p_expected_move_in"/>
+                                        <t t-else="">____________</t></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>No. of Payments</strong></td>
+                                    <td colspan="3"><span t-field="o.c2p_offer_cheques"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4>Documents Required</h4>
+                        <ul>
+                            <li>Copy of passport, visa page and Emirates ID (all tenants residing in the apartment)</li>
+                            <li>Current-dated security deposit (<span t-field="o.c2p_deposit_pct"/>%)</li>
+                            <li>Current-dated first rent cheque</li>
+                            <li>Ejari fee: <span t-field="o.c2p_ejari_fee"/></li>
+                            <li>Commission (<span t-field="o.c2p_commission_pct"/>% plus VAT): cheque in favour of
+                                <strong><t t-out="payee"/></strong></li>
+                            <li>Rental cheques in favour of <strong><t t-out="company.name"/></strong></li>
+                        </ul>
+
+                        <h4>Due With The First Payment</h4>
+                        <table class="table table-sm o_main_table" name="first_payment">
+                            <thead><tr><th>Particulars</th><th>Date</th><th class="text-end">Amount</th></tr></thead>
+                            <tbody>
+                                <tr><td>1st rental payment</td>
+                                    <td><span t-if="o.c2p_expected_move_in" t-field="o.c2p_expected_move_in"/></td>
+                                    <td class="text-end"><t t-out="rows[0]['amount']" t-options="money"/></td></tr>
+                                <tr t-if="o.c2p_is_commercial"><td>VAT on 1st rental payment</td><td/>
+                                    <td class="text-end"><t t-out="rows[0]['vat']" t-options="money"/></td></tr>
+                                <tr><td>Security deposit</td><td/>
+                                    <td class="text-end"><span t-field="o.c2p_offer_deposit"/></td></tr>
+                                <tr><td>Commission</td><td/>
+                                    <td class="text-end"><span t-field="o.c2p_offer_commission"/></td></tr>
+                                <tr><td>VAT on commission</td><td/>
+                                    <td class="text-end"><span t-field="o.c2p_commission_vat"/></td></tr>
+                                <tr><td>Ejari</td><td/>
+                                    <td class="text-end"><span t-field="o.c2p_ejari_fee"/></td></tr>
+                                <tr><td>Admin fee</td><td/>
+                                    <td class="text-end"><span t-field="o.c2p_admin_fee"/></td></tr>
+                                <tr><td colspan="2"><strong>Total</strong></td>
+                                    <td class="text-end"><strong><span t-field="o.c2p_first_payment_total"/></strong></td></tr>
+                                <t t-if="o.c2p_advance_amount">
+                                    <tr><td>Less advance received<t t-if="o.c2p_advance_ref">
+                                            (<t t-out="o.c2p_advance_ref"/>)</t></td>
+                                        <td><span t-if="o.c2p_advance_date" t-field="o.c2p_advance_date"/></td>
+                                        <td class="text-end"><span t-field="o.c2p_advance_amount"/></td></tr>
+                                    <tr><td colspan="2"><strong>Balance</strong></td>
+                                        <td class="text-end"><strong><span t-field="o.c2p_balance_on_signing"/></strong></td></tr>
+                                </t>
+                            </tbody>
+                        </table>
+
+                        <t t-if="len(rows) &gt; 1">
+                            <h4>Rent Cheques</h4>
+                            <table class="table table-sm o_main_table" name="rent_cheques">
+                                <thead><tr><th>Particulars</th><th>Date</th><th class="text-end">Amount</th>
+                                    <th t-if="o.c2p_is_commercial" class="text-end">VAT</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="rows[1:]" t-as="row">
+                                        <td>Rental payment <t t-out="row['number']"/> of <t t-out="len(rows)"/></td>
+                                        <td><t t-if="o.c2p_expected_move_in"
+                                               t-out="(o.c2p_expected_move_in + relativedelta(months=row['month'])).strftime('%d %B %Y')"/></td>
+                                        <td class="text-end"><t t-out="row['amount']" t-options="money"/></td>
+                                        <td t-if="o.c2p_is_commercial" class="text-end"><t t-out="row['vat']" t-options="money"/></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </t>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -69,6 +69,12 @@ class ResCompany(models.Model):
         help="The authorised signatory's Emirates ID, printed on the management "
         "contract letter. Entered in the live database, never committed.",
     )
+    c2p_commission_payee_id = fields.Many2one(
+        "res.partner",
+        string="Commission Payable To",
+        help="NS-046. Whose name the tenant's commission cheque is written in, where that is not this "
+        "company. Printed on the Tenant Quotation form; empty prints this company.",
+    )
     c2p_trade_licence = fields.Char(
         string="Trade Licence No.",
         help="The company's trade licence number, printed on the management "
@@ -158,6 +164,7 @@ class ResConfigSettings(models.TransientModel):
     c2p_authorised_signatory_id = fields.Many2one(related="company_id.c2p_authorised_signatory_id", readonly=False)
     c2p_signatory_eid = fields.Char(related="company_id.c2p_signatory_eid", readonly=False)
     c2p_trade_licence = fields.Char(related="company_id.c2p_trade_licence", readonly=False)
+    c2p_commission_payee_id = fields.Many2one(related="company_id.c2p_commission_payee_id", readonly=False)
     c2p_documents_hold_steps = fields.Boolean(related="company_id.c2p_documents_hold_steps", readonly=False)
     c2p_documents_second_person = fields.Boolean(related="company_id.c2p_documents_second_person", readonly=False)
     c2p_documents_need_copy = fields.Boolean(related="company_id.c2p_documents_need_copy", readonly=False)
