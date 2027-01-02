@@ -1,0 +1,448 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-045. The two remaining documents of the client's acquisition pack
+         (ODOO CRM POINTS, Business Development, point 6): the Head Lease
+         Agreement and its Payment Schedule (Appendix 2). Printed from the
+         opportunity, beside the offer and the two NOCs, so the owner, plot,
+         location, rent, term and cheques are the deal's own and are the same
+         on every document.
+
+         The clause wording is the client's own template. Only the named fields
+         vary. Two things in the template are deliberately not carried over:
+         the signatory's passport number, which is personal data this public
+         repository does not hold and the database does not store (a line is
+         left for it), and a plot number left over from the building the
+         template was last used for.
+
+         Cheque numbers, banks and dates are left blank on the schedule, as on
+         the client's form: they exist only once the cheques are drawn.
+         t-out / t-field throughout (v20 renders nothing from t-esc). -->
+
+    <!-- ================= Head Lease Agreement ================= -->
+    <record id="action_report_head_lease_agreement" model="ir.actions.report">
+        <field name="name">Head Lease Agreement</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_head_lease_agreement</field>
+        <field name="print_report_name">'Head Lease Agreement - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_property_opportunity"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
+    </record>
+
+    <template id="report_head_lease_parties">
+        <!-- The signature strip the client's template repeats through the agreement. -->
+        <table style="width:100%; border:0; margin-top:18px;">
+            <tr>
+                <td style="width:50%; border:0;">First Party: _______________________</td>
+                <td style="width:50%; border:0;">Second Party: _______________________</td>
+            </tr>
+        </table>
+    </template>
+
+    <template id="report_head_lease_agreement">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="landlord" t-value="o.landlord_id.name or o.contact_name or '____________________'"/>
+                    <t t-set="company" t-value="o.company_id"/>
+                    <div class="page o_report_letter">
+                        <t t-call="c2p_property_lease.report_letter_style"/>
+                        <h2 class="text-center">Head Lease Agreement</h2>
+                        <table class="table table-sm o_main_table" name="property">
+                            <tbody>
+                                <tr>
+                                    <td><strong>Plot No.</strong></td><td><span t-field="o.plot_no"/></td>
+                                    <td><strong>Configuration</strong></td><td><span t-field="o.building_configuration"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Location</strong></td><td><span t-field="o.location"/></td>
+                                    <td><strong>Dated</strong></td>
+                                    <td><t t-out="context_timestamp(datetime.datetime.now()).strftime('%d %B %Y')"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Landlord</strong></td><td><t t-out="landlord"/></td>
+                                    <td><strong>Head Tenant</strong></td><td><span t-field="company.name"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <p>This agreement is made in the city of Dubai, by and between:</p>
+
+                        <h4>First Party</h4>
+                        <p><strong><t t-out="landlord"/></strong>, hereinafter referred to as the Landlord (First Party),
+                           holding passport number ____________________. All communication has to be made to the
+                           following address:</p>
+                        <div t-if="o.landlord_id" t-field="o.landlord_id"
+                             t-options='{"widget": "contact", "fields": ["address", "phone", "email"], "no_marker": True}'/>
+
+                        <h4>Second Party</h4>
+                        <p><strong><span t-field="company.name"/></strong>, hereinafter referred to as the head lease
+                           tenant (Second Party), with valid Dubai Trade Licence Number
+                           <t t-out="company.c2p_trade_licence or '____________'"/>, represented by
+                           <t t-out="company.c2p_authorised_signatory_id.name or '____________________'"/>, holding
+                           passport number ____________________. All communication has to be made to the following
+                           address:</p>
+                        <div t-field="company.partner_id"
+                             t-options='{"widget": "contact", "fields": ["address", "phone", "email"], "no_marker": True}'/>
+
+                        <h4>Preamble</h4>
+                        <p>Whereas the First Party, holding legal title in the property, acts in the capacity of Landlord
+                           and is authorised to rent the building detailed below:</p>
+                        <table class="table table-sm o_main_table" name="building">
+                            <tbody>
+                                <tr><td><strong>Configuration</strong></td><td><span t-field="o.building_configuration"/></td></tr>
+                                <tr><td><strong>Types and numbers of units</strong></td>
+                                    <td><span t-field="o.apartment_count"/> apartment(s),
+                                        <span t-field="o.shop_count"/> shop(s) and office(s)</td></tr>
+                                <tr><td><strong>Total number of units</strong></td>
+                                    <td><t t-out="o.apartment_count + o.shop_count"/></td></tr>
+                            </tbody>
+                        </table>
+                        <p>The First Party has expressed its desire to rent the above-mentioned building to the Second
+                           Party, who has accepted such rental. Since both have acknowledged their full legal competence,
+                           it is agreed between the parties as follows:</p>
+
+                        <h4>Article One: Term of the Contract, Grace Period and Rent</h4>
+                        <table class="table table-sm o_main_table" name="terms">
+                            <tbody>
+                                <tr><td><strong>Annual Rent</strong></td>
+                                    <td><span t-field="o.proposed_annual_cost"/>
+                                        (<t t-out="o.currency_id.amount_to_text(o.proposed_annual_cost)"/>)</td></tr>
+                                <tr><td><strong>Mode of Payment</strong></td>
+                                    <td><span t-field="o.landlord_cheque_count"/> per year</td></tr>
+                                <tr><td><strong>Grace Period</strong></td>
+                                    <td><t t-if="o.grace_months"><span t-field="o.grace_months"/> month(s) free of any rent</t>
+                                        <t t-else="">None</t></td></tr>
+                                <tr><td><strong>Contract Period</strong></td>
+                                    <td><t t-if="o.lease_start_date"><span t-field="o.lease_start_date"/> to
+                                        <span t-field="o.lease_end_date"/></t>
+                                        <t t-else="">____________ to ____________</t></td></tr>
+                            </tbody>
+                        </table>
+                        <ol>
+                            <li>The term of the contract is renewable on mutually agreed conditions in writing by both
+                                parties for further years. The Second Party shall provide the First Party with a snag
+                                list and the First Party agrees to rectify it. The handover date is the date of this
+                                contract.</li>
+                            <li>The building erected on the above Plot No. <span t-field="o.plot_no"/> is owned by
+                                <t t-out="landlord"/>, and all rental cheques will be written in the owner's name.</li>
+                        </ol>
+                        <p><strong>Payment Terms:</strong> the terms of payment are attached to this agreement as a
+                           separate schedule (Appendix 2).</p>
+                        <t t-call="c2p_property_lease.report_head_lease_parties"/>
+
+                        <h4>Article Two: Preamble</h4>
+                        <p>The above preamble shall be considered an integral part of this contract and completing it.
+                           Under this contract, the First Party has rented to the Second Party the building whose details
+                           are given in the preamble, according to the terms and conditions set forth hereunder.</p>
+
+                        <h4>Article Three: Rightful Use</h4>
+                        <p>The Second Party acknowledges that it has inspected the property to be leased and undertakes
+                           to use it according to the purpose for which it was constructed. The Second Party undertakes to
+                           exert every care to preserve and maintain the property in its best condition. The First Party
+                           shall have the right to inspect the leased property at reasonable times without disturbing the
+                           tenants, to ensure that it is properly maintained and that it is not used for a purpose other
+                           than the one for which it was built.</p>
+
+                        <h4>Article Four: Utilities, Minor Maintenance, Watchman, Cleaning and Annual Maintenance Contracts</h4>
+                        <ol>
+                            <li>The Second Party undertakes to maintain the property in a good condition. While the rent
+                                collection will be handled directly by and in the name of the Second Party under its
+                                brand name, the Second Party shall establish a system wherein a clean and safe
+                                environment is maintained to complement the standards of the Second Party's image.</li>
+                            <li>One resident watchman will be assigned by the Second Party as the point of contact for all
+                                tenants. While the Second Party attends to all minor complaints, it must report any major
+                                maintenance issues related to the property to the First Party. Any damage done by tenants
+                                will be repaired and recovered from the sub-tenant's deposit directly by the Second Party.
+                                It is the responsibility of the Second Party to repair and rectify any damage made by the
+                                sub-tenants. The First Party will not be responsible for any such damage and costs.</li>
+                            <li>The Second Party agrees to settle common-area and all apartment utility (DEWA) bills left
+                                unpaid by tenants for their contract period at the time of handing the building back to
+                                the First Party. The Second Party agrees to assign cleaning staff, source cleaning
+                                material, and sign annual maintenance contracts such as lift, firefighting and pest
+                                control. Besides these contracts, the Second Party agrees to attend to reactive
+                                maintenance of the central air-conditioning units in the property whilst performing
+                                periodic maintenance.</li>
+                        </ol>
+
+                        <h4>Article Five: Second Party's Sublease Authorisation</h4>
+                        <ol>
+                            <li>The Second Party may sublease the leased property, in whole or in parts (residential plus
+                                shops), and the First Party shall provide the necessary no-objection and authorisation
+                                papers as and when required by the Second Party for handling any legal requirements
+                                pertaining to its sub-leased tenants during the contract period, without any engagement,
+                                risk or responsibility for the First Party.</li>
+                            <li>The Second Party shall have the right to locate its temporary leasing office in the
+                                building, station its staff and fix advertising boards in the building. It shall have the
+                                right to advertise in print media, electronic media and any other advertising media for
+                                effective leasing and management of the said building.</li>
+                            <li>The First Party shall provide the Second Party with any appropriate authorisations
+                                required by any government department, business or individual in relation to the proposed
+                                management of the said property.</li>
+                            <li>The First Party authorises the Second Party to appoint attorneys; to make, sign and
+                                execute all or any contracts, agreements and documents for the purposes of or in
+                                connection with the lease and sub-lease; to demand, sue for, enforce payment of, receive
+                                and give discharge for all moneys, securities for moneys and debts belonging and owing
+                                towards the lease agreement; and for such purposes to sign and verify plaints, written
+                                statements and memoranda of all kinds and to file them in any courts or offices for the
+                                property, without any liabilities and responsibilities towards the First Party.</li>
+                            <li>The First Party hereby gives full authority to the Second Party to appoint any advocate,
+                                solicitor or other attorney or agent for the purpose of legal representation before
+                                departments, courts and the concerned rental committee relating to rental disputes, the
+                                lease agreement, non-renewals, dishonour of cheques, absconding individuals and other
+                                similar matters for the said property, without any liabilities and responsibilities
+                                towards the First Party.</li>
+                            <li>The First Party hereby authorises the Second Party to collect any rentals for the
+                                above-mentioned property payable towards the First Party from all government departments,
+                                including federal government departments, municipalities, electricity and water, health,
+                                police, civil defence, roads and transport, courts, notary public, the rental committee
+                                and all similar government entities, for amounts due related to the contract period.</li>
+                        </ol>
+                        <t t-call="c2p_property_lease.report_head_lease_parties"/>
+
+                        <h4>Article Six: Responsibility of the First Party</h4>
+                        <ol>
+                            <li>The First Party shall be responsible for arranging comprehensive all-risk insurance for
+                                the property with rent-loss cover for the contract period, and the Second Party shall
+                                cover third-party insurance. Sub-tenants will be responsible for their own insurance for
+                                household items.</li>
+                            <li>The First Party shall be responsible for all major structural maintenance. Major
+                                maintenance in value terms is any single bill for repair or replacement above AED 5,000
+                                (Five Thousand), other than annual maintenance contracts and utility bills, in a calendar
+                                year. Repairs are to be approved by the First Party before being undertaken.</li>
+                            <li>The First Party shall remedy the snag list provided by the Second Party before property
+                                handover, provide normal cleaning, and clear outstanding DEWA bills for all flats and
+                                common areas on or before the handover date.</li>
+                            <li>The First Party shall provide an Etisalat-ready fibre-optic connection for tenants to
+                                apply for an internet connection.</li>
+                        </ol>
+
+                        <h4>Article Seven: Second Party's Obligations</h4>
+                        <ol>
+                            <li>The Second Party shall not exploit or use the leased property in a manner that violates
+                                the terms and conditions of the lease agreement or the purpose for which it is to be
+                                used.</li>
+                            <li>The Second Party shall not make any structural changes, demolish any walls, make any
+                                modification to the flats or to the building, or place any material that may be hazardous
+                                to public health, without a prior written and explicit permit from the First Party. Skip
+                                (garbage) removal is the responsibility of the Second Party.</li>
+                            <li>The Second Party shall remain responsible for tenant evictions, tenant administration,
+                                tenancy contract renewal management, legal and eviction management, and marketing of the
+                                property to fill any vacant flats during the term of this agreement.</li>
+                            <li>The Second Party must not make any structural changes without the exclusive written
+                                permission of the First Party.</li>
+                            <li>The Second Party shall lease the residential portion without overcrowding the
+                                premises.</li>
+                        </ol>
+                        <t t-call="c2p_property_lease.report_head_lease_parties"/>
+
+                        <h4>Article Eight: Revocation and Termination of the Rental Relationship</h4>
+                        <p>Both parties have agreed that the rental relationship shall be revoked or terminated in any of
+                           the following cases:</p>
+                        <ol>
+                            <li>Utilisation or exploitation of the leased property for a purpose other than that for
+                                which it was provided, or in a manner that violates customs and Islamic traditions or the
+                                laws applicable in the United Arab Emirates.</li>
+                            <li>Non-compliance by the Second Party with the terms, conditions and obligations provided
+                                for by this agreement.</li>
+                            <li>If the rent cheques or rent due remain unpaid for 3 weeks from the due date for whatsoever
+                                reason, it will be considered a default and the First Party has the right to terminate the
+                                tenancy contract and claim all unpaid rent and other liabilities due from the Second
+                                Party, such as DEWA bills, maintenance and legal cost.</li>
+                        </ol>
+
+                        <h4>Article Nine: Tenancy Valid Even After Sale</h4>
+                        <ol>
+                            <li>In case of the sale of the leased property, such sale as between the seller and buyer
+                                shall be valid without affecting the rights of the Second Party.</li>
+                            <li>In case of sale, the lease contract between the First Party and Second Party is
+                                unbreakable even by the new owner. It is the duty of the First Party to inform the new
+                                buyer about the current lease contract. It is mandatory that the new buyer respects the
+                                current agreement before buying the property.</li>
+                        </ol>
+
+                        <h4>Article Ten: Death of Either Party to the Contract</h4>
+                        <p>In case of the death of either party during the validity of the contract, the heirs or their
+                           legal representatives shall implement it up to its end.</p>
+
+                        <h4>Article Eleven: Insurance (Comprehensive All Risks and Rent Loss)</h4>
+                        <p>The First Party undertakes to effect the necessary property insurance for the leased property
+                           against all risks, including damage caused by structural failure, fire and natural calamities.
+                           The First Party must also cover rent loss for the affected period under the comprehensive
+                           all-risks insurance with third-party liability cover.</p>
+
+                        <h4>Article Twelve: Elected Domicile: Dubai, United Arab Emirates</h4>
+                        <p>The Second Party explicitly acknowledges that its elected domicile is the address set out at
+                           the beginning of this contract, and therefore all service or notification by the First Party to
+                           the Second Party must be delivered to the said address.</p>
+
+                        <h4>Article Thirteen: Litigation in Case of Dispute</h4>
+                        <p>Any dispute or difference which may arise over the implementation of the provisions of this
+                           contract shall be referred to the Rental Dispute Center or the Dubai Courts, who shall have
+                           jurisdiction to look into such dispute.</p>
+
+                        <h4>Article Fourteen: Two Original Copies</h4>
+                        <p>This agreement is made in two original copies and each party has been handed a copy, both
+                           having the same power as evidence of the contract.</p>
+                        <t t-call="c2p_property_lease.report_head_lease_parties"/>
+
+                        <h4>Article Fifteen: Handing Over of the Leased Property upon Termination</h4>
+                        <p>The Second Party undertakes to hand over the leased property upon the expiry of the contract
+                           term or upon its termination in an acceptable condition. The Second Party shall return all
+                           security deposits collected from tenants to the First Party. The Second Party shall, to the
+                           best of its ability, have the rental cheques reissued in the name of the First Party. For
+                           cheques which cannot be changed, the Second Party agrees to issue its own cheques in favour of
+                           the First Party. Either party can give 30 days' notice to express renewal intention.</p>
+
+                        <h4>Article Sixteen: Authorisation to Issue and Renew Ejari for Sub-tenants</h4>
+                        <p>The First Party must allow the Second Party to issue and renew Ejari for sub-tenants during
+                           the contract period. If either party decides not to renew the agreement, the Second Party
+                           undertakes to return pro-rated rent collected beyond the expiry date to the First Party.</p>
+
+                        <h4>Article Seventeen: Timely Payment of DEWA Bills and Maintenance Contracts</h4>
+                        <p>The Second Party undertakes to pay DEWA common-area bills before the due date to avoid any
+                           inconvenience to sub-tenants. In case of any delay in settling the DEWA bills, the First Party
+                           may deposit the security cheque at any time, using the funds to pay the DEWA outstanding. A
+                           copy of the valid mandatory maintenance contracts pertaining to firefighting, lifts, fire
+                           alarm and the 24/7 DCD box should be kept available in the building and accessible to the
+                           building watchman, in order for the Second Party to satisfy any government or insurance
+                           inspection during an emergency.</p>
+
+                        <h4>Article Eighteen: Undated Security Deposit (Returnable)</h4>
+                        <p>The Second Party shall provide an undated security deposit amounting to
+                           <span t-field="o.landlord_deposit_pct"/>% of the annual rental value
+                           (<span t-field="o.landlord_deposit_amount"/>) as a guarantee cheque, safeguarding the interest
+                           of the First Party. The First Party agrees to return this cheque provided the Second Party
+                           returns the property in a good condition, fair wear and tear due to age accepted. The First
+                           Party retains the right to demand any damages caused by the Second Party, if found at the end
+                           of the agreement in case of non-renewal.</p>
+
+                        <p class="mt-4">In witness whereof, the parties have executed this lease on the day and year first
+                           above mentioned.</p>
+                        <table style="width:100%; border:0; margin-top:30px;">
+                            <tr>
+                                <td style="width:50%; border:0;">
+                                    <p>Authorised Signatory</p>
+                                    <p>____________________________</p>
+                                    <p>For and on behalf of the First Party<br/>
+                                       <strong><t t-out="landlord"/></strong><br/>Landlord</p>
+                                    <p>Date: ____________________</p>
+                                </td>
+                                <td style="width:50%; border:0;">
+                                    <p>Authorised Signatory</p>
+                                    <p>____________________________</p>
+                                    <p>For and on behalf of the Second Party<br/>
+                                       <strong><span t-field="company.name"/></strong><br/>
+                                       <t t-out="company.c2p_authorised_signatory_id.name or ''"/></p>
+                                    <p>Date: ____________________</p>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- ================= Payment Schedule (Appendix 2) ================= -->
+    <record id="action_report_payment_schedule" model="ir.actions.report">
+        <field name="name">Payment Schedule (Appendix 2)</field>
+        <field name="model">c2p.property.opportunity</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_payment_schedule</field>
+        <field name="print_report_name">'Payment Schedule - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_property_opportunity"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
+    </record>
+
+    <template id="report_payment_schedule">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="landlord" t-value="o.landlord_id.name or o.contact_name or '____________________'"/>
+                    <t t-set="rows" t-value="o._landlord_payment_schedule()"/>
+                    <div class="page o_report_letter">
+                        <t t-call="c2p_property_lease.report_letter_style"/>
+                        <h2 class="text-center">Payment Schedule</h2>
+                        <p class="text-center">Appendix 2 to the Head Lease Agreement</p>
+                        <table class="table table-sm o_main_table" name="period">
+                            <tbody>
+                                <tr>
+                                    <td><strong>Plot No.</strong></td><td><span t-field="o.plot_no"/></td>
+                                    <td><strong>Location</strong></td><td><span t-field="o.location"/></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Start</strong></td>
+                                    <td><span t-if="o.lease_start_date" t-field="o.lease_start_date"/>
+                                        <t t-else="">____________</t></td>
+                                    <td><strong>End</strong></td>
+                                    <td><span t-if="o.lease_start_date" t-field="o.lease_end_date"/>
+                                        <t t-else="">____________</t></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Grace period free of any rent</strong></td>
+                                    <td colspan="3"><t t-if="o.grace_months"><span t-field="o.grace_months"/> month(s)</t>
+                                        <t t-else="">None</t></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Rent for the period</strong></td>
+                                    <td colspan="3"><span t-field="o.rent_for_term"/>
+                                        (<t t-out="o.currency_id.amount_to_text(o.rent_for_term)"/>)</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p>All cheques are written in favour of the First Party, <strong><t t-out="landlord"/></strong>.</p>
+
+                        <table class="table table-sm o_main_table" name="schedule">
+                            <thead>
+                                <tr>
+                                    <th>Particulars</th>
+                                    <th>Bank / Cheque No.</th>
+                                    <th>Date</th>
+                                    <th class="text-end">Amount</th>
+                                    <th>In Words</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Initial deposit</td><td/><td/><td/><td/>
+                                </tr>
+                                <tr>
+                                    <td>Undated security cheque (<span t-field="o.landlord_deposit_pct"/>%)</td>
+                                    <td/><td>Undated</td>
+                                    <td class="text-end"><span t-field="o.landlord_deposit_amount"/></td>
+                                    <td><t t-out="o.currency_id.amount_to_text(o.landlord_deposit_amount)"/></td>
+                                </tr>
+                                <tr t-foreach="rows" t-as="row">
+                                    <td>Instalment <t t-out="row['number']"/> of <t t-out="row['count']"/></td>
+                                    <td/><td/>
+                                    <td class="text-end"><t t-out="row['amount']"
+                                        t-options='{"widget": "monetary", "display_currency": o.currency_id}'/></td>
+                                    <td><t t-out="row['words']"/></td>
+                                </tr>
+                                <tr>
+                                    <td colspan="3"><strong>Total rent</strong></td>
+                                    <td class="text-end"><strong><span t-field="o.rent_for_term"/></strong></td>
+                                    <td/>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4>Acknowledgement by the First Party</h4>
+                        <p>I hereby acknowledge receiving the above <span t-field="o.landlord_deposit_pct"/>% deposit
+                           towards my building in <span t-field="o.location"/>. The undated security deposit cheque is
+                           returnable and is not to be deposited unless a violation is committed by the Second Party. The
+                           rental cheques will be deposited on time as per the dates above. I hereby also acknowledge
+                           receiving the above cheques as rent towards my building in <span t-field="o.location"/>.</p>
+                        <p class="mt-4">____________________________<br/>
+                           For and on behalf of the First Party, Landlord<br/>
+                           <t t-out="landlord"/></p>
+                        <p>Date: ____________________</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

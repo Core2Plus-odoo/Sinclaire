@@ -50,6 +50,8 @@ from odoo.exceptions import ValidationError
 
 from .document_requirement import COLLECTED
 from .document_requirement import SATISFIED
+from .head_lease import DEFAULT_LANDLORD_CHEQUES
+from .head_lease import LANDLORD_CHEQUE_OPTIONS
 from .operating_cost import DEFAULT_CONTRACT_YEARS
 from .operating_cost import DEFAULT_LANDLORD_DEPOSIT_PCT
 from .operating_cost import annualised
@@ -352,6 +354,60 @@ class C2pPropertyOpportunity(models.Model):
         tracking=True,
         help="Months at the landlord's cost. The building's cost is spread over the contract years plus these.",
     )
+    # NS-045. The two facts the head lease agreement and its payment schedule
+    # (Appendix 2) state that the costing never needed: when the term starts and
+    # how many cheques a year the owner is paid in. Both are carried to the head
+    # lease at conversion, so they are typed once.
+    lease_start_date = fields.Date(
+        string="Agreement Start",
+        tracking=True,
+        help="The date the head lease starts. Printed on the agreement and the payment schedule, and "
+        "carried to the head lease at conversion.",
+    )
+    lease_end_date = fields.Date(
+        string="Agreement End",
+        compute="_compute_lease_end_date",
+        help="The start plus the contract years and the rent-free months.",
+    )
+    landlord_cheque_count = fields.Selection(
+        LANDLORD_CHEQUE_OPTIONS,
+        default=DEFAULT_LANDLORD_CHEQUES,
+        string="Landlord Paid In (per year)",
+        help="Cheques a year to the owner. Printed on the payment schedule and carried to the head lease.",
+    )
+
+    def _agreement_end(self, start):
+        """The one place the agreement's end is derived: the conversion dates
+        the head lease with it and the documents print it."""
+        self.ensure_one()
+        return fields.Date.add(start, months=round(self.costing_term_months))
+
+    @api.depends("lease_start_date", "costing_term_months")
+    def _compute_lease_end_date(self):
+        for rec in self:
+            rec.lease_end_date = rec._agreement_end(rec.lease_start_date) if rec.lease_start_date else False
+
+    def _landlord_payment_schedule(self):
+        """NS-045. The instalment rows of the payment schedule (Appendix 2).
+
+        The landlord's rent for the term in equal cheques - the yearly count
+        times the contract years - with the last cheque taking the rounding so
+        the rows sum to the term's rent exactly. Dates and cheque numbers are
+        not here: they are written on the cheques when they are drawn, and the
+        client's form leaves them to be filled in by hand.
+        """
+        self.ensure_one()
+        per_year = int(self.landlord_cheque_count or DEFAULT_LANDLORD_CHEQUES)
+        count = max(1, round(per_year * (self.contract_years or 0.0)))
+        total = self.rent_for_term or 0.0
+        currency = self.currency_id
+        rows, allocated = [], 0.0
+        for number in range(1, count + 1):
+            amount = currency.round(total / count) if number < count else currency.round(total - allocated)
+            allocated += amount
+            rows.append({"number": number, "count": count, "amount": amount, "words": currency.amount_to_text(amount)})
+        return rows
+
     expense_months = fields.Float(
         string="Months Of Expenses",
         help="Leave empty to run the expenses for the whole term. One of the client's sheets "
@@ -1253,8 +1309,9 @@ class C2pPropertyOpportunity(models.Model):
                 {
                     "building_id": building.id,
                     "landlord_id": rec.landlord_id.id,
-                    "date_start": fields.Date.context_today(rec),
-                    "date_end": fields.Date.add(fields.Date.context_today(rec), months=round(rec.costing_term_months)),
+                    "date_start": rec.lease_start_date or fields.Date.context_today(rec),
+                    "date_end": rec._agreement_end(rec.lease_start_date or fields.Date.context_today(rec)),
+                    "cheque_count": rec.landlord_cheque_count or DEFAULT_LANDLORD_CHEQUES,
                     "grace_months": rec.grace_months,
                     "annual_amount": rec.proposed_annual_cost,
                     "security_deposit": rec.landlord_deposit_amount,

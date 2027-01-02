@@ -14,6 +14,8 @@ LETTER_REPORTS = (
     "ejari_noc",
     "signage_noc",
     "management_contract",
+    "head_lease_agreement",
+    "payment_schedule",
 )
 
 
@@ -25,7 +27,7 @@ class TestLetterPaperFormat(TransactionCase):
             self.assertEqual(action.paperformat_id, fmt, stem)
 
     def test_the_letter_documents_share_the_letter_style(self):
-        """NS-043. One font-size style, t-called by all five letter reports, so
+        """NS-043. One font-size style, t-called by every letter report, so
         they read alike. A letter report that stops calling it fails here."""
         for stem in LETTER_REPORTS:
             view = self.env.ref(f"c2p_property_lease.report_{stem}")

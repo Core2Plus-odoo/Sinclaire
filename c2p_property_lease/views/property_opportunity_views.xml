@@ -396,6 +396,11 @@
                                     <field name="owner_response_on"/>
                                     <field name="negotiation_rounds"/>
                                 </group>
+                                <group string="Agreement terms (printed on the head lease and payment schedule)">
+                                    <field name="lease_start_date"/>
+                                    <field name="lease_end_date"/>
+                                    <field name="landlord_cheque_count"/>
+                                </group>
                             </group>
                             <field name="decision_note" placeholder="Management remarks: the approver's note, or why it was sent back or rejected."/>
                         </page>

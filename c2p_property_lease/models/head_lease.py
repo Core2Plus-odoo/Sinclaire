@@ -12,6 +12,20 @@ from .operating_cost import grace_amortised_annual_cost
 
 # Cheques per year -> months between instalments.
 CHEQUE_PLAN = {1: 12, 2: 6, 3: 4, 4: 3, 6: 2, 12: 1}
+# NS-045. How many cheques a year the landlord is paid in. One list, because the
+# acquisition now asks the same question before the head lease exists (it
+# prints the payment schedule the owner signs) and a second list typed there
+# would be this module's recurring defect. Keys are CHEQUE_PLAN's, as strings;
+# tests/test_head_lease_documents.py walks the two together.
+LANDLORD_CHEQUE_OPTIONS = [
+    ("1", "1 Cheque"),
+    ("2", "2 Cheques"),
+    ("3", "3 Cheques"),
+    ("4", "4 Cheques"),
+    ("6", "6 Cheques"),
+    ("12", "12 Cheques"),
+]
+DEFAULT_LANDLORD_CHEQUES = "4"
 
 # BR-022 / BRD §4.1.1. Who the landlord agreement authorises to contract with
 # tenants, and in whose name rent is collected. These are two separate
@@ -96,15 +110,8 @@ class HeadLease(models.Model):
         help="What we owe the landlord for the year, regardless of occupancy.",
     )
     cheque_count = fields.Selection(
-        [
-            ("1", "1 Cheque"),
-            ("2", "2 Cheques"),
-            ("3", "3 Cheques"),
-            ("4", "4 Cheques"),
-            ("6", "6 Cheques"),
-            ("12", "12 Cheques"),
-        ],
-        default="4",
+        LANDLORD_CHEQUE_OPTIONS,
+        default=DEFAULT_LANDLORD_CHEQUES,
         required=True,
         string="Paid In",
     )
