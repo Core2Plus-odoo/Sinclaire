@@ -46,6 +46,26 @@ class TestUnitListFromCounts(BdmWorkflowCase):
         # one stated shop is already there.
         self.assertEqual({line.unit_type: line.quantity for line in wizard.line_ids if line.quantity}, {"shop": 1})
 
+    def test_one_row_repeats_over_floors(self):
+        """NS-049. Client point, Business Development 3: four flats a floor on
+        three floors is one row. 101-104, 201-204, 301-304, each on its floor."""
+        opp = self._lead(apartment_count=12, shop_count=0)
+        wizard = self._wizard(opp, **{"1br": (4, 700.0)})
+        line = wizard.line_ids.filtered(lambda r: r.unit_type == "1br")
+        line.write({"floors": 3, "floor": "1", "first_number": "101"})
+        self.assertEqual(wizard.adding_residential, 12)
+        wizard.action_generate()
+        names = opp.unit_line_ids.mapped("name")
+        self.assertEqual(names, ["101", "102", "103", "104", "201", "202", "203", "204", "301", "302", "303", "304"])
+        self.assertEqual(opp.unit_line_ids.filtered(lambda r: r.name == "203").floor, "2")
+
+    def test_repeating_over_floors_needs_a_floor_and_a_first_number(self):
+        opp = self._lead(apartment_count=12, shop_count=0)
+        wizard = self._wizard(opp, **{"1br": (4, 700.0)})
+        wizard.line_ids.filtered(lambda r: r.unit_type == "1br").write({"floors": 3})
+        with self.assertRaisesRegex(UserError, "First Number"):
+            wizard.action_generate()
+
     def test_ninety_two_rows_from_four_numbers(self):
         opp = self._inspected(apartment_count=80, shop_count=12)
         wizard = self._wizard(

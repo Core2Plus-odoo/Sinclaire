@@ -36,7 +36,9 @@
                 <field name="line_ids">
                     <list editable="bottom">
                         <field name="unit_type"/>
-                        <field name="quantity" sum="Total"/>
+                        <field name="quantity"/>
+                        <field name="floors" optional="show"/>
+                        <field name="total" sum="Total"/>
                         <field name="area_sqft"/>
                         <field name="floor" optional="show"/>
                         <field name="kitchen" optional="show"/>

@@ -408,6 +408,10 @@
                             <field name="decision_note" placeholder="Management remarks: the approver's note, or why it was sent back or rejected."/>
                         </page>
                         <page string="6. Documentation" name="documentation">
+                            <div class="alert alert-warning" role="alert"
+                                 invisible="not handover_next_steps or state != 'with_admin'">
+                                <field name="handover_next_steps" nolabel="1" readonly="1"/>
+                            </div>
                             <!-- BR-038. The client's seventeen, which include the
                                  five the BDM workflow names for this stage: head
                                  lease agreement, management contract letter,
@@ -432,6 +436,12 @@
                         </page>
                         <page string="7. Building Handover" name="handover"
                               invisible="state not in ('handover','handed_over')">
+                            <!-- NS-049. Everything still to do, in one place, from
+                                 the same list the button refuses with. -->
+                            <div class="alert alert-warning" role="alert" invisible="not handover_next_steps">
+                                <strong>Still to do</strong>
+                                <field name="handover_next_steps" nolabel="1" readonly="1"/>
+                            </div>
                             <group>
                                 <group>
                                     <field name="building_id"/>

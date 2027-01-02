@@ -1356,6 +1356,80 @@ class C2pPropertyOpportunity(models.Model):
             details["handover_condition"] = "furnished"
         return details
 
+    def _unit_lists_differ(self):
+        """Whether the building still holds exactly the units that were listed."""
+        self.ensure_one()
+        listed = sorted((line.name or "").strip().casefold() for line in self.unit_line_ids)
+        held = sorted((unit.name or "").strip().casefold() for unit in self.building_id.sudo().unit_ids)
+        return listed != held
+
+    def _handover_outstanding(self):
+        """NS-049. What still stands between this building and Handed Over.
+
+        The one list both the button and the screen read: Complete Handover
+        refuses with it and the Handover tab shows it, so the screen cannot
+        promise a handover the button will refuse.
+        """
+        self.ensure_one()
+        today = fields.Date.context_today(self)
+        missing = []
+        if not self.handover_date:
+            missing.append(self.env._("Record the handover date."))
+        elif self.handover_date > today:
+            missing.append(self.env._("The handover date is in the future."))
+        if not self.unit_inventory_confirmed:
+            if self.building_id and self._unit_lists_differ():
+                missing.append(
+                    self.env._(
+                        "The building's units no longer match the unit list. Reconcile them, then confirm the "
+                        "unit inventory."
+                    )
+                )
+            else:
+                missing.append(self.env._("Confirm the unit inventory."))
+        return missing
+
+    handover_next_steps = fields.Text(
+        compute="_compute_handover_next_steps",
+        string="Still To Do",
+        help="What is left before the building is handed over, and what the head lease still needs "
+        "before it can be activated.",
+    )
+
+    @api.depends(
+        "state",
+        "handover_date",
+        "unit_inventory_confirmed",
+        "keys_received",
+        "access_cards_received",
+        "snag_ids.state",
+        "head_lease_id.activation_blockers",
+        "documents_outstanding",
+    )
+    def _compute_handover_next_steps(self):
+        for rec in self:
+            lines = []
+            if rec.state == "with_admin" and rec.documents_outstanding:
+                lines.append(self.env._("Before it can become a building, verify: %s.", rec.documents_outstanding))
+            if rec.state == "handover":
+                lines += rec._handover_outstanding()
+                loose = [
+                    rec._fields[name].string for name in ("keys_received", "access_cards_received") if not rec[name]
+                ]
+                if loose:
+                    lines.append(self.env._("Not yet ticked (does not hold the handover): %s.", ", ".join(loose)))
+                open_snags = len(rec.snag_ids.filtered(lambda snag: snag.state == "open"))
+                if open_snags:
+                    lines.append(self.env._("%s open snag(s). They do not hold the handover.", open_snags))
+            if rec.state in ("handover", "handed_over") and rec.head_lease_id.sudo().activation_blockers:
+                lines.append(
+                    self.env._(
+                        "The head lease cannot be activated until it has: %s.",
+                        rec.head_lease_id.sudo().activation_blockers,
+                    )
+                )
+            rec.handover_next_steps = "\n".join(f"- {line}" for line in lines) or False
+
     def action_confirm_unit_inventory(self):
         """Stage 7, "Unit Inventory Confirmation".
 
@@ -1366,9 +1440,9 @@ class C2pPropertyOpportunity(models.Model):
         """
         self._require("handover")
         for rec in self:
-            listed = sorted((line.name or "").strip().casefold() for line in rec.unit_line_ids)
-            held = sorted((unit.name or "").strip().casefold() for unit in rec.building_id.sudo().unit_ids)
-            if listed != held:
+            listed = rec.unit_line_ids
+            held = rec.building_id.sudo().unit_ids
+            if rec._unit_lists_differ():
                 raise UserError(
                     self.env._(
                         "The units on %(building)s are no longer the units listed on %(name)s "
@@ -1396,15 +1470,18 @@ class C2pPropertyOpportunity(models.Model):
         in the log and stay on the building.
         """
         self._require("handover")
-        today = fields.Date.context_today(self)
         for rec in self:
-            if not rec.handover_date:
-                raise UserError(self.env._("Record the date %s was handed over.", rec.display_name))
-            if rec.handover_date > today:
-                raise UserError(self.env._("The handover of %s is dated in the future.", rec.display_name))
-            if not rec.unit_inventory_confirmed:
+            # NS-049. Everything that is missing, in one message. It used to
+            # stop at the first, so a handover short of three things took three
+            # attempts to find out - the client's point 9.
+            missing = rec._handover_outstanding()
+            if missing:
                 raise UserError(
-                    self.env._("Confirm the unit inventory of %s before completing the handover.", rec.display_name)
+                    self.env._(
+                        "%(name)s cannot be handed over yet:\n%(missing)s",
+                        name=rec.display_name,
+                        missing="\n".join(f"- {line}" for line in missing),
+                    )
                 )
         self._set_state("handed_over", handed_over_by_id=self.env.uid, handed_over_on=fields.Datetime.now())
         for rec in self:
