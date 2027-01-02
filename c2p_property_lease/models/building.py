@@ -134,6 +134,19 @@ class C2pBuilding(models.Model):
     dld_owner_no = fields.Char(string="Owner No. (DLD)", help="The owner's Dubai Land Department owner number.")
     management_start_date = fields.Date(string="Management Contract Start")
     management_end_date = fields.Date(string="Management Contract End")
+    # NS-048. Client point, Leasing 5: each building has its own addendum to
+    # the tenancy contract, and some have one for flats and one for shops. The
+    # wording is the client's and differs by building, so it is kept on the
+    # building and entered in the database, not written into a template.
+    addendum_residential = fields.Html(
+        string="Tenancy Addendum (Residential)",
+        help="The additional conditions printed as the addendum to a residential tenancy in this building.",
+    )
+    addendum_commercial = fields.Html(
+        string="Tenancy Addendum (Commercial)",
+        help="The additional conditions printed as the addendum to a shop or office tenancy in this building. "
+        "Left empty, the residential wording is used.",
+    )
     handover_date = fields.Date(string="Handed Over On")
     handover_condition = fields.Selection(
         [

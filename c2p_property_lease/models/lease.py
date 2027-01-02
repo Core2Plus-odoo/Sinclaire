@@ -698,6 +698,14 @@ class C2pLease(models.Model):
             self._close_utilities_registration()
         return result
 
+    def _c2p_addendum(self):
+        """NS-048. The building's addendum wording for this kind of unit."""
+        self.ensure_one()
+        building = self.sudo().unit_id.building_id
+        if self.is_commercial and building.addendum_commercial:
+            return building.addendum_commercial
+        return building.addendum_residential
+
     def _schedule_utilities_registration(self):
         """NS-047. Client point, Leasing 8: once Ejari is issued, the person who
         sees tenants through DEWA and Zeenar is told. The company names that

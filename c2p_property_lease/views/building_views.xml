@@ -175,6 +175,18 @@
                                 </list>
                             </field>
                         </page>
+                        <page string="Tenancy Addendum" name="addendum">
+                            <!-- NS-048. Printed from a tenancy in this building as
+                                 its "Addendum to Tenancy Contract". -->
+                            <group string="Residential">
+                                <field name="addendum_residential" nolabel="1" colspan="2"
+                                       placeholder="The additional conditions for flats in this building."/>
+                            </group>
+                            <group string="Commercial (shops and offices)">
+                                <field name="addendum_commercial" nolabel="1" colspan="2"
+                                       placeholder="Leave empty to use the residential wording."/>
+                            </group>
+                        </page>
                     </notebook>
                 </sheet>
                 <chatter/>
