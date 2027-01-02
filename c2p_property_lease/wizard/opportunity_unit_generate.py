@@ -103,6 +103,7 @@ class C2pOpportunityUnitGenerate(models.TransientModel):
 
     @api.depends(
         "line_ids.quantity",
+        "line_ids.floors",
         "line_ids.unit_type",
         "replace_existing",
         "opportunity_id.apartment_count",
@@ -113,8 +114,8 @@ class C2pOpportunityUnitGenerate(models.TransientModel):
     def _compute_adding(self):
         for rec in self:
             commercial = rec.line_ids.filtered(lambda line: line.unit_type in COMMERCIAL_UNIT_TYPES)
-            rec.adding_commercial = sum(commercial.mapped("quantity"))
-            rec.adding_residential = sum(rec.line_ids.mapped("quantity")) - rec.adding_commercial
+            rec.adding_commercial = sum(commercial.mapped("total"))
+            rec.adding_residential = sum(rec.line_ids.mapped("total")) - rec.adding_commercial
             apartments, shops = rec._listed() if rec.opportunity_id else (0, 0)
             rec.remaining_apartments = rec.opportunity_id.apartment_count - apartments - rec.adding_residential
             rec.remaining_shops = rec.opportunity_id.shop_count - shops - rec.adding_commercial
@@ -158,8 +159,23 @@ class C2pOpportunityUnitGenerate(models.TransientModel):
                 first = f"{next_shop:0{DEFAULT_COMMERCIAL_WIDTH}d}"
             else:
                 prefix, first = line.prefix, f"{next_flat:0{DEFAULT_RESIDENTIAL_WIDTH}d}"
+            floors = max(line.floors, 1)
+            if floors > 1 and not (line.first_number and (line.floor or "").strip().isdigit()):
+                raise UserError(
+                    self.env._(
+                        "%(type)s: to repeat a row over %(floors)s floors, give it a numeric Floor and a "
+                        "First Number such as 101.",
+                        type=dict(UNIT_TYPES)[line.unit_type],
+                        floors=floors,
+                    )
+                )
             try:
-                names = unit_numbers(prefix, first, line.quantity)
+                # (unit number, floor) for every floor the row repeats on.
+                names = [
+                    (name, str(int(line.floor) + level) if floors > 1 else line.floor)
+                    for level in range(floors)
+                    for name in unit_numbers(prefix, str(int(first) + 100 * level).zfill(len(first)), line.quantity)
+                ]
             except ValueError:
                 raise UserError(
                     self.env._(
@@ -169,10 +185,10 @@ class C2pOpportunityUnitGenerate(models.TransientModel):
                     )
                 ) from None
             if commercial:
-                next_shop += line.quantity
+                next_shop += line.total
             else:
-                next_flat += line.quantity
-            for name in names:
+                next_flat += line.total
+            for name, floor in names:
                 key = name.casefold()
                 if key in taken:
                     clashes.append(name)
@@ -181,7 +197,7 @@ class C2pOpportunityUnitGenerate(models.TransientModel):
                     {
                         "name": name,
                         "unit_type": line.unit_type,
-                        "floor": line.floor,
+                        "floor": floor,
                         "area_sqft": line.area_sqft,
                         "kitchen": line.kitchen,
                         "bathrooms": line.bathrooms,
@@ -216,7 +232,16 @@ class C2pOpportunityUnitGenerateLine(models.TransientModel):
 
     wizard_id = fields.Many2one("c2p.opportunity.unit.generate", required=True, ondelete="cascade")
     unit_type = fields.Selection(UNIT_TYPES, required=True)
-    quantity = fields.Integer(string="How Many")
+    quantity = fields.Integer(string="How Many", help="On one floor, where Floors is more than one.")
+    # NS-049. Client point, Business Development 3: a building with the same
+    # units on every floor is typed once. Each further floor takes the next
+    # floor number and adds 100 to the first unit number: 101-104, 201-204.
+    floors = fields.Integer(
+        default=1,
+        help="How many floors repeat this row. More than one needs a numeric Floor and a First Number "
+        "such as 101; each floor above adds one to the floor and 100 to the unit numbers.",
+    )
+    total = fields.Integer(compute="_compute_total", string="Units")
     area_sqft = fields.Float(string="Area Each (sq ft)")
     floor = fields.Char()
     kitchen = fields.Selection(KITCHEN_TYPES)
@@ -228,8 +253,13 @@ class C2pOpportunityUnitGenerateLine(models.TransientModel):
         "Empty carries on from the units already listed."
     )
 
-    @api.constrains("quantity", "area_sqft", "bathrooms", "balconies")
+    @api.depends("quantity", "floors")
+    def _compute_total(self):
+        for rec in self:
+            rec.total = rec.quantity * max(rec.floors, 1)
+
+    @api.constrains("quantity", "area_sqft", "bathrooms", "balconies", "floors")
     def _check_counts_are_not_negative(self):
         for rec in self:
-            if min(rec.quantity, rec.area_sqft, rec.bathrooms, rec.balconies) < 0:
+            if min(rec.quantity, rec.area_sqft, rec.bathrooms, rec.balconies, rec.floors) < 0:
                 raise ValidationError(self.env._("Counts and areas cannot be negative."))

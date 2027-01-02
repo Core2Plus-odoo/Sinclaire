@@ -441,6 +441,24 @@ class TestBdmWorkflow(BdmWorkflowCase):
         with self.assertRaises(UserError):
             opp.action_decline()
 
+    def test_a_handover_short_of_two_things_is_told_both_at_once(self):
+        """NS-049. Client point, Business Development 9: the refusal names
+        everything missing, and the Handover tab shows the same list."""
+        opp = self._in_handover().with_user(self.admin)
+        with self.assertRaisesRegex(UserError, "(?s)handover date.*unit inventory"):
+            opp.action_complete_handover()
+        self.assertIn("handover date", opp.handover_next_steps)
+        self.assertIn("unit inventory", opp.handover_next_steps)
+        opp.handover_date = fields.Date.context_today(opp)
+        opp.action_confirm_unit_inventory()
+        self.assertEqual(opp._handover_outstanding(), [])
+
+    def test_the_handover_tab_names_what_the_head_lease_still_needs(self):
+        opp = self._in_handover().with_user(self.admin)
+        blockers = opp.head_lease_id.sudo().activation_blockers
+        self.assertTrue(blockers)
+        self.assertIn(blockers, opp.handover_next_steps)
+
     def test_a_handover_needs_its_date_and_the_inventory_confirmed(self):
         opp = self._in_handover().with_user(self.admin)
         with self.assertRaisesRegex(UserError, "date"):
