@@ -18,6 +18,10 @@
                 <button name="%(action_report_tenancy_quotation)d" type="action" string="Print Offer"
                         class="btn-secondary" groups="c2p_property_lease.group_property_user"
                         invisible="type != 'opportunity' or not c2p_unit_id"/>
+                <!-- NS-046. The client's payment-breakdown form, beside the offer letter. -->
+                <button name="%(action_report_tenant_quotation_form)d" type="action" string="Print Quotation"
+                        class="btn-secondary" groups="c2p_property_lease.group_property_user"
+                        invisible="type != 'opportunity' or not c2p_unit_id"/>
             </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
                 <button name="action_view_tenancies" type="object" class="oe_stat_button" icon="key"
@@ -32,6 +36,10 @@
                        invisible="type != 'opportunity'"
                        domain="[('is_lettable', '=', True)]"
                        placeholder="The unit this enquiry is for"/>
+                <field name="c2p_building_id" groups="c2p_property_lease.group_property_user"
+                       invisible="type != 'opportunity' or not c2p_unit_id"/>
+                <field name="c2p_expected_move_in" groups="c2p_property_lease.group_property_user"
+                       invisible="type != 'opportunity'"/>
             </xpath>
             <!-- NS-033. The Sales quotation buttons (New Quotation, Quotations)
                  come from sale_crm, which is auto-installed but not in this
@@ -63,6 +71,28 @@
                             <field name="c2p_offer_deposit"/>
                             <field name="c2p_offer_term_months"/>
                             <field name="c2p_offer_valid_days"/>
+                        </group>
+                    </group>
+                    <!-- NS-046. The charges of the client's Tenant Quotation form.
+                         One tab for both kinds of unit: the VAT on rent shows
+                         only on a shop or an office, which is the one difference
+                         between the client's two cases. -->
+                    <group>
+                        <group string="Charges">
+                            <field name="c2p_is_commercial" invisible="1"/>
+                            <field name="c2p_commission_pct"/>
+                            <field name="c2p_offer_commission"/>
+                            <field name="c2p_commission_vat"/>
+                            <field name="c2p_rent_vat" invisible="not c2p_is_commercial"/>
+                            <field name="c2p_ejari_fee"/>
+                            <field name="c2p_admin_fee"/>
+                        </group>
+                        <group string="Advance payment">
+                            <field name="c2p_advance_amount"/>
+                            <field name="c2p_advance_date"/>
+                            <field name="c2p_advance_ref"/>
+                            <field name="c2p_first_payment_total"/>
+                            <field name="c2p_balance_on_signing"/>
                         </group>
                     </group>
                 </page>

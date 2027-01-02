@@ -10,6 +10,7 @@ from odoo.tests.common import TransactionCase
 # stem, so one list drives both checks.
 LETTER_REPORTS = (
     "tenancy_quotation",
+    "tenant_quotation_form",
     "management_offer",
     "ejari_noc",
     "signage_noc",

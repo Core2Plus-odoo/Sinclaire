@@ -1,6 +1,6 @@
 {
     "name": "C2P Property & Lease Management",
-    "version": "20.0.1.71.0",
+    "version": "20.0.1.72.0",
     "category": "Services/Real Estate",
     "summary": "Underwritten buildings, tenancy leases, tenant and landlord "
     "cheque registers, and deal margin for UAE property management",
@@ -43,6 +43,7 @@
         "report/costing_summary.xml",
         "report/owner_statement.xml",
         "report/tenancy_quotation.xml",
+        "report/tenant_quotation_form.xml",
         "report/owner_documents.xml",
         "report/head_lease_documents.xml",
         "report/management_contract.xml",

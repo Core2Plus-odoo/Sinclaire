@@ -34,6 +34,7 @@ from . import test_security
 from . import test_tenancy_event
 from . import test_tenant_file
 from . import test_tenant_money
+from . import test_tenant_quotation
 from . import test_unit_costing
 from . import test_unit_lettable
 from . import test_unit_list_from_counts

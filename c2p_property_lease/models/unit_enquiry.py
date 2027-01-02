@@ -11,7 +11,15 @@ from odoo import fields
 from odoo import models
 from odoo.exceptions import UserError
 
+from .unit import COMMERCIAL_UNIT_TYPES
+
 PROPERTY_GROUP = "c2p_property_lease.group_property_user"
+
+# NS-046. What the client's Tenant Quotation form states as the starting
+# figures: commission at 5% of the annual rent and an Ejari fee of AED 250.
+# Both are defaults on the enquiry and can be typed over there.
+DEFAULT_COMMISSION_PCT = 5.0
+DEFAULT_EJARI_FEE = 250.0
 SALES_GROUP = "sales_team.group_sale_salesman"
 
 # NS-035. The Notes field a leasing agent opens to blank; pre-filled with the
@@ -131,6 +139,7 @@ class CrmLead(models.Model):
     c2p_offer_deposit = fields.Monetary(
         compute="_compute_offer",
         store=True,
+        readonly=False,
         string="Security Deposit",
         groups=PROPERTY_GROUP,
         currency_field="company_currency",
@@ -151,6 +160,150 @@ class CrmLead(models.Model):
         help="The annual rent over the whole lease term - the total the tenant commits to. "
         "Equal to the annual rent for a one-year term; the multiple for a longer one.",
     )
+
+    # NS-046. The client's points of 2 Jan 2027 (Leasing 1, 3, 4, 13): the
+    # building and the expected move-in date on the enquiry, and the money the
+    # Tenant Quotation form lists beside the rent - commission, VAT, the Ejari
+    # fee, an admin fee and any advance already paid. The amounts that follow a
+    # percentage are computed and can be typed over, as the client asked; a
+    # change to the rent or the percentage works them out again.
+    c2p_building_id = fields.Many2one(
+        related="c2p_unit_id.building_id", string="Building", store=True, groups=PROPERTY_GROUP
+    )
+    c2p_expected_move_in = fields.Date(string="Expected Move-in Date", tracking=True, groups=PROPERTY_GROUP)
+    c2p_is_commercial = fields.Boolean(
+        compute="_compute_c2p_is_commercial",
+        string="Commercial",
+        groups=PROPERTY_GROUP,
+        help="A shop or an office. Commercial rent carries VAT; residential rent is exempt.",
+    )
+    c2p_commission_pct = fields.Float(string="Commission %", default=DEFAULT_COMMISSION_PCT, groups=PROPERTY_GROUP)
+    c2p_offer_commission = fields.Monetary(
+        compute="_compute_quotation_charges",
+        store=True,
+        readonly=False,
+        string="Commission",
+        groups=PROPERTY_GROUP,
+        currency_field="company_currency",
+    )
+    c2p_commission_vat = fields.Monetary(
+        compute="_compute_quotation_vat",
+        store=True,
+        string="VAT on Commission",
+        groups=PROPERTY_GROUP,
+        currency_field="company_currency",
+        help="At the company's default sales tax.",
+    )
+    c2p_rent_vat = fields.Monetary(
+        compute="_compute_quotation_vat",
+        store=True,
+        string="VAT on Annual Rent",
+        groups=PROPERTY_GROUP,
+        currency_field="company_currency",
+        help="Commercial units only, at the tax on the commercial rent product or the company's default sales tax.",
+    )
+    c2p_ejari_fee = fields.Monetary(
+        string="Ejari Fee", default=DEFAULT_EJARI_FEE, groups=PROPERTY_GROUP, currency_field="company_currency"
+    )
+    c2p_admin_fee = fields.Monetary(string="Admin Fee", groups=PROPERTY_GROUP, currency_field="company_currency")
+    c2p_advance_amount = fields.Monetary(
+        string="Advance Received", groups=PROPERTY_GROUP, currency_field="company_currency"
+    )
+    c2p_advance_date = fields.Date(string="Advance Received On", groups=PROPERTY_GROUP)
+    c2p_advance_ref = fields.Char(
+        string="Advance Reference", groups=PROPERTY_GROUP, help="Receipt, transfer or cheque."
+    )
+    c2p_first_payment_total = fields.Monetary(
+        compute="_compute_first_payment",
+        store=True,
+        string="Due With The First Payment",
+        groups=PROPERTY_GROUP,
+        currency_field="company_currency",
+        help="First rent cheque and its VAT, security deposit, commission and its VAT, Ejari fee and admin fee.",
+    )
+    c2p_balance_on_signing = fields.Monetary(
+        compute="_compute_first_payment",
+        store=True,
+        string="Balance After Advance",
+        groups=PROPERTY_GROUP,
+        currency_field="company_currency",
+    )
+
+    @api.depends("c2p_unit_id.unit_type")
+    def _compute_c2p_is_commercial(self):
+        for rec in self:
+            rec.c2p_is_commercial = rec.c2p_unit_id.unit_type in COMMERCIAL_UNIT_TYPES
+
+    @api.depends("c2p_offer_rent", "c2p_commission_pct")
+    def _compute_quotation_charges(self):
+        for rec in self:
+            rec.c2p_offer_commission = rec.c2p_offer_rent * (rec.c2p_commission_pct or 0.0) / 100.0
+
+    def _c2p_sales_tax(self, commercial_rent=False):
+        """The tax a quotation line carries. Standard first: the rate is the
+        one Accounting already holds, not a number typed here. Rent reads the
+        commercial rent product's tax, so the quotation and the invoice that
+        follows it cannot disagree; commission, and rent where that product has
+        no tax of this company's, read the company's default sales tax."""
+        self.ensure_one()
+        company = self.company_id or self.env.company
+        taxes = self.env["account.tax"]
+        if commercial_rent:
+            product = self.env.ref("c2p_property_lease.product_commercial_rent", raise_if_not_found=False)
+            if product:
+                taxes = product.sudo().taxes_id.filtered(lambda t: t.company_id == company)
+        return taxes or company.sudo().account_sale_tax_id
+
+    def _c2p_tax_on(self, amount, commercial_rent=False):
+        self.ensure_one()
+        taxes = self._c2p_sales_tax(commercial_rent=commercial_rent)
+        if not taxes or not amount:
+            return 0.0
+        res = taxes.sudo().compute_all(amount, currency=self.company_currency)
+        return res["total_included"] - res["total_excluded"]
+
+    @api.depends("c2p_offer_commission", "c2p_offer_rent", "c2p_unit_id.unit_type", "company_id")
+    def _compute_quotation_vat(self):
+        for rec in self:
+            rec.c2p_commission_vat = rec._c2p_tax_on(rec.c2p_offer_commission)
+            rec.c2p_rent_vat = (
+                rec._c2p_tax_on(rec.c2p_offer_rent, commercial_rent=True) if rec.c2p_is_commercial else 0.0
+            )
+
+    def _c2p_quotation_rows(self):
+        """NS-046. The rent cheques of the Tenant Quotation form, each with the
+        VAT it carries (commercial only). Built on the offer's own schedule, so
+        the two printed documents cannot split the rent differently."""
+        self.ensure_one()
+        rows = self._c2p_offer_cheque_schedule()
+        for row in rows:
+            row["vat"] = self._c2p_tax_on(row["amount"], commercial_rent=True) if self.c2p_is_commercial else 0.0
+        return rows
+
+    @api.depends(
+        "c2p_offer_rent",
+        "c2p_offer_cheques",
+        "c2p_offer_deposit",
+        "c2p_offer_commission",
+        "c2p_commission_vat",
+        "c2p_rent_vat",
+        "c2p_ejari_fee",
+        "c2p_admin_fee",
+        "c2p_advance_amount",
+    )
+    def _compute_first_payment(self):
+        for rec in self:
+            first = rec._c2p_quotation_rows()[0]
+            rec.c2p_first_payment_total = (
+                first["amount"]
+                + first["vat"]
+                + rec.c2p_offer_deposit
+                + rec.c2p_offer_commission
+                + rec.c2p_commission_vat
+                + rec.c2p_ejari_fee
+                + rec.c2p_admin_fee
+            )
+            rec.c2p_balance_on_signing = rec.c2p_first_payment_total - rec.c2p_advance_amount
 
     @api.depends("c2p_offer_rent", "c2p_deposit_pct", "c2p_offer_cheques", "c2p_offer_term_months")
     def _compute_offer(self):
@@ -229,13 +382,20 @@ class CrmLead(models.Model):
             if not (self.contact_name or self.partner_name or self.email_from):
                 raise UserError(self.env._("Set the Contact, or the person's name, first."))
             self._handle_partner_assignment(create_missing=True)
-        start = fields.Date.context_today(self)
+        # NS-046. What was quoted is what the tenancy starts from: the agreed
+        # rent, plan, deposit, commission and move-in date, so nothing is typed
+        # a second time. An enquiry with no offer on it falls back to the unit.
+        start = self.c2p_expected_move_in or fields.Date.context_today(self)
+        quoted = bool(self.c2p_offer_rent)
         lease = self.env["c2p.lease"].create(
             {
                 "lead_id": self.id,
                 "tenant_id": self.partner_id.id,
                 "unit_id": self.c2p_unit_id.id,
-                "annual_rent": self.c2p_unit_id.market_rent,
+                "annual_rent": self.c2p_offer_rent or self.c2p_unit_id.market_rent,
+                "cheque_count": (quoted and self.c2p_offer_cheques) or "4",
+                "security_deposit": self.c2p_offer_deposit if quoted else 0.0,
+                "commission": self.c2p_offer_commission if quoted else 0.0,
                 "dewa_no": self.c2p_unit_id.dewa_no,
                 # A starting point to edit, as the unit's rent is.
                 "date_start": start,

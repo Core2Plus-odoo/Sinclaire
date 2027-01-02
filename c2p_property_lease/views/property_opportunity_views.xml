@@ -677,6 +677,9 @@
                             <field name="c2p_signatory_eid" placeholder="Emirates ID"/>
                             <field name="c2p_trade_licence" placeholder="Trade Licence No."/>
                         </setting>
+                        <setting help="Whose name the tenant's commission cheque is written in, where it is not this company. Printed on the Tenant Quotation form.">
+                            <field name="c2p_commission_payee_id"/>
+                        </setting>
                     </block>
                 </app>
             </xpath>
