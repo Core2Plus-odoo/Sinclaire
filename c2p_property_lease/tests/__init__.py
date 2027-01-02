@@ -33,6 +33,7 @@ from . import test_roles
 from . import test_sample_portfolio
 from . import test_security
 from . import test_tenancy_event
+from . import test_tenant_documents
 from . import test_tenant_file
 from . import test_tenant_money
 from . import test_tenant_quotation

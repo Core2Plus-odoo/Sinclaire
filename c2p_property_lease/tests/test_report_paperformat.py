@@ -17,6 +17,11 @@ LETTER_REPORTS = (
     "management_contract",
     "head_lease_agreement",
     "payment_schedule",
+    "tenancy_particulars",
+    "tenancy_addendum",
+    "move_in_permit",
+    "key_acknowledgement",
+    "move_out_request",
 )
 
 

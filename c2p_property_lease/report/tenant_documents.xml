@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- NS-048. The tenant-side documents of the client's written points of
+         2 Jan 2027 (Leasing 5, 9 and 11), printed from the tenancy so nothing
+         is typed twice: the particulars of the tenancy contract, the building's
+         addendum, the move-in permit, the key acknowledgement, and (from the
+         move-out record) the official request for move out. Layout and wording
+         follow the client's forms.
+
+         The tenancy contract itself is the Dubai Land Department's own form.
+         It is not reproduced here: the particulars sheet carries every field
+         that form asks for, in its order, to be entered on the official one.
+
+         Signed copies are still collected and verified through the tenancy's
+         document lines; these are the blanks those lines receive.
+         t-out / t-field throughout (v20 renders nothing from t-esc). -->
+
+    <template id="report_tenant_document_head">
+        <table class="table table-sm o_main_table" name="tenant_head">
+            <tbody>
+                <tr><td><strong>Tenant Name</strong></td><td><span t-field="lease.tenant_id"/></td>
+                    <td><strong>Unit No.</strong></td><td><span t-field="lease.unit_id"/></td></tr>
+                <tr><td><strong>Building Name</strong></td><td><span t-field="lease.building_id"/></td>
+                    <td><strong>Mobile No.</strong></td>
+                    <td><t t-out="lease.tenant_id.phone or ''"/></td></tr>
+                <tr><td><strong>Email</strong></td><td colspan="3"><t t-out="lease.tenant_id.email or ''"/></td></tr>
+            </tbody>
+        </table>
+    </template>
+
+    <!-- ================= Tenancy Contract Particulars ================= -->
+    <record id="action_report_tenancy_particulars" model="ir.actions.report">
+        <field name="name">Tenancy Contract Particulars</field>
+        <field name="model">c2p.lease</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_tenancy_particulars</field>
+        <field name="print_report_name">'Tenancy Contract Particulars - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_lease"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
+    </record>
+
+    <template id="report_tenancy_particulars">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="b" t-value="o.sudo().building_id"/>
+                    <t t-set="u" t-value="o.sudo().unit_id"/>
+                    <div class="page o_report_letter">
+                        <t t-call="c2p_property_lease.report_letter_style"/>
+                        <h2 class="text-center">Tenancy Contract Particulars</h2>
+                        <p class="text-center">For entry on the Dubai Land Department tenancy contract
+                           &#8212; <span t-field="o.name"/></p>
+                        <table class="table table-sm o_main_table" name="particulars">
+                            <tbody>
+                                <tr><td><strong>Property Usage</strong></td>
+                                    <td colspan="3"><t t-if="o.is_commercial">Commercial</t><t t-else="">Residential</t></td></tr>
+                                <tr><td><strong>Owner Name</strong></td><td colspan="3"><span t-field="b.owner_id"/></td></tr>
+                                <tr><td><strong>Landlord Name</strong></td>
+                                    <td colspan="3"><span t-field="o.company_id.name"/></td></tr>
+                                <tr><td><strong>Tenant Name</strong></td><td colspan="3"><span t-field="o.tenant_id"/></td></tr>
+                                <tr><td><strong>Tenant Email</strong></td><td><t t-out="o.tenant_id.email or ''"/></td>
+                                    <td><strong>Landlord Email</strong></td><td><t t-out="o.company_id.email or ''"/></td></tr>
+                                <tr><td><strong>Tenant Phone</strong></td><td><t t-out="o.tenant_id.phone or ''"/></td>
+                                    <td><strong>Landlord Phone</strong></td><td><t t-out="o.company_id.phone or ''"/></td></tr>
+                                <tr><td><strong>Building Name</strong></td><td><span t-field="b.name"/></td>
+                                    <td><strong>Location</strong></td><td><t t-out="b.community or b.city or ''"/></td></tr>
+                                <tr><td><strong>Property Size (sq ft)</strong></td><td><span t-field="u.area_sqft"/></td>
+                                    <td><strong>Property Type</strong></td><td><span t-field="u.unit_type"/></td></tr>
+                                <tr><td><strong>Property No.</strong></td><td><span t-field="u.name"/></td>
+                                    <td><strong>Plot No.</strong></td><td><t t-out="b.plot_no or ''"/></td></tr>
+                                <tr><td><strong>Premises No. (DEWA)</strong></td>
+                                    <td colspan="3"><t t-out="o.dewa_no or u.dewa_no or ''"/></td></tr>
+                                <tr><td><strong>Contract Period From</strong></td><td><span t-field="o.date_start"/></td>
+                                    <td><strong>To</strong></td><td><span t-field="o.date_end"/></td></tr>
+                                <tr><td><strong>Annual Rent</strong></td><td><span t-field="o.annual_rent"/></td>
+                                    <td><strong>Security Deposit</strong></td><td><span t-field="o.security_deposit"/></td></tr>
+                                <tr><td><strong>Mode of Payment</strong></td>
+                                    <td colspan="3"><span t-field="o.cheque_count"/></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- ================= Addendum to Tenancy Contract ================= -->
+    <record id="action_report_tenancy_addendum" model="ir.actions.report">
+        <field name="name">Addendum to Tenancy Contract</field>
+        <field name="model">c2p.lease</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_tenancy_addendum</field>
+        <field name="print_report_name">'Addendum - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_lease"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
+    </record>
+
+    <template id="report_tenancy_addendum">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="wording" t-value="o._c2p_addendum()"/>
+                    <div class="page o_report_letter">
+                        <t t-call="c2p_property_lease.report_letter_style"/>
+                        <h2 class="text-center">Addendum to Tenancy Contract</h2>
+                        <p class="text-center"><strong><span t-field="o.building_id"/></strong><br/>
+                           Unit No. <span t-field="o.unit_id"/></p>
+                        <p><strong>Tenant:</strong> <span t-field="o.tenant_id"/> &#160;
+                           <strong>Period:</strong> <span t-field="o.date_start"/> to <span t-field="o.date_end"/></p>
+                        <p><strong>Additional conditions mutually agreed upon as under:</strong></p>
+                        <div t-if="wording" name="wording"><t t-out="wording"/></div>
+                        <p t-else="" name="no_wording"><em>No addendum wording is recorded on this building yet
+                           (Building &#8594; Tenancy Addendum).</em></p>
+                        <table style="width:100%; border:0; margin-top:40px;">
+                            <tr>
+                                <td style="width:50%; border:0;">____________________________<br/>Tenant<br/>
+                                    <span t-field="o.tenant_id"/><br/>Date: ______________</td>
+                                <td style="width:50%; border:0;">____________________________<br/>Landlord<br/>
+                                    <span t-field="o.company_id.name"/><br/>Date: ______________</td>
+                            </tr>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- ================= Move-In Permit ================= -->
+    <record id="action_report_move_in_permit" model="ir.actions.report">
+        <field name="name">Move-In Permit</field>
+        <field name="model">c2p.lease</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_move_in_permit</field>
+        <field name="print_report_name">'Move-In Permit - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_lease"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
+    </record>
+
+    <template id="report_move_in_permit">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="lease" t-value="o"/>
+                    <div class="page o_report_letter">
+                        <t t-call="c2p_property_lease.report_letter_style"/>
+                        <h2 class="text-center">Move In Permit</h2>
+                        <t t-call="c2p_property_lease.report_tenant_document_head"/>
+                        <p><strong>Move-in date:</strong> <span t-field="o.date_start"/></p>
+                        <p><strong>Tenant's documents attached:</strong></p>
+                        <ul>
+                            <li>Ejari Registration Certificate (or Tenancy Contract)<t t-if="o.ejari_no">:
+                                Ejari No. <span t-field="o.ejari_no"/></t></li>
+                            <li>DEWA Account Number: <t t-out="o.dewa_no or '______________________'"/></li>
+                        </ul>
+                        <p class="mt-4"><strong>Approved by:</strong></p>
+                        <p style="margin-top:50px;">____________________________<br/>Manager<br/>
+                           <span t-field="o.company_id.name"/></p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- ================= Key Acknowledgement Receipt ================= -->
+    <record id="action_report_key_acknowledgement" model="ir.actions.report">
+        <field name="name">Acknowledgement Receipt (Keys)</field>
+        <field name="model">c2p.lease</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_key_acknowledgement</field>
+        <field name="print_report_name">'Acknowledgement Receipt - %s' % (object.name)</field>
+        <field name="binding_model_id" ref="model_c2p_lease"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
+    </record>
+
+    <template id="report_key_acknowledgement">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page o_report_letter">
+                        <t t-call="c2p_property_lease.report_letter_style"/>
+                        <h2 class="text-center">Acknowledgement Receipt</h2>
+                        <p>I hereby acknowledge that I have received the following:</p>
+                        <table class="table table-sm o_main_table" name="items">
+                            <tbody>
+                                <tr><td><strong>Keys &#8212; Main Door</strong></td><td>____________________</td></tr>
+                                <tr><td><strong>Keys &#8212; Bedroom</strong></td><td>____________________</td></tr>
+                                <tr><td><strong>Access Card</strong></td><td>____________________</td></tr>
+                                <tr><td><strong>Parking Remote</strong></td><td>____________________ &#160; Slot No. ________</td></tr>
+                                <tr><td><strong>Basement Key</strong></td><td>____________________</td></tr>
+                            </tbody>
+                        </table>
+                        <table class="table table-sm o_main_table" name="signing">
+                            <tbody>
+                                <tr><td><strong>Tenant Name</strong></td><td><span t-field="o.tenant_id"/></td></tr>
+                                <tr><td><strong>Building</strong></td><td><span t-field="o.building_id"/></td></tr>
+                                <tr><td><strong>Unit No.</strong></td><td><span t-field="o.unit_id"/></td></tr>
+                                <tr><td><strong>Signature</strong></td><td>____________________________</td></tr>
+                                <tr><td><strong>Date</strong></td><td>____________________________</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- ================= Official Request for Move Out ================= -->
+    <record id="action_report_move_out_request" model="ir.actions.report">
+        <field name="name">Official Request for Move Out</field>
+        <field name="model">c2p.lease.moveout</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">c2p_property_lease.report_move_out_request</field>
+        <field name="print_report_name">'Move Out Request - %s' % (object.lease_id.name)</field>
+        <field name="binding_model_id" ref="model_c2p_lease_moveout"/>
+        <field name="binding_type">report</field>
+        <field name="paperformat_id" ref="paperformat_property_letter"/>
+    </record>
+
+    <template id="report_move_out_request">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="lease" t-value="o.lease_id"/>
+                    <div class="page o_report_letter">
+                        <t t-call="c2p_property_lease.report_letter_style"/>
+                        <h2 class="text-center">Official Request for Move Out</h2>
+                        <p><strong>Date of request:</strong> <span t-field="o.request_date"/></p>
+                        <t t-call="c2p_property_lease.report_tenant_document_head"/>
+                        <table class="table table-sm o_main_table" name="moveout">
+                            <tbody>
+                                <tr><td><strong>Move-out date</strong></td><td><span t-field="o.move_out_date"/></td></tr>
+                                <tr><td><strong>Inspection date</strong></td>
+                                    <td><span t-if="o.inspection_date" t-field="o.inspection_date"/>
+                                        <t t-else="">____________________</t></td></tr>
+                                <tr><td><strong>Reason for moving out</strong></td>
+                                    <td>______________________________________________</td></tr>
+                            </tbody>
+                        </table>
+                        <p style="margin-top:50px;">Tenant's Signature ____________________ &#160; Date: ______________</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>
