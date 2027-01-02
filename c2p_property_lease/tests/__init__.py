@@ -14,6 +14,7 @@ from . import test_document_checklist
 from . import test_document_stages
 from . import test_ejari_notification
 from . import test_head_lease
+from . import test_head_lease_documents
 from . import test_head_lease_onboarding
 from . import test_invoice_idempotency
 from . import test_landlord_rent
