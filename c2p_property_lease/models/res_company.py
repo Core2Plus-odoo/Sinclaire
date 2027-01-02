@@ -52,6 +52,14 @@ class ResCompany(models.Model):
         "whenever a tenancy is activated without one.",
     )
 
+    # NS-047. Who sees a new tenant through DEWA and Zeenar. Told by a to-do
+    # when the Ejari number is entered, as the client asked (Leasing 8).
+    c2p_utilities_officer_id = fields.Many2one(
+        "res.users",
+        string="Utilities Officer",
+        help="Given a to-do to help the tenant open the DEWA and Zeenar accounts when the Ejari number is entered.",
+    )
+
     # NS-040. Who signs the management-contract letter to the Land Department and
     # the owner NOCs. Same reason as the officers above: a name does not belong
     # in code, so the company holds the signatory and the letter reads it. The
@@ -161,6 +169,7 @@ class ResConfigSettings(models.TransientModel):
     )
     c2p_acquisition_admin_user_id = fields.Many2one(related="company_id.c2p_acquisition_admin_user_id", readonly=False)
     c2p_ejari_officer_id = fields.Many2one(related="company_id.c2p_ejari_officer_id", readonly=False)
+    c2p_utilities_officer_id = fields.Many2one(related="company_id.c2p_utilities_officer_id", readonly=False)
     c2p_authorised_signatory_id = fields.Many2one(related="company_id.c2p_authorised_signatory_id", readonly=False)
     c2p_signatory_eid = fields.Char(related="company_id.c2p_signatory_eid", readonly=False)
     c2p_trade_licence = fields.Char(related="company_id.c2p_trade_licence", readonly=False)

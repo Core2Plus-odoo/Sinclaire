@@ -25,6 +25,7 @@ from .unit import COMMERCIAL_UNIT_TYPES
 from .unit import EARNING_STATES
 from .unit import KITCHEN_TYPES
 from .unit import UNIT_TYPES
+from .unit import VIEW_FACINGS
 
 SNAG_STATES = [
     ("open", "Open"),
@@ -64,16 +65,26 @@ class C2pPropertyOpportunityUnit(models.Model):
     # Unit Details template has the size in both units and the DEWA premise
     # number. All of it used to be typed a second time on the unit.
     currency_id = fields.Many2one(related="opportunity_id.currency_id")
-    area_sqm = fields.Float(compute="_compute_area_sqm", string="Area (sq m)", digits=(16, 2))
+    # NS-047: typed in either unit. The client's points (Business Development 2
+    # and 8) enter square metres; their older sheets carry square feet. Square
+    # feet stays the stored fact and square metres writes through to it.
+    area_sqm = fields.Float(
+        compute="_compute_area_sqm", inverse="_inverse_area_sqm", string="Area (sq m)", digits=(16, 2)
+    )
     kitchen = fields.Selection(KITCHEN_TYPES)
     bathrooms = fields.Integer()
     balconies = fields.Integer()
+    view_facing = fields.Selection(VIEW_FACINGS, string="View")
     dewa_no = fields.Char(string="DEWA Premise No.")
 
     @api.depends("area_sqft")
     def _compute_area_sqm(self):
         for rec in self:
             rec.area_sqm = rec.area_sqft * SQM_PER_SQFT
+
+    def _inverse_area_sqm(self):
+        for rec in self:
+            rec.area_sqft = rec.area_sqm / SQM_PER_SQFT
 
     # The costing sheet, one row per unit. Computed and not stored: every
     # figure follows from the record above it and from two typed cells, and a
@@ -190,6 +201,7 @@ class C2pPropertyOpportunityUnit(models.Model):
             "kitchen": self.kitchen,
             "bathrooms": self.bathrooms,
             "balconies": self.balconies,
+            "view_facing": self.view_facing,
             "dewa_no": self.dewa_no,
             "market_rent": self.budget_rent,
         }

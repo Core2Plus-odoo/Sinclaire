@@ -148,16 +148,16 @@
         <field name="view_mode">list,graph,pivot,form</field>
         <field name="search_view_id" ref="c2p_property_lease.view_lease_search"/>
         <!--
-          The 90-day band, which is the outermost of the cron's renewal alert
+          The 100-day band, which is the outermost of the cron's renewal alert
           bands. The dossier reads the same tuple, so the pipeline and the
           alert cannot disagree about what is coming up.
         -->
-        <field name="domain">[('state', '=', 'active'), ('days_to_expiry', '&lt;=', 90)]</field>
+        <field name="domain">[('state', '=', 'active'), ('days_to_expiry', '&lt;=', 100)]</field>
         <field name="context">{'search_default_g_model': 1, 'search_default_g_end': 2}</field>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Nothing expiring inside 90 days</p>
+            <p class="o_view_nocontent_smiling_face">Nothing expiring inside 100 days</p>
             <p>
-                Tenancies reaching their end date within 90 days, by expiry month.
+                Tenancies reaching their end date within 100 days, by expiry month.
                 The 30 and 60 day filters narrow it further.
             </p>
         </field>

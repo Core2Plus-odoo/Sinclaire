@@ -76,6 +76,14 @@ KITCHEN_TYPES = [
     ("open", "Open"),
 ]
 
+# NS-047. Client point, Business Development 8: which way the apartment looks.
+# One list, shared with the acquisition's unit list as the kitchen types are.
+VIEW_FACINGS = [
+    ("front", "Front Facing"),
+    ("side", "Side Facing"),
+    ("back", "Back Facing"),
+]
+
 # BR-018: a unit is released for letting only once the data a lease depends on
 # is actually present. Each entry is (field, label, test). The test is given a
 # unit and answers "is this satisfied?" - so a rule that is not met names
@@ -182,6 +190,7 @@ class C2pUnit(models.Model):
     kitchen = fields.Selection(KITCHEN_TYPES)
     bathrooms = fields.Integer()
     balconies = fields.Integer()
+    view_facing = fields.Selection(VIEW_FACINGS, string="View")
     release_blockers = fields.Char(
         compute="_compute_release_blockers",
         string="Missing Before Release",

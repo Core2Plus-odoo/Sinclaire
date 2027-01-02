@@ -5,6 +5,7 @@ from odoo import fields
 from odoo import models
 from odoo.exceptions import UserError
 from odoo.exceptions import ValidationError
+from odoo.tools.misc import format_date
 from odoo.tools.misc import formatLang
 
 from .cheque_undertaking import COVERING_STATES as COVERING_UNDERTAKING_STATES
@@ -20,7 +21,7 @@ CHEQUE_PLAN = {1: 12, 2: 6, 3: 4, 4: 3, 6: 2, 12: 1}  # cheques -> months per in
 # tenancy "expiring soon" inside the outermost one - so the two agree about
 # what expiring means by reading the same tuple rather than both having 90
 # typed into them.
-RENEWAL_ALERT_DAYS = (90, 60, 30)
+RENEWAL_ALERT_DAYS = (100, 90, 60, 30)
 
 # BR-072 names the two roles that approve a tenancy. One tuple: action_approve
 # refuses by it and the to-do that tells them a tenancy is waiting is addressed
@@ -36,6 +37,10 @@ APPROVAL_ACTIVITY = "c2p_property_lease.mail_activity_tenancy_approval"
 # NS-037. The to-do the Ejari officer is given when a tenancy activates without
 # an Ejari number; closed when the number is entered.
 EJARI_ACTIVITY = "c2p_property_lease.mail_activity_ejari_registration"
+# NS-047. The to-do the utilities officer is given once the Ejari number is in:
+# see the tenant through DEWA and Zeenar. Closed when the keys are handed over,
+# which the move-in documents already hold until both accounts are confirmed.
+UTILITIES_ACTIVITY = "c2p_property_lease.mail_activity_utilities_registration"
 
 # BRD §3.2: Draft → Pending Approval → Offered → Awaiting Signature → Signed →
 # Registration Pending → Active → Under Notice → Renewed/Expired/Terminated/
@@ -279,6 +284,26 @@ class C2pLease(models.Model):
         for rec in self:
             if rec.date_start and rec.date_end and rec.date_end <= rec.date_start:
                 raise ValidationError(self.env._("A lease must end after it starts."))
+
+    @api.constrains("date_end", "unit_id", "state")
+    def _check_ends_within_the_management_contract(self):
+        """NS-047. Client point, Leasing 6 (2 Jan 2027): a tenancy must not end
+        after the building's management contract does. A building with no end
+        date recorded is not checked; a finished tenancy is history and is left
+        alone."""
+        for rec in self.filtered(lambda r: r.state not in CLOSED_STATES and r.date_end):
+            limit = rec.sudo().unit_id.building_id.management_end_date
+            if limit and rec.date_end > limit:
+                raise ValidationError(
+                    self.env._(
+                        "%(lease)s ends on %(end)s, after the management contract for %(building)s ends on "
+                        "%(limit)s. Shorten the tenancy, or extend the management contract on the building first.",
+                        lease=rec.display_name,
+                        end=format_date(self.env, rec.date_end),
+                        building=rec.sudo().unit_id.building_id.display_name,
+                        limit=format_date(self.env, limit),
+                    )
+                )
 
     @api.constrains("state", "unit_id", "date_start", "date_end", "renewed_from_id")
     def _check_no_overlapping_tenancy(self):
@@ -668,7 +693,36 @@ class C2pLease(models.Model):
             self._schedule_ejari_registration()
         if vals.get("ejari_no"):
             self._close_ejari_registration()
+            self._schedule_utilities_registration()
+        if vals.get("keys_handed_over_on"):
+            self._close_utilities_registration()
         return result
+
+    def _schedule_utilities_registration(self):
+        """NS-047. Client point, Leasing 8: once Ejari is issued, the person who
+        sees tenants through DEWA and Zeenar is told. The company names that
+        person. Once per tenancy, and not after the keys have gone out."""
+        for rec in self:
+            officer = rec.company_id.c2p_utilities_officer_id
+            if not officer or rec.keys_handed_over_on or rec.state not in LIVE_STATES:
+                continue
+            if rec.sudo().activity_search([UTILITIES_ACTIVITY]):
+                continue
+            rec.activity_schedule(
+                UTILITIES_ACTIVITY,
+                user_id=officer.id,
+                note=self.env._(
+                    "%(unit)s, %(tenant)s. Ejari %(ejari)s is issued. Help the tenant open the DEWA and Zeenar "
+                    "accounts and record the confirmation in the move-in documents.",
+                    unit=rec.unit_id.display_name,
+                    tenant=rec.tenant_id.display_name,
+                    ejari=rec.ejari_no,
+                ),
+            )
+
+    def _close_utilities_registration(self):
+        self.activity_feedback([UTILITIES_ACTIVITY], user_id=self.env.uid)
+        self.sudo().activity_unlink([UTILITIES_ACTIVITY])
 
     def _schedule_ejari_registration(self):
         """NS-037. The client asked that activating a tenancy notify the person

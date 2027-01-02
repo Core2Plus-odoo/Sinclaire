@@ -8,6 +8,7 @@ from . import test_cheque_journal
 from . import test_cheque_payee
 from . import test_cheque_schedule_once
 from . import test_cheque_undertaking
+from . import test_client_points_controls
 from . import test_costing_before_finance
 from . import test_costing_workbook
 from . import test_document_checklist

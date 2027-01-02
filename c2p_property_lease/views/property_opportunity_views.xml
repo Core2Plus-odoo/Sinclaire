@@ -144,6 +144,8 @@
                                     <field name="has_gym" readonly="state in ('handover','handed_over')"/>
                                     <field name="has_pool" readonly="state in ('handover','handed_over')"/>
                                     <field name="has_parking" readonly="state in ('handover','handed_over')"/>
+                                    <field name="parking_spaces" invisible="not has_parking"
+                                           readonly="state in ('handover','handed_over')"/>
                                 </group>
                                 <group string="As stated, and as listed">
                                     <!-- "Stated" is what the owner says is there; "Listed"
@@ -178,6 +180,7 @@
                                     <field name="kitchen" optional="hide"/>
                                     <field name="bathrooms" optional="hide"/>
                                     <field name="balconies" optional="hide"/>
+                                    <field name="view_facing" optional="hide"/>
                                     <field name="dewa_no" optional="show"/>
                                     <field name="market_rent" optional="show"/>
                                     <field name="currency_id" column_invisible="1"/>
@@ -671,6 +674,7 @@
                     <block title="Leasing">
                         <setting help="Given a to-do to register the tenancy on Ejari and enter the Ejari number whenever a tenancy is activated without one.">
                             <field name="c2p_ejari_officer_id"/>
+                            <field name="c2p_utilities_officer_id"/>
                         </setting>
                         <setting help="Signs the management-contract letter to the Land Department and the owner NOCs. The letter prints this person's name and Emirates ID; the trade licence comes from the company's Company ID.">
                             <field name="c2p_authorised_signatory_id"/>

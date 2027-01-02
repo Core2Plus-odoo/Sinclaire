@@ -367,12 +367,11 @@ class TestTheAlert(Tenant360Case):
     def test_the_expiry_window_is_the_crons_outermost_band(self):
         """The dossier and the renewal alert must agree about "expiring".
 
-        Both read RENEWAL_ALERT_DAYS. A second 90 typed into this module is
+        Both read RENEWAL_ALERT_DAYS. A second number typed into this module is
         the recurring defect in this codebase, and it would show as a tenancy
         the dossier calls expiring with no activity raised, or the reverse.
         """
         self.assertEqual(EXPIRING_SOON_DAYS, max(RENEWAL_ALERT_DAYS))
-        self.assertEqual(EXPIRING_SOON_DAYS, 90)
 
 
 class TestTheEventRegisterOnTheDossier(Tenant360Case):

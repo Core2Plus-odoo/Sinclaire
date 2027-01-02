@@ -244,6 +244,8 @@ class C2pPropertyOpportunity(models.Model):
     has_gym = fields.Boolean(string="Gym")
     has_pool = fields.Boolean(string="Swimming Pool")
     has_parking = fields.Boolean(string="Parking")
+    # NS-047. Client point, Business Development 1: how many, not only whether.
+    parking_spaces = fields.Integer(string="Parking Spaces")
     unit_line_ids = fields.One2many("c2p.property.opportunity.unit", "opportunity_id", string="Unit List")
     unit_line_count = fields.Integer(compute="_compute_unit_list", store=True, string="Units Listed")
     listed_apartment_count = fields.Integer(compute="_compute_unit_list", store=True)
